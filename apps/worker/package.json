@@ -13,8 +13,14 @@
   "dependencies": {
     "@tema/db": "workspace:*",
     "@tema/domain": "workspace:*",
+    "@tema/storage": "workspace:*",
+    "fast-xml-parser": "^5.11.1",
+    "kysely": "catalog:",
+    "pg": "catalog:",
     "pg-boss": "catalog:",
     "pino": "catalog:",
+    "sharp": "^0.35.4",
+    "thumbhash": "^0.1.1",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -13,16 +13,19 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.1",
     "@tema/contracts": "workspace:*",
     "@tema/db": "workspace:*",
     "@tema/domain": "workspace:*",
     "@tema/platform": "workspace:*",
+    "@tema/storage": "workspace:*",
     "@tema/telegram": "workspace:*",
     "@tma.js/init-data-node": "catalog:",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "^7.0.0",
     "iovalkey": "^0.4.0",
     "kysely": "catalog:",
+    "otpauth": "^9.5.2",
     "pg": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"
