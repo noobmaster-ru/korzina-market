@@ -75,7 +75,7 @@
   - Caddy `reverse_proxy https://api.telegram.org`, логи полностью выключены;
   - доступ: IP allowlist + секретный заголовок или mTLS;
   - `TG_API_ROOTS` с health-check и запасным ретранслятором.
-- [ ] 0.5 `apps/bot`: grammY + runner, long polling через `apiRoot`, `sequentialize`, `/start` отвечает. Отдельный тестовый бот.
+- [x] 0.5 `apps/bot`: grammY + runner, long polling через `apiRoot`, `sequentialize`, `/start` отвечает. Отдельный тестовый бот.
 - [x] 0.6 `apps/api`: Fastify, `/api/health`, `GET /api/v1/bootstrap` с проверкой initData (`@tma.js/init-data-node`), сессия в Valkey, upsert в `user_identities` (§6.1).
 - [x] 0.7 `apps/miniapp`: React + Vite, старт по шагам 0–7 из §5.2 (инлайн `web_app_ready`, `setHeaderColor #8CFF8C`, `setBgColor`, `disableVertical`, `bindCssVars`), модуль `platform`, history-роутер с префиксами табов (§5.1).
 - [ ] 0.8 Прод и staging:
