@@ -19,7 +19,7 @@ apt-get install -y -qq ca-certificates curl gnupg age jq ufw util-linux coreutil
 if ! command -v docker >/dev/null; then
   log "Docker CE"
   install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  curl -fsSL --connect-timeout 15 --max-time 120 --retry 2 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   chmod a+r /etc/apt/keyrings/docker.asc
   # shellcheck source=/dev/null
   . /etc/os-release
@@ -43,16 +43,27 @@ JSON
 systemctl restart docker
 systemctl enable --quiet docker
 
+# sops закреплён по версии и sha256 (сверено с официальным checksums.txt релиза). Ассеты релизов
+# GitHub (release-assets.githubusercontent.com) доступны из РФ не со всех адресов: если скачать
+# не удалось, скрипт берёт заранее положенный /tmp/sops, например скопированный с другого сервера:
+#   ssh root@<сервер с sops> 'cat /usr/local/bin/sops' | ssh root@<этот сервер> 'cat > /tmp/sops'
+SOPS_VERSION=v3.13.3
+SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
 if ! command -v sops >/dev/null; then
-  log "sops"
-  ver="$(curl -fsSL https://api.github.com/repos/getsops/sops/releases/latest | jq -r .tag_name)"
-  base="https://github.com/getsops/sops/releases/download/${ver}"
-  tmp="$(mktemp -d)"
-  curl -fsSLo "$tmp/sops-${ver}.linux.amd64" "$base/sops-${ver}.linux.amd64"
-  curl -fsSLo "$tmp/checksums.txt" "$base/sops-${ver}.checksums.txt"
-  (cd "$tmp" && grep " sops-${ver}.linux.amd64\$" checksums.txt | sha256sum -c --quiet -)
-  install -m 755 "$tmp/sops-${ver}.linux.amd64" /usr/local/bin/sops
-  rm -rf "$tmp"
+  log "sops ${SOPS_VERSION}"
+  if ! [[ -s /tmp/sops ]]; then
+    curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 -o /tmp/sops \
+      "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64" ||
+      {
+        rm -f /tmp/sops
+        log "ОШИБКА: не скачать sops с GitHub. Положите бинарник в /tmp/sops (см. комментарий в скрипте) и запустите снова."
+        exit 1
+      }
+  fi
+  echo "${SOPS_SHA256}  /tmp/sops" | sha256sum -c --quiet - ||
+    { log "ОШИБКА: sha256 /tmp/sops не совпадает с ${SOPS_VERSION} — файл удалён"; rm -f /tmp/sops; exit 1; }
+  install -m 755 /tmp/sops /usr/local/bin/sops
+  rm -f /tmp/sops
 fi
 
 log "пользователь deploy"
