@@ -50,8 +50,10 @@ RUN --mount=type=cache,id=tema-pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "@tema/${APP}..."
 COPY . .
 RUN pnpm --filter "@tema/${APP}" build
+# --prefer-offline, а не --offline: deploy перечитывает метаданные пакетов, а они лежат в кэше
+# метаданных, не в store. С --offline сборка worker падала на pg-boss (ERR_PNPM_NO_OFFLINE_META).
 RUN --mount=type=cache,id=tema-pnpm-store,target=/pnpm/store \
-    pnpm --filter "@tema/${APP}" deploy --prod --frozen-lockfile --offline \
+    pnpm --filter "@tema/${APP}" deploy --prod --frozen-lockfile --prefer-offline \
       --store-dir /pnpm/store --node-linker hoisted /out \
  && rm -rf /out/dist && cp -R "apps/${APP}/dist" /out/dist
 
