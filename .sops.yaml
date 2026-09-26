@@ -4,7 +4,7 @@
 # У каждого окружения свой ключ age. Приватная часть лежит только на VPS этого окружения
 # (/etc/tema/age.key) и в менеджере паролей. Здесь — только публичные ключи.
 #
-# [уточнить] Ниже плейсхолдеры: sops откажется шифровать, пока их не заменят. Как завести ключ
+# Ключи заведены на обоих VPS. Как завести ключ заново
 # (на VPS окружения, никогда в каталоге репозитория; подробно — infra/secrets/README.md, шаг 1):
 #   sudo age-keygen -o /etc/tema/age.key     # публичный ключ печатается в stderr
 #   sudo age-keygen -y /etc/tema/age.key     # показать публичный ключ ещё раз
@@ -12,9 +12,10 @@
 # scripts/secrets.sh rotate <env> — файл перешифруется под новых получателей.
 
 creation_rules:
+  # Staging 185.39.206.253: /etc/tema/age.key (заведён 26.09.2026).
   - path_regex: infra/secrets/staging\.env$
     age: >-
-      age1replacewithstagingvpspublickey
+      age13ka0ah79eptvg400v3jz72j6afv0p92xgwumnuqdnn3vfp4rmg3qdg6s9y
   # Прод 5.42.107.126: /etc/tema/age.key (заведён 26.09.2026).
   - path_regex: infra/secrets/prod\.env$
     age: >-
