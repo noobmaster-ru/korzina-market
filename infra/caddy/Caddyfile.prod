@@ -4,9 +4,14 @@
 #   admin.{$APP_DOMAIN}  — админка (этап 1.6), пока заглушка;
 #   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
 # Встроен в образ caddy (infra/docker/Dockerfile) вместе со статикой и /etc/caddy/csp.caddy.
-# Переменные: APP_DOMAIN, ACME_EMAIL (infra/deploy/<env>.env).
+# Переменные: APP_DOMAIN, ACME_EMAIL (infra/deploy/<env>.env), TIMEWEB_DNS_TOKEN (секрет sops).
 {
 	email {$ACME_EMAIL}
+	# Сертификаты — только DNS-01 через API Timeweb DNS (модуль caddy-dns/timeweb, собран в
+	# образ). HTTP-01/TLS-ALPN-01 на части подсетей Timeweb не проходят: вторичные валидаторы
+	# Let's Encrypt (AWS) не доходят до сервера (tcpdump 27.09.2026). Отклонение от §13.1.
+	# {env.…}, а не {$…}: токен подставляется при запуске и не попадает в autosave-конфиг.
+	acme_dns timeweb {env.TIMEWEB_DNS_TOKEN}
 	# Admin API только внутри контейнера: его читает HEALTHCHECK образа. Наружу не открываем
 	# никогда: через него меняется конфигурация. Метрики — отдельным сайтом :9180 (ниже).
 	admin localhost:2019

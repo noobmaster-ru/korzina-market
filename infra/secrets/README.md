@@ -41,6 +41,7 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 | `BOT_TOKEN` | токен бота из BotFather. У staging и прода **разные** боты (§13.3) | BotFather |
 | `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
 | `IMGPROXY_KEY`, `IMGPROXY_SALT` | подпись URL картинок; свои для каждого окружения | `openssl rand -hex 64` |
+| `TIMEWEB_DNS_TOKEN` | токен API Timeweb Cloud **только с правами на DNS** (раздел «API и Terraform»): Caddy выпускает сертификаты через DNS-01 (`infra/caddy/Caddyfile.prod`) | панель Timeweb Cloud |
 
 Обязательные при `PG_WAL_ARCHIVE=on` (так в `infra/deploy/<env>.env` по умолчанию). `docker compose config` без них проходит, но postgres не стартует: точка входа образа отказывается запускаться без архива WAL (`infra/backup/README.md`). Деплой после этого проверяет запись в архив (`tema-walg-check`).
 

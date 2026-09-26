@@ -11,6 +11,7 @@
 
 ARG NODE_IMAGE=node:24-alpine
 ARG CADDY_IMAGE=caddy:2.11-alpine
+ARG CADDY_BUILDER_IMAGE=caddy:2.11-builder-alpine
 
 # ─── pnpm ────────────────────────────────────────────────────────────────────
 # Версия pnpm — из packageManager корневого package.json через corepack (он есть в Node 24,
@@ -112,12 +113,22 @@ RUN mkdir -p /out \
  && cp -R apps/miniapp/dist /out/app \
  && cp -R apps/web/public /out/web
 
+# ─── Caddy с модулем DNS Timeweb ────────────────────────────────────────────
+# Сертификаты выпускаются через DNS-01 (API Timeweb DNS): HTTP-01 и TLS-ALPN-01 на части
+# подсетей Timeweb не проходят — вторичные валидаторы Let's Encrypt (AWS) до сервера не
+# доходят (tcpdump на staging 27.09.2026). Отклонение от §13.1: TLS по-прежнему выпускает
+# Caddy, но через DNS. Модуль закреплён по версии, go.sum сверяется с sum.golang.org.
+FROM ${CADDY_BUILDER_IMAGE} AS caddy-build
+RUN xcaddy build --with github.com/caddy-dns/timeweb@v1.0.1 --output /out/caddy \
+ && /out/caddy list-modules | grep -qx dns.providers.timeweb
+
 # ─── Caddy: TLS, статика, reverse proxy ─────────────────────────────────────
 # Работает не от root: порты 80/443 открывает sysctl net.ipv4.ip_unprivileged_port_start=0
-# в compose. File capability cap_net_bind_service снимаем с бинарника: с cap_drop: ALL
-# ядро отказывает в exec такого файла (EPERM), а сама capability больше не нужна.
+# в compose. У бинарника из caddy-build file capability нет (у стокового была
+# cap_net_bind_service: с cap_drop: ALL ядро отказывает в exec такого файла — EPERM).
 FROM ${CADDY_IMAGE} AS caddy
-RUN setcap -r /usr/bin/caddy \
+COPY --from=caddy-build /out/caddy /usr/bin/caddy
+RUN (setcap -r /usr/bin/caddy 2>/dev/null || true) \
  && addgroup -S -g 10001 tema && adduser -S -D -H -u 10001 -G tema tema \
  && mkdir -p /srv/assets \
  && chown -R tema:tema /data /config /srv/assets
@@ -127,7 +138,7 @@ COPY --from=web-build /out/app /srv/app
 COPY --from=web-build /out/web /srv/web
 COPY --chmod=755 infra/docker/caddy/entrypoint.sh /usr/local/bin/tema-caddy-entrypoint
 # Проверка конфига при сборке: образ с битым Caddyfile не попадёт в registry.
-RUN APP_DOMAIN=example.invalid ACME_EMAIL=ops@example.invalid \
+RUN APP_DOMAIN=example.invalid ACME_EMAIL=ops@example.invalid TIMEWEB_DNS_TOKEN=validate-only \
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 USER tema
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --start-interval=1s --retries=3 \

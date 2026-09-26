@@ -87,6 +87,8 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?}
       ACME_EMAIL: ${ACME_EMAIL:?}
+      # Токен API Timeweb только на DNS: Caddy выпускает сертификаты через DNS-01 (Caddyfile.prod)
+      TIMEWEB_DNS_TOKEN: ${TIMEWEB_DNS_TOKEN:?}
       ASSETS_RETENTION_DAYS: ${ASSETS_RETENTION_DAYS:-30}
     volumes:
       - caddy_data:/data

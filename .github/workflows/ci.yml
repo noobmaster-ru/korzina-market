@@ -146,6 +146,7 @@ jobs:
             APP=${{ matrix.image }}
             NODE_IMAGE=${{ vars.NODE_IMAGE || 'node:24-alpine' }}
             CADDY_IMAGE=${{ vars.CADDY_IMAGE || 'caddy:2.11-alpine' }}
+            CADDY_BUILDER_IMAGE=${{ vars.CADDY_BUILDER_IMAGE || 'caddy:2.11-builder-alpine' }}
           platforms: linux/amd64
           push: true
           # Без attestation-манифестов: их поддерживают не все registry в РФ.
