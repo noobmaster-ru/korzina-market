@@ -1,0 +1,210 @@
+# CI (PLAN §13.3): Biome → tsc → Vitest → сборка. При push в main — образы в registry
+# и деплой на staging. Прод — вручную через deploy.yml (workflow_dispatch).
+# Playwright, size-limit и Lighthouse CI добавятся в job check вместе с Mini App (этап 3).
+#
+# Настройки репозитория (Settings → Secrets and variables → Actions):
+#   vars.REGISTRY                    полный префикс образов, напр. cr.yandex/<id>/tema [уточнить]
+#   secrets.REGISTRY_USERNAME / REGISTRY_PASSWORD      push в registry
+#   vars.NODE_IMAGE, vars.CADDY_IMAGE, vars.POSTGRES_IMAGE   базовые образы через зеркало (необязательно)
+#   vars.DOCKERHUB_USERNAME, secrets.DOCKERHUB_TOKEN   авторизованный pull (необязательно)
+# Пока vars.REGISTRY не задан, сборка образов и деплой пропускаются (проверки идут всегда).
+# Окружения staging и prod — см. deploy.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: lint → typecheck → test → build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      # Тестам нужны Postgres 18 и Valkey 9; одноразовые БД тесты создают сами (CREATEDB).
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: tema
+          POSTGRES_PASSWORD: tema
+          POSTGRES_DB: tema_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tema -d tema_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      valkey:
+        image: valkey/valkey:9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://tema:tema@localhost:5432/tema_test
+      TEST_VALKEY_URL: redis://localhost:6379/1
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      # Версия pnpm — из packageManager. corepack есть в Node 24 (из Node 25+ его убрали).
+      - name: pnpm
+        run: |
+          corepack enable pnpm
+          corepack install
+          pnpm --version
+          echo "PNPM_STORE=$(pnpm store path)" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      # Закоммиченные типы БД (packages/db/src/generated/db.ts) совпадают со схемой, которую
+      # дают миграции: иначе tsc проверяет код по устаревшей схеме (packages/db/scripts/codegen.ts).
+      # Схема берётся из одноразовой БД на сервисе postgres (TEST_DATABASE_URL).
+      - name: Типы БД соответствуют миграциям
+        run: pnpm --filter @tema/db codegen:check
+
+      - run: pnpm build
+
+      # В бандлах api/bot/worker нет кода из node_modules: сторонние пакеты остаются external и
+      # ставятся в образ из lockfile (infra/docker/Dockerfile, PLAN §13.3). Vite при build
+      # оставляет пакет external, только если тот разрешается от корня приложения, — пакет,
+      # не объявленный в dependencies приложения (например, kysely из @tema/db), попадает
+      # в бандл. Основная проверка — плагин forbidBundledDependencies в apps/<app>/vite.config.ts:
+      # он роняет pnpm build выше. Этот шаг — второй рубеж по готовым файлам: метки //#region
+      # rolldown ставит в неминифицированный SSR-бандл (так по умолчанию).
+      # Проверяются только Node-приложения из образов: фронтенд бандлит пакеты штатно.
+      - name: В бандлах api/bot/worker нет сторонних пакетов
+        run: |
+          dirs=()
+          for app in api bot worker; do
+            [[ -f "apps/$app/dist/main.js" ]] || { echo "::error::нет apps/$app/dist/main.js"; exit 1; }
+            dirs+=("apps/$app/dist")
+          done
+          rc=0
+          grep -rlE '^[[:space:]]*//#region (\.\./)*node_modules/' --include='*.js' "${dirs[@]}" || rc=$?
+          case "$rc" in
+            0) echo '::error::в бандл попали пакеты из node_modules (файлы выше): объявите их в dependencies приложения'; exit 1 ;;
+            1) echo 'ok: сторонних пакетов в бандлах нет' ;;
+            *) exit "$rc" ;;
+          esac
+
+      # В репозитории только зашифрованные секреты (CLAUDE.md, правило 5).
+      - name: Секреты зашифрованы sops
+        run: scripts/secrets.sh check
+
+  images:
+    name: образ ${{ matrix.image }}
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [api, bot, worker, caddy]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/registry-login
+        with:
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Тег образа — полный SHA коммита: деплой и откат ссылаются на него (deploy.sh).
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          target: ${{ matrix.image }}
+          build-args: |
+            APP=${{ matrix.image }}
+            NODE_IMAGE=${{ vars.NODE_IMAGE || 'node:24-alpine' }}
+            CADDY_IMAGE=${{ vars.CADDY_IMAGE || 'caddy:2.11-alpine' }}
+          platforms: linux/amd64
+          push: true
+          # Без attestation-манифестов: их поддерживают не все registry в РФ.
+          provenance: false
+          tags: ${{ vars.REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # Postgres + WAL-G (infra/postgres). Тег — хеш дерева каталога: образ пересобирается и
+  # пересоздаётся на сервере только при правках infra/postgres.
+  postgres-image:
+    name: образ postgres
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: tag
+        run: echo "tag=pg18-$(git rev-parse --short=12 HEAD:infra/postgres)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/registry-login
+        with:
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - id: exists
+        env:
+          IMAGE: ${{ vars.REGISTRY }}/postgres:${{ steps.tag.outputs.tag }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.exists.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          build-args: PG_IMAGE=${{ vars.POSTGRES_IMAGE || 'postgres:18-alpine' }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ vars.REGISTRY }}/postgres:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha,scope=postgres
+          cache-to: type=gha,mode=max,scope=postgres
+
+  deploy-staging:
+    name: деплой staging
+    needs: [images, postgres-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      ref: ${{ github.sha }}
+    secrets: inherit

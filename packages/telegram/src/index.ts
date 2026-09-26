@@ -1,0 +1,27 @@
+// Реализация платформы Telegram (PLAN §4.1, §16): initData, транспорт Bot API через ретранслятор.
+export {
+  type ApiRootPool,
+  type ApiRootPoolEvent,
+  type ApiRootPoolOptions,
+  type ApiRootStatus,
+  createApiRootPool,
+  DEFAULT_HEALTH_INTERVAL_MS,
+  DEFAULT_HEALTH_TIMEOUT_MS,
+  type ParseApiRootsOptions,
+  parseApiRoots,
+  RELAY_KEY_HEADER,
+} from './api-roots.ts';
+export {
+  createTelegramAuth,
+  DEFAULT_INIT_DATA_MAX_AGE_S,
+  type InitDataToSign,
+  signInitData,
+  type TelegramAuthOptions,
+} from './init-data.ts';
+export { REDACTED, redactBotToken, sanitizeError } from './redact.ts';
+export {
+  type BotApiTransport,
+  type BotApiTransportOptions,
+  createBotApiTransport,
+  type RelayFetch,
+} from './transport.ts';

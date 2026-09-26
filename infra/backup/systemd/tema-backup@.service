@@ -1,0 +1,15 @@
+# Резервная копия PostgreSQL: %i = base (WAL-G) или dump (pg_dump | age). PLAN §13.4.
+# Запускается таймерами tema-backup-base.timer и tema-backup-dump.timer; вручную:
+#   systemctl start tema-backup@base.service
+[Unit]
+Description=tema: резервная копия PostgreSQL (%i)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/tema/backup.env
+ExecStart=/usr/local/sbin/tema-backup %i
+# Копия БД на 1–2 ГБ снимается за минуты; лимит защищает от зависшего S3.
+TimeoutStartSec=3h

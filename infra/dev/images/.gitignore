@@ -1,0 +1,4 @@
+# Оригиналы картинок для dev: источник imgproxy local:/// (infra/imgproxy/dev.env).
+# Тестовые генерирует infra/dev/make-test-images.ts; в git храним только саму папку.
+*
+!.gitignore

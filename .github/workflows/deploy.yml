@@ -1,0 +1,137 @@
+# Деплой на VPS по SSH (PLAN §13.3). Запуски:
+#   - из ci.yml после сборки образов — staging, автоматически на каждый push в main;
+#   - вручную (Actions → Deploy → Run workflow) — prod или откат любого окружения.
+#
+# Граница доступа к DEPLOY_SSH_KEY — правила окружений GitHub, а не проверки в этом файле:
+# при workflow_dispatch GitHub берёт deploy.yml из выбранной ветки, и её автор может его
+# изменить. Поэтому обязательно (infra/deploy/README.md, «Настройки GitHub»):
+#   - staging и prod: Deployment branches and tags → Selected → только main;
+#   - prod: Required reviewers + Prevent self-review [уточнить: кто подтверждает]; для
+#     приватного репозитория это есть только на GitHub Enterprise, Deployment branches —
+#     на Pro/Team/Enterprise [уточнить: тариф и git-хостинг, PLAN §13.3];
+#   - main: изменения только через PR с зелёным CI.
+#
+# Настройки каждого окружения (Settings → Environments → staging | prod):
+#   vars.DEPLOY_SSH_HOST, vars.DEPLOY_SSH_USER, vars.DEPLOY_SSH_PORT (22 по умолчанию)
+#   vars.DEPLOY_SSH_KNOWN_HOSTS   строка(и) known_hosts сервера: ssh-keyscan -t ed25519 <host>
+#   vars.DEPLOY_DIR               по умолчанию /opt/tema/<env>
+#   secrets.DEPLOY_SSH_KEY        приватный ключ пользователя deploy (только этот сервер)
+# Ключ age для расшифровки секретов в CI не нужен: он лежит только на сервере (§13.3).
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      ref:
+        description: Полный SHA коммита — он же тег образов
+        type: string
+        required: true
+      action:
+        type: string
+        default: deploy
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, prod]
+        required: true
+      ref:
+        description: Полный SHA коммита из main, образы которого уже собраны (для rollback не нужен)
+        type: string
+        required: false
+      action:
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: ${{ inputs.action }} → ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      DEPLOY_ENV: ${{ inputs.environment }}
+      DEPLOY_ACTION: ${{ inputs.action }}
+      REF: ${{ inputs.ref }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || format('/opt/tema/{0}', inputs.environment) }}
+    steps:
+      - name: Проверка параметров
+        run: |
+          [[ "$DEPLOY_ENV" == staging || "$DEPLOY_ENV" == prod ]] || { echo "::error::окружение: staging | prod"; exit 1; }
+          [[ "$DEPLOY_ACTION" == deploy || "$DEPLOY_ACTION" == rollback ]] || { echo "::error::действие: deploy | rollback"; exit 1; }
+          if [[ "$DEPLOY_ACTION" == deploy && ! "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::ref — полный SHA коммита (тег образов)"; exit 1
+          fi
+          # Путь подставляется в команду ssh — только безопасные символы, без кавычек и пробелов.
+          [[ "$DEPLOY_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "::error::некорректный DEPLOY_DIR"; exit 1; }
+
+      - uses: actions/checkout@v5
+        if: inputs.action == 'deploy'
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      # Защита от ошибки оператора: SHA не из main (например, из ветки PR). От изменённого
+      # workflow этот шаг не защищает — только правило окружения «Deployment branches = main».
+      - name: Коммит из main
+        if: inputs.action == 'deploy'
+        run: git merge-base --is-ancestor "$REF" origin/main
+
+      - name: SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ vars.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
+          SSH_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+        run: |
+          for v in SSH_KEY KNOWN_HOSTS SSH_HOST SSH_USER; do
+            [[ -n "${!v}" ]] || { echo "::error::не задан $v для окружения $DEPLOY_ENV"; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $SSH_HOST
+            User $SSH_USER
+            Port $SSH_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ServerAliveInterval 30
+          EOF
+
+      - name: Выкатка релиза
+        if: inputs.action == 'deploy'
+        run: |
+          infra/deploy/bundle.sh "$DEPLOY_ENV" "$REF" "$RUNNER_TEMP/release"
+          rel="$DEPLOY_DIR/releases/$REF"
+          # Пути раскрываются на раннере намеренно: DEPLOY_DIR и REF проверены выше.
+          # shellcheck disable=SC2029
+          tar -C "$RUNNER_TEMP/release" -czf - . |
+            ssh deploy-target "rm -rf '$rel' && mkdir -p '$rel' && tar -xzf - -C '$rel'"
+          # shellcheck disable=SC2029
+          ssh deploy-target "'$rel/deploy/deploy.sh' deploy"
+
+      - name: Откат на предыдущий релиз
+        if: inputs.action == 'rollback'
+        run: |
+          # Путь раскрывается на раннере намеренно: DEPLOY_DIR проверен выше.
+          # shellcheck disable=SC2029
+          ssh deploy-target "'$DEPLOY_DIR/current/deploy/deploy.sh' rollback"
+
+      - name: Очистка ключа
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

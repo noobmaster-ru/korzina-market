@@ -1,0 +1,29 @@
+node_modules/
+dist/
+.turbo/
+coverage/
+*.log
+# Фикстура проверки маскирования ПД в логах (infra/monitoring/check.sh)
+!infra/monitoring/alloy/testdata/*.log
+.DS_Store
+
+# Секреты: в репозитории только .env.example и зашифрованные sops-файлы (CLAUDE.md, правило 5)
+.env
+.env.*
+!.env.example
+*.agekey
+keys.txt
+# Приватные ключи и сертификаты (age, mTLS ретранслятора) — только вне репозитория
+*.key
+*.csr
+*.crt
+*.srl
+*.p12
+*.pfx
+*.pem
+
+# Сгенерированное
+apps/miniapp/src/routeTree.gen.ts
+playwright-report/
+test-results/
+.tanstack/

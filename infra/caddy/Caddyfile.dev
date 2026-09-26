@@ -1,0 +1,40 @@
+# Caddy для dev: один origin, как в проде (PLAN §4). Прод-конфиг — этап 0.8.
+# URL: https://app.localhost:8443 (http://app.localhost:8080 редиректит на него).
+# Порты выше 1024 — без root; в compose опубликованы только на 127.0.0.1.
+{
+	http_port 8080
+	https_port 8443
+	# Caddy в контейнере не может добавить свой CA в систему хоста — см. «доверие» в compose.yaml.
+	skip_install_trust
+	# Метрики, как в проде (infra/caddy/Caddyfile.prod): цель caddy:9180 для dev-мониторинга.
+	metrics
+	servers {
+		# Без HTTP/3: UDP-порт не публикуем, пусть браузер не пытается.
+		protocols h1 h2
+	}
+}
+
+app.localhost {
+	# Локальный CA Caddy; корневой сертификат живёт в томе caddydata и не меняется между рестартами.
+	tls internal
+
+	# API и редиректор оплаты — Fastify на хосте. Префикс не срезаем: API сам слушает /api и /pay.
+	@api path /api /api/* /pay /pay/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:host.docker.internal:3000}
+	}
+
+	handle /img/* {
+		reverse_proxy imgcache:80
+	}
+
+	# Остальное — Vite dev server на хосте. WebSocket HMR Caddy проксирует сам (Upgrade).
+	handle {
+		reverse_proxy {$VITE_UPSTREAM:host.docker.internal:5173}
+	}
+}
+
+# Метрики Prometheus только внутри сети compose; порт 9180 не публикуется (infra/compose.yaml).
+:9180 {
+	metrics
+}

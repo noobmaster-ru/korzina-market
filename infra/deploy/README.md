@@ -1,0 +1,153 @@
+# Прод и staging: сборка, деплой, откат
+
+Реализует PLAN §13.1 (VPS в РФ) и §13.3 (CI/CD, секреты). Staging живёт на текущей машине 8 ГБ, прод — на отдельном VPS 8 vCPU / 16 ГБ (§19 п. 1). Структура у обоих одинаковая, различаются только env-файлы.
+
+```
+GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
+  lint → typecheck → test → build
+  образы api/bot/worker/caddy/postgres ──push──► registry в РФ ──pull──┐
+  bundle.sh → releases/<sha>/ ──────ssh/tar──► releases/<sha>/deploy/deploy.sh deploy
+                                                 архив WAL-G → миграции → api-1 → api-2 → остальное
+```
+
+| Файл | Что это |
+|---|---|
+| `infra/docker/Dockerfile` | образы `api`, `bot`, `worker` (Node 24 alpine, non-root, prod node_modules) и `caddy` (статика Mini App и лендинга, Caddyfile, CSP) |
+| `infra/compose.prod.yaml` | сервисы прода и staging; наружу открыт только Caddy (80, 443/tcp+udp) |
+| `infra/caddy/Caddyfile.prod` | `<domain>`, `app.<domain>` (SPA + `/api` `/img` `/pay`), `admin.<domain>` (заглушка), `:9180` (метрики, только внутри сети compose) |
+| `infra/deploy/<env>.env` | несекретные настройки окружения: домен, registry, S3, лимиты ресурсов |
+| `infra/secrets/<env>.env` | секреты, sops + age ([README](../secrets/README.md)) |
+| `infra/deploy/bundle.sh` | собирает каталог релиза для сервера |
+| `infra/deploy/deploy.sh` | деплой, откат, пересоздание БД, запуск мониторинга — выполняется на сервере |
+| `.github/workflows/ci.yml`, `deploy.yml` | CI, публикация образов, деплой staging; ручной деплой прода и откат |
+
+## Как устроен деплой
+
+1. CI на push в `main`:
+   - проверяет код;
+   - собирает образы с тегом = полный SHA коммита;
+   - образ postgres пересобирается только при изменении `infra/postgres`, его тег — хеш дерева каталога;
+   - `bundle.sh` собирает релиз, CI заливает его в `/opt/tema/staging/releases/<sha>/`.
+2. `deploy.sh deploy` на сервере:
+   - расшифровывает секреты в tmpfs (ключ age есть только на сервере);
+   - `docker compose pull`;
+   - поднимает postgres и valkey, **не пересоздавая** их;
+   - проверяет архив WAL-G: `tema-walg-check` в контейнере postgres пишет в хранилище и ждёт архивации нового сегмента (`infra/backup/README.md`). Общий срок — `WALG_CHECK_TIMEOUT` (60 с), при `PG_WAL_ARCHIVE=off` проверка сразу проходит. Если архив не пишется, деплой **останавливается до миграций**: работающий релиз не тронут, откатывать нечего, в логе — причина и что проверить. Без работающего архива миграции шли бы без точки PITR перед изменением схемы. Выкатить осознанно, например исправление во время сбоя S3: `WALG_CHECK=warn …/deploy.sh deploy`, тогда проверка только предупреждает;
+   - запускает миграции `node dist/migrate.js` из нового образа api. Схема меняется по expand/contract, поэтому старый код работает на новой схеме;
+   - перезапускает `api-1`, ждёт healthcheck `/api/health`, выжидает `API_SETTLE_S` (6 с — дольше `health_interval` Caddy, чтобы Caddy успел увидеть вернувшуюся реплику), затем `api-2`. Пока один процесс перезапускается, Caddy отправляет запросы во второй;
+   - перезапускает imgproxy, imgcache, worker, bot и caddy и ждёт у всех `healthy`. У bot и worker нет HTTP: их healthcheck — свежесть файла `HEALTH_FILE`, который процесс обновляет раз в 15 с, пока работает (runner grammY / pg-boss, `infra/docker/Dockerfile`). Недоступность всех ретрансляторов Bot API (§13.2) бот **не** роняет: runner повторяет getUpdates, пульс идёт, контейнер healthy, и деплой во время блокировки ретранслятора проходит, а не откатывает весь релиз. Её видно по событиям пула корней в логе бота, алерт «недоступен ретранслятор» (§13.4) появится вместе с метриками бота (этап 7.3);
+   - `SETTLE_S` (10 с) проверяет, что ни один сервис не перезапустился и не стал нездоровым сразу после выкатки: иначе бот, который упал на первом запросе (например, 401 на отозванный токен) и был поднят `restart: unless-stopped`, выглядел бы успешным деплоем;
+   - переключает симлинки `current` и `previous`.
+3. Если падает любой шаг после проверки архива WAL-G, выполняется автоматический откат на прежний `current`: без миграций, тем же порядком. Скрипт завершается с ошибкой, и CI красный. При непрошедшей проверке архива CI тоже красный, но отката нет: до неё работающие сервисы не меняются.
+
+У Caddy для API только активная проверка здоровья (`Caddyfile.prod`, сниппет `api_upstream`). Пассивная (`fail_duration`, `max_fails`) держит ошибки соединения 30 с: реплика, перезапущенная первой, оставалась «мёртвой» для Caddy, когда деплой уже останавливал вторую, и запросы получали 503 — сотни за деплой (§13.3).
+
+Проверено:
+- на макете: две реплики API со стартом ~1 с за Caddy с конфигом `api_upstream`, 40 RPS, три поочерёдных перезапуска как в `deploy.sh` — 1454 запроса, все 200. С пассивной проверкой тот же сценарий давал сотни 503;
+- на макете с образами-заглушками: при пересоздании Caddy обрывается одно соединение; автоматический откат при непрошедшем healthcheck; ручной откат;
+- healthcheck bot/worker на заглушке: `compose up --wait` падает на процессе, который падает при старте, а процесс, упавший уже после `healthy`, ловит проверка `SETTLE_S`;
+- ветвление `deploy.sh` на заглушках docker compose (Ubuntu 24.04, bash 5.2, GNU timeout): при непрошедшем `tema-walg-check` деплой останавливается до миграций без отката, `WALG_CHECK=warn` выкатывает дальше, зависшая проверка обрывается через `WALG_CHECK_TIMEOUT + 30` с, `infra` падает с ошибкой; отказ `monitoring up` при чужом мониторинге и защита его релиза от очистки.
+
+Прод деплоится вручную: Actions → **Deploy** → Run workflow → `environment: prod`, `ref: <sha из main, уже проверенный на staging>`. Секреты окружения `prod` доступны только запуску из `main`, а подтверждение ревьюером — если его даёт тариф GitHub (см. «Настройки GitHub»).
+
+**Откат** — тот же workflow с `action: rollback` или на сервере:
+```sh
+/opt/tema/<env>/current/deploy/deploy.sh rollback
+```
+
+## Подготовка сервера (один раз на окружение)
+
+1. **Docker Engine + compose plugin** (compose ≥ 2.24: `--wait`, `start_interval`), `sops` ≥ 3.9, `curl`, `flock` (util-linux), `timeout` (GNU coreutils).
+2. **Пользователь `deploy`** в группе `docker`. SSH только по ключу; ключ CI — отдельный, на этого пользователя.
+3. **Каталог:** `deploy.sh` пишет прямо в `/opt/tema/<env>` (блокировка, симлинки `current`/`previous`), поэтому владелец — `deploy` у обоих каталогов. `install -d -o` назначает владельца только перечисленным каталогам, промежуточные остаются за root:
+   ```sh
+   sudo install -d -o deploy -g deploy /opt/tema/<env> /opt/tema/<env>/releases
+   ```
+4. **Ключ age** — [infra/secrets/README.md](../secrets/README.md), шаг 1.
+5. **Фаервол:** входящие только 22 (лучше с allowlist), 80/tcp, 443/tcp и 443/udp (HTTP/3). Docker публикует порты в обход ufw, поэтому наружу в compose открыт только Caddy, а postgres и valkey не публикуются вовсе.
+6. **Реальный IP клиента.** Для IPv4 Docker сохраняет адрес источника. Если на хосте включён IPv6, в `/etc/docker/daemon.json` должно стоять `"userland-proxy": false` (или `ip6tables: true`). Иначе у клиентов по IPv6 в логах и лимитах будет адрес шлюза.
+7. **Базовые образы.** valkey, nginx и imgproxy тянутся с Docker Hub и ghcr.io — из РФ это ненадёжно (§13.3). Варианты:
+   - `"registry-mirrors": ["https://mirror.gcr.io"]` в `daemon.json` (только для Docker Hub);
+   - указать `VALKEY_IMAGE`, `NGINX_IMAGE`, `IMGPROXY_IMAGE` на зеркало в `infra/deploy/<env>.env` [уточнить: какое зеркало доступно].
+8. **DNS:** A/AAAA-записи `<domain>`, `app.<domain>`, `admin.<domain>` → IP сервера. Сертификаты Let's Encrypt Caddy выпускает сам (HTTP-01 и TLS-ALPN, нужны порты 80/443).
+9. **Бэкапы:** таймеры systemd из `infra/backup` — по порядку из [infra/backup/README.md](../backup/README.md), раздел «Установка на хост»: переменные и секреты, первый деплой (он же проверяет архив WAL-G), `install.sh`, первая копия. `infra/backup` в релиз (`bundle.sh`) не входит намеренно: юниты ставятся на хост один раз через `sudo` и деплоем не обновляются, а копия в каждом релизе выглядела бы так, будто обновляются. Имя compose-проекта на сервере — `tema-<env>` (`tema-staging`, `tema-prod`).
+10. **Сеть compose** `tema-<env>_default`: подсеть `DOCKER_SUBNET`, динамические адреса — только из `DOCKER_IP_RANGE` (верхняя половина), статический `CADDY_IP` — вне этого диапазона. Иначе после перезагрузки хоста адрес Caddy может занять другой контейнер (особенно с мониторингом в той же сети), и Caddy не стартует. `deploy.sh` проверяет это при каждом запуске. IPAM существующей сети Docker не меняет: если сеть создана со старыми настройками, её нужно пересоздать (`deploy.sh compose down`, предварительно остановив мониторинг, затем деплой).
+
+## Настройки GitHub
+
+**Репозиторий** (Settings → Secrets and variables → Actions):
+
+| Имя | Тип | Что |
+|---|---|---|
+| `REGISTRY` | variable | полный префикс образов, напр. `cr.yandex/<id>/tema` или `registry.<domain>/tema` [уточнить] |
+| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | secret | учётка с правом push |
+| `NODE_IMAGE`, `CADDY_IMAGE`, `POSTGRES_IMAGE` | variable | базовые образы через зеркало, необязательно |
+| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | variable / secret | авторизованный pull с Docker Hub, необязательно |
+
+**Ветка `main`** (Settings → Branches / Rulesets): запрет прямого push и force-push, слияние только через PR с зелёным CI [уточнить: сколько одобрений].
+
+**Окружения** `staging` и `prod` (Settings → Environments). Обязательно у **обоих**:
+- **Deployment branches and tags → Selected branches and tags → `main`.** Это и есть граница доступа к `DEPLOY_SSH_KEY`. При `workflow_dispatch` GitHub берёт `deploy.yml` из выбранной при запуске ветки, а job с `environment:` можно дописать и в `ci.yml` в PR из ветки этого репозитория. Шаг «Коммит из main» в `deploy.yml` выполняется тем же файлом, который автор ветки может изменить, поэтому он защищает только от ошибки оператора. Без правила окружения любой с правом записи получает ключ, а ключ даёт вход под `deploy` из группы `docker`, то есть root на сервере. На staging это машина, где живёт и dev (§19 п. 1).
+- У `prod` дополнительно — **Required reviewers** и **Prevent self-review** [уточнить, кто подтверждает].
+
+Ограничения тарифов GitHub для **приватного** репозитория (документация GitHub, «Deployments and environments»):
+- Environments и Deployment branches доступны на Pro, Team и Enterprise;
+- Required reviewers (и Prevent self-review) — только на Enterprise. На Free/Pro/Team прод держится на правиле веток окружения и на защите `main`.
+
+[уточнить] Тариф GitHub и сам git-хостинг (PLAN §13.3). Без Pro/Team у приватного репозитория нет правил окружений вовсе, и ключ деплоя доступен любому workflow.
+
+| Имя | Тип | Что |
+|---|---|---|
+| `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_PORT` | variable | куда деплоить |
+| `DEPLOY_SSH_KNOWN_HOSTS` | variable | вывод `ssh-keyscan -t ed25519 <host>`, сверенный с отпечатком на сервере |
+| `DEPLOY_DIR` | variable | по умолчанию `/opt/tema/<env>` |
+| `DEPLOY_SSH_KEY` | secret | приватный ключ пользователя `deploy` |
+
+`REGISTRY` в `infra/deploy/<env>.env` должен совпадать с `vars.REGISTRY`. На сервере нужна учётка registry **только на чтение**: `REGISTRY_USERNAME` и `REGISTRY_PASSWORD` в секретах окружения или разовый `docker login`.
+
+## Эксплуатация
+
+```sh
+cd /opt/tema/<env>
+current/deploy/deploy.sh status                    # docker compose ps
+current/deploy/deploy.sh compose logs -f api-1     # любая команда compose с окружением релиза
+current/deploy/deploy.sh rollback                  # вернуть previous
+current/deploy/deploy.sh infra                     # пересоздать postgres/valkey после смены образа (простой БД!), затем tema-walg-check
+current/deploy/deploy.sh compose exec -T postgres tema-walg-check   # архив WAL-G пишется? (deploy и infra делают это сами)
+PULL=0 releases/<sha>/deploy/deploy.sh deploy      # образы уже загружены через docker load
+current/deploy/deploy.sh monitoring up -d          # мониторинг (infra/monitoring) — см. ниже
+```
+
+### Мониторинг
+
+`infra/monitoring` входит в релиз (`bundle.sh`), а `deploy.sh monitoring <команда compose>` запускает его compose с теми же env-файлами, что и приложение:
+- секреты мониторинга (`PG_EXPORTER_PASSWORD`, `ALERT_TG_BOT_TOKEN`, `GRAFANA_ADMIN_PASSWORD`, `GLITCHTIP_*`, а также общие `VALKEY_PASSWORD` и `TG_RELAY_SECRET`) лежат в том же sops-файле окружения ([infra/secrets/README.md](../secrets/README.md)) и расшифровываются только в tmpfs на время команды;
+- несекретные параметры (`MONITORING_PROFILES`, `ALERT_TG_API_URL`, `ALERT_TG_CHAT_ID`, при необходимости `SCRAPE_*`, `*_BIND`, `GRAFANA_*`, `GLITCHTIP_*`) — в `infra/deploy/<env>.env`;
+- сеть приложения — `tema-<env>_default` (переопределяется `APP_NETWORK`), профили — `MONITORING_PROFILES` (по умолчанию `agent,server`, раскладки — в [infra/monitoring/README.md](../monitoring/README.md));
+- имя compose-проекта — `tema-monitoring-<env>`, у dev — `tema-monitoring`. Тома у каждого свои, `monitoring up -d` staging не трогает мониторинг dev.
+
+**Один мониторинг на машину.** Порты мониторинга на хосте у всех экземпляров одинаковые. Поэтому `monitoring up|start|restart|create|run` отказывается запускаться, если на хосте уже работает мониторинг другого проекта, и называет этот проект. Остановить его: `docker compose -p <проект> stop`. На машине 8 ГБ, где живут и dev, и staging (§19 п. 1), держим один мониторинг: dev или staging — [уточнить].
+
+```sh
+current/deploy/deploy.sh monitoring up -d          # запуск или обновление конфигов после деплоя
+current/deploy/deploy.sh monitoring ps
+current/deploy/deploy.sh monitoring logs -f prometheus
+```
+
+Мониторинг монтирует конфиги из каталога релиза, из которого его запустили, поэтому `deploy.sh` этот релиз не удаляет при очистке старых. Деплой приложения мониторинг не перезапускает: новые конфиги мониторинга применяются командой `monitoring up -d`. Мониторинг запускается после первого деплоя: ему нужна сеть приложения.
+
+Ручной деплой без CI (с машины, где есть репозиторий и SSH):
+```sh
+infra/deploy/bundle.sh staging "$(git rev-parse HEAD)" /tmp/rel
+tar -C /tmp/rel -czf - . | ssh deploy@<host> "mkdir -p /opt/tema/staging/releases/<sha> && tar -xzf - -C /opt/tema/staging/releases/<sha>"
+ssh deploy@<host> /opt/tema/staging/releases/<sha>/deploy/deploy.sh deploy
+```
+
+## Заметки
+
+- **Ассеты Mini App прошлых релизов** копятся в томе `app_assets` 30 дней (`ASSETS_RETENTION_DAYS`). У открытого приложения старый `index.html` продолжает грузить свои чанки.
+- **CSP** собирается при сборке образа caddy из `apps/miniapp/dist/csp-hashes.json` (`infra/docker/caddy/gen-csp.mjs`), поэтому хеши всегда соответствуют `index.html` в том же образе.
+- **При каждом деплое пересоздаются** caddy, imgproxy и imgcache: это доли секунды недоступности статики и `/img`. Кэш картинок живёт в томе и не теряется.
+- **Мониторинг** (Prometheus, Grafana, Loki, GlitchTip) — отдельный compose в `infra/monitoring`, запуск — `deploy.sh monitoring` (выше). Метрики Caddy отдаёт внутренний сайт `:9180` (`Caddyfile.prod`), его порт не публикуется; admin API Caddy наружу не открыт.
+- **Логи контейнеров** приложения (`compose.prod.yaml`) и мониторинга пишутся драйвером `json-file` с ротацией (20 МБ × 5). Исключение — шлюз алертов tg-alert-gw: `logging: driver: none`, как у ретранслятора, потому что в URI Bot API токен бота ([infra/monitoring/README.md](../monitoring/README.md), «Шлюз алертов»).
+- **Архив WAL-G** проверяется сам: `deploy` — перед миграциями, `infra` — после пересоздания postgres. Вручную: `current/deploy/deploy.sh compose exec -T postgres tema-walg-check` (`OK, сегмент … в архиве`).

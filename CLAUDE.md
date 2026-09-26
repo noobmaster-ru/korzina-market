@@ -35,7 +35,29 @@
 - **Бренд-ассеты** (название, лого, баннеры) заказчик пришлёт позже. До этого — `{BRAND}` и заглушки.
 
 ## Команды
-_Заполняется на этапе 0: install, dev, build, lint, typecheck, test, e2e, migrate, seed, deploy._
+Нужны Node ≥ 24 (прод — 24 LTS, `.node-version`), pnpm 12 (`packageManager`), Docker. Для секретов — `sops` и `age`.
+
+| Что | Команда |
+|---|---|
+| Установка | `pnpm install` |
+| Dev-инфра (postgres, valkey, imgproxy, imgcache, caddy) | `pnpm infra:up` / `pnpm infra:down` (без `-v`, тома не трогаем) → https://app.localhost:8443 |
+| Проверка dev-инфры | `pnpm infra:smoke` |
+| Окружение | `cp .env.example .env`, вписать `BOT_TOKEN` тестового бота |
+| Миграции / сиды / типы БД | `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:codegen`; также `pnpm --filter @tema/db migrate:down \| migrate:list \| migrate:make <name> \| codegen:check` |
+| initData для Mini App вне Telegram | `pnpm dev:init-data` (пишет `apps/miniapp/.env.local`) |
+| Dev всех приложений | `pnpm dev` (или `pnpm --filter @tema/<api\|bot\|worker\|miniapp> dev`) |
+| Линт / формат | `pnpm lint` / `pnpm format` |
+| Типы | `pnpm typecheck` |
+| Тесты | `pnpm test` (нужна dev-инфра: тесты создают одноразовые БД на `TEST_DATABASE_URL`) |
+| Сборка | `pnpm build` (api/bot/worker → `apps/*/dist/main.js`, miniapp → `apps/miniapp/dist` + `csp-hashes.json`) |
+| Всё сразу | `pnpm check` |
+| E2E (Playwright) | появится на этапе 3 |
+| Ретранслятор: локальный тест / проверка с VPS в РФ | `pnpm relay:test` / `infra/relay/check.sh` (ранбук — `infra/relay/README.md`) |
+| Секреты | `pnpm secrets edit\|encrypt\|decrypt\|rotate\|check <staging\|prod>` (порядок — `infra/secrets/README.md`) |
+| Образы | `docker build -f infra/docker/Dockerfile --target <api\|bot\|worker\|caddy> .` |
+| Деплой / откат | staging — автоматически из CI на push в `main`; prod — GitHub Actions → Deploy (workflow_dispatch). На сервере: `deploy.sh deploy\|rollback\|status\|infra` (ранбук — `infra/deploy/README.md`) |
+| Бэкапы | `infra/backup/selftest.sh` (локально), `sudo infra/backup/install.sh` (на хосте), восстановление — `infra/backup/RESTORE.md` |
+| Мониторинг | проверка конфигов — `infra/monitoring/check.sh`; на сервере — `deploy.sh monitoring up -d\|ps\|logs` (ранбук — `infra/monitoring/README.md`) |
 
 ---
 
@@ -43,24 +65,25 @@ _Заполняется на этапе 0: install, dev, build, lint, typecheck,
 Текущий этап: **0**. Порядок: 0 → 1 → 2 → 3, дальше 4 и 5 (они частично параллельны 3) → 6 → 7.
 
 ### Этап 0. Фундамент (PLAN §3, §4, §13, §16)
-- [ ] 0.1 Монорепо pnpm + Turborepo по структуре §16:
+- [x] 0.1 Монорепо pnpm + Turborepo по структуре §16:
   - `apps/`: miniapp, admin, api, bot, worker, web;
   - `packages/`: contracts, db, domain, platform, telegram, yookassa, ui-tokens, ui, config;
   - Biome, tsc 7 (+ TS 6 для инструментов), Vitest, `.env.example`, sops + age.
-- [ ] 0.2 `infra/compose.yaml` (dev): postgres 18, valkey 9 (AOF), imgproxy, nginx-imgcache, caddy.
-- [ ] 0.3 `packages/db`: kysely-ctl (миграции), kysely-codegen, базовая миграция `users` / `user_identities` (§9), сиды.
+- [x] 0.2 `infra/compose.yaml` (dev): postgres 18, valkey 9 (AOF), imgproxy, nginx-imgcache, caddy.
+- [x] 0.3 `packages/db`: kysely-ctl (миграции), kysely-codegen, базовая миграция `users` / `user_identities` (§9), сиды.
 - [ ] 0.4 Ретранслятор на VPS в NL (§13.2):
   - Caddy `reverse_proxy https://api.telegram.org`, логи полностью выключены;
   - доступ: IP allowlist + секретный заголовок или mTLS;
   - `TG_API_ROOTS` с health-check и запасным ретранслятором.
 - [ ] 0.5 `apps/bot`: grammY + runner, long polling через `apiRoot`, `sequentialize`, `/start` отвечает. Отдельный тестовый бот.
-- [ ] 0.6 `apps/api`: Fastify, `/api/health`, `GET /api/v1/bootstrap` с проверкой initData (`@tma.js/init-data-node`), сессия в Valkey, upsert в `user_identities` (§6.1).
-- [ ] 0.7 `apps/miniapp`: React + Vite, старт по шагам 0–7 из §5.2 (инлайн `web_app_ready`, `setHeaderColor #8CFF8C`, `setBgColor`, `disableVertical`, `bindCssVars`), модуль `platform`, history-роутер с префиксами табов (§5.1).
+- [x] 0.6 `apps/api`: Fastify, `/api/health`, `GET /api/v1/bootstrap` с проверкой initData (`@tma.js/init-data-node`), сессия в Valkey, upsert в `user_identities` (§6.1).
+- [x] 0.7 `apps/miniapp`: React + Vite, старт по шагам 0–7 из §5.2 (инлайн `web_app_ready`, `setHeaderColor #8CFF8C`, `setBgColor`, `disableVertical`, `bindCssVars`), модуль `platform`, history-роутер с префиксами табов (§5.1).
 - [ ] 0.8 Прод и staging:
   - Caddy TLS на `app.`, `admin.`, `<domain>`;
   - CI: lint → typecheck → test → build → образы в registry, доступный из РФ; деплой по SSH (§13.3);
   - WAL-G в S3 РФ;
-  - Prometheus + Grafana + Loki + GlitchTip, внешний uptime.
+  - Prometheus + Grafana + Loki + GlitchTip, внешний uptime;
+  - api, bot и worker шлют ошибки в GlitchTip через Sentry SDK (§3, §13.4) [уточнить версию SDK]. Mini App — после решения о туннеле через `/api`: CSP `connect-src 'self'` (§13.1, §5.3).
 - **Готово, когда:** бот через ретранслятор отвечает на `/start`; Mini App открывается в Telegram с хедером `#8CFF8C`; bootstrap возвращает пользователя; в логах NL нет токена.
 
 ### Этап 1. Каталог: данные, API, админка (PLAN §6, §9, §11)

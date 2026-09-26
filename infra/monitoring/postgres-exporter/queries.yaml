@@ -1,0 +1,28 @@
+# Дополнительные метрики postgres-exporter (флаг --extend.query-path, compose.yaml).
+# Встроенный коллектор stat_archiver даёт только счётчики и возраст последнего успеха. По ним
+# «архив не пишется» не отличить от «БД простаивает»: на простое сегменты не закрываются, и
+# возраст последнего успеха растёт без всякой ошибки. А счётчик ошибок при недоступном S3
+# растёт раз в 16–22 минуты (WAL-G повторяет запросы), и правило по нему мигает.
+# Поэтому алерт WalArchiveFailing (prometheus/rules/tema.yml) смотрит на очередь архивации:
+# сколько закрытых сегментов ждут archive_command (файлы .ready в pg_wal/archive_status) и как
+# давно ждёт самый старый. При работающем архиве очередь пуста или разбирается за секунды.
+#
+# pg_ls_archive_statusdir() доступна роли с pg_monitor (роль monitoring, README.md).
+# Флаг --extend.query-path помечен в экспортере как DEPRECATED, но в закреплённой версии
+# v0.20.1 работает. При обновлении образа проверить, что метрики pg_archive_ready_* на месте:
+# без них алерт WalArchiveFailing молчит, об этом сообщает WalArchiveQueueMetricsMissing.
+
+pg_archive_ready:
+  master: true
+  query: |
+    SELECT count(*) AS segments,
+           coalesce(extract(epoch FROM now() - min(modification)), 0) AS oldest_age_seconds
+    FROM pg_ls_archive_statusdir()
+    WHERE name LIKE '%.ready'
+  metrics:
+    - segments:
+        usage: GAUGE
+        description: Закрытые сегменты WAL, которые ждут archive_command (файлы .ready)
+    - oldest_age_seconds:
+        usage: GAUGE
+        description: Сколько секунд ждёт архивации самый старый сегмент WAL (0 — очередь пуста)

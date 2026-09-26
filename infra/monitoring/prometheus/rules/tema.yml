@@ -1,0 +1,79 @@
+# Правила алертов (PLAN §13.4). Полный набор делается на этапе 7.3.
+# Сейчас работают «цель недоступна» и «архивация WAL не работает» (со страховкой на случай,
+# если метрика очереди архивации пропала). Остальные ниже — черновики
+# с именами метрик, которые уже собираются или появятся: включать по одному, с тестом
+# в tests/tema.test.yml.
+# Проверка: promtool check rules rules/tema.yml && promtool test rules tests/tema.test.yml
+
+groups:
+  - name: tema-availability
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Цель {{ $labels.job }} недоступна'
+          description: 'Prometheus не может снять метрики с {{ $labels.instance }} (job={{ $labels.job }}) дольше 2 минут.'
+
+  # «Не выполнен бэкап» (§13.4), непрерывная часть: WAL-G не отправляет WAL в S3.
+  - name: tema-backups
+    rules:
+      # Очередь архивации стоит: закрытый сегмент WAL ждёт archive_command дольше 5 минут на
+      # протяжении 5 минут подряд, то есть самому старому сегменту больше 10 минут (+ for).
+      # Тогда WAL копятся в pg_wal до заполнения диска, а PITR невозможен.
+      # Метрика — своя выборка postgres-exporter (postgres-exporter/queries.yaml): возраст самого
+      # старого файла .ready. Почему не счётчики pg_stat_archiver:
+      #   - при недоступном S3 одна попытка wal-g wal-push идёт 16–22 минуты (повторы сетевых
+      #     ошибок), failed_count растёт раз в 20 минут, и правило по increase(…[10m]) мигало
+      #     firing/resolved;
+      #   - зависший archive_command вообще не увеличивает failed_count;
+      #   - возраст последнего успеха растёт и на простое БД, когда архивировать нечего.
+      # Возраст .ready при сбое растёт монотонно и сбрасывается только при успешной архивации.
+      # min_over_time, а не мгновенное значение: пропуск одного-двух сборов (метки staleness) не
+      # даёт ложного resolved; resolved приходит, как только очередь разобрана.
+      - alert: WalArchiveFailing
+        expr: min_over_time(pg_archive_ready_oldest_age_seconds[5m]) > 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Архивация WAL-G не работает'
+          description: 'На {{ $labels.instance }} сегмент WAL ждёт архивации дольше {{ $value | humanizeDuration }}: archive_command падает или висит (например, недоступен S3). WAL копятся в pg_wal, PITR невозможен. Проверка: docker compose exec -T postgres tema-walg-check; причина — в логе postgres («archive command failed»).'
+
+      # Без метрики очереди WalArchiveFailing молчит: например, у роли monitoring нет pg_monitor
+      # или в новой версии экспортера убрали --extend.query-path (postgres-exporter/queries.yaml).
+      # При pg_up == 0 (упал сам PostgreSQL) метрик тоже нет, но причина другая — это правило молчит.
+      # [уточнить] Отдельный алерт «PostgreSQL недоступен» по pg_up — этап 7.3 (§13.4).
+      - alert: WalArchiveQueueMetricsMissing
+        expr: (up{job="postgres"} == 1 unless on (job, instance) pg_archive_ready_segments) unless on (job, instance) pg_up == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Нет метрики очереди архивации WAL'
+          description: 'postgres-exporter {{ $labels.instance }} работает, но не отдаёт pg_archive_ready_*: алерт WalArchiveFailing не сработает. Причина — в логе postgres-exporter (права роли monitoring, --extend.query-path).'
+
+  # ─── Черновики §13.4 (этап 7.3) ────────────────────────────────────────────────
+  # - name: tema-backups-daily
+  #   rules:
+  #     # Бэкап не выполнен: textfile-метрики хост-обёртки infra/backup/tema-backup.sh.
+  #     - alert: BackupStale
+  #       expr: time() - tema_backup_last_success_timestamp_seconds > 26 * 3600
+  #     - alert: BackupFailed
+  #       expr: tema_backup_last_run_success == 0
+  #     - alert: BackupMetricsMissing
+  #       expr: absent(tema_backup_last_success_timestamp_seconds{kind="base"})
+  #
+  # - name: tema-host
+  #   rules:
+  #     # Мало места на диске.
+  #     - alert: DiskSpaceLow
+  #       expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes < 0.10
+  #
+  # - name: tema-app            # после /metrics в apps/api
+  #   rules:
+  #     # 5xx > 1%, p95 > 300 мс; ошибки вебхуков ЮKassa; неуспешные автосписания;
+  #     # отставание pg-boss; недоступен ретранслятор; доля 429/403 от Telegram;
+  #     # аномалии contact_reveals — имена метрик задаёт apps/api.

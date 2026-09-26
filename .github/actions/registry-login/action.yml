@@ -1,0 +1,51 @@
+# Вход в registry образов (доступный из РФ, PLAN §13.3) и, если заданы учётные данные,
+# в Docker Hub — для авторизованного pull базовых образов без анонимного лимита.
+name: registry-login
+description: Docker login в registry проекта и (необязательно) в Docker Hub
+inputs:
+  registry:
+    description: Полный префикс образов, например cr.yandex/<id>/tema (vars.REGISTRY)
+    required: true
+  username:
+    description: Пользователь registry с правом push
+    required: true
+  password:
+    description: Пароль или токен registry
+    required: true
+  dockerhub-username:
+    description: Пользователь Docker Hub (необязательно)
+    required: false
+    default: ''
+  dockerhub-token:
+    description: Токен Docker Hub только на чтение (необязательно)
+    required: false
+    default: ''
+outputs:
+  host:
+    description: Хост registry
+    value: ${{ steps.parse.outputs.host }}
+runs:
+  using: composite
+  steps:
+    - id: parse
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+      run: |
+        if [[ -z "$REGISTRY" ]]; then
+          echo '::error::Не задан vars.REGISTRY — registry, доступный из РФ [уточнить], PLAN §13.3'
+          exit 1
+        fi
+        echo "host=${REGISTRY%%/*}" >> "$GITHUB_OUTPUT"
+
+    - uses: docker/login-action@v3
+      with:
+        registry: ${{ steps.parse.outputs.host }}
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+
+    - if: inputs.dockerhub-token != ''
+      uses: docker/login-action@v3
+      with:
+        username: ${{ inputs.dockerhub-username }}
+        password: ${{ inputs.dockerhub-token }}

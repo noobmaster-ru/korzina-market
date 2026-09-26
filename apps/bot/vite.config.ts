@@ -1,0 +1,46 @@
+import { defineConfig, type Plugin } from 'vite';
+
+// Прод-сборка: один ESM-файл dist/main.js для Node 24 (PLAN §3, §13.3).
+//
+// @tema/* — JIT-пакеты с исходниками на TS, поэтому входят в бандл. Сторонний пакет остаётся
+// external (и ставится в образ из lockfile через pnpm deploy) только если он объявлен в
+// package.json самого приложения: при build Vite резолвит bare-импорты от root приложения,
+// а не от импортёра. Зависимость @tema/*, не объявленная здесь, молча попала бы в бандл
+// второй копией — это ловит forbidBundledDependencies().
+export default defineConfig({
+  plugins: [forbidBundledDependencies()],
+  build: {
+    ssr: 'src/main.ts',
+    target: 'node24',
+    outDir: 'dist',
+    emptyOutDir: true,
+  },
+  ssr: {
+    noExternal: [/^@tema\//],
+  },
+});
+
+// Роняет сборку, если в бандл попал код из node_modules: значит, сторонний пакет не объявлен
+// в package.json приложения (см. выше). Модули, целиком вырезанные tree-shaking, не считаются.
+function forbidBundledDependencies(): Plugin {
+  return {
+    name: 'tema:forbid-bundled-dependencies',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const packages = new Set<string>();
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue;
+        for (const [id, info] of Object.entries(output.modules)) {
+          // …/node_modules/<pkg>/… или …/node_modules/@scope/<pkg>/… (последнее вхождение — для .pnpm).
+          const name = /.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1];
+          if (name !== undefined && info.renderedLength > 0) packages.add(name.replace('\\', '/'));
+        }
+      }
+      if (packages.size > 0) {
+        this.error(
+          `В бандл попал код сторонних пакетов — объявите их в dependencies приложения: ${[...packages].sort().join(', ')}`,
+        );
+      }
+    },
+  };
+}

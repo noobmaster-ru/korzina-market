@@ -1,0 +1,24 @@
+{
+  "name": "@tema/telegram",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@tema/platform": "workspace:*",
+    "@tma.js/init-data-node": "catalog:",
+    "grammy": "catalog:"
+  },
+  "devDependencies": {
+    "@tema/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

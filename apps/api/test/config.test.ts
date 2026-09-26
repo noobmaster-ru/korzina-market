@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig, loadMigrateConfig } from '../src/config.ts';
+import { BOT_TOKEN } from './helpers.ts';
+
+const DB_PASSWORD = 'db-secret-password';
+
+const BASE_ENV = {
+  DATABASE_URL: `postgres://tema:${DB_PASSWORD}@localhost:5432/tema`,
+  VALKEY_URL: 'redis://localhost:6379/0',
+  BOT_TOKEN,
+};
+
+describe('loadConfig', () => {
+  it('минимальное окружение → значения по умолчанию из плана', () => {
+    expect(loadConfig(BASE_ENV)).toEqual({
+      logLevel: 'info',
+      host: '127.0.0.1',
+      port: 3000,
+      databaseUrl: BASE_ENV.DATABASE_URL,
+      valkeyUrl: BASE_ENV.VALKEY_URL,
+      botToken: BOT_TOKEN,
+      // §6.1: порог initData и TTL сессии — 24 ч.
+      initDataMaxAgeSeconds: 86_400,
+      sessionTtlSeconds: 86_400,
+      trustProxy: [],
+    });
+  });
+
+  it('пустые строки из .env считаются незаданными', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      LOG_LEVEL: '',
+      API_PORT: '',
+      INIT_DATA_MAX_AGE_S: '',
+      SESSION_TTL_S: '',
+      TRUST_PROXY: '',
+    });
+    expect(config).toMatchObject({
+      logLevel: 'info',
+      port: 3000,
+      initDataMaxAgeSeconds: 86_400,
+      trustProxy: [],
+    });
+  });
+
+  it('читает числа и список адресов прокси', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      API_HOST: '0.0.0.0',
+      API_PORT: '8080',
+      INIT_DATA_MAX_AGE_S: '3600',
+      SESSION_TTL_S: '600',
+      TRUST_PROXY: '172.30.0.10, 10.0.0.0/24,::1',
+      LOG_LEVEL: 'debug',
+    });
+    expect(config).toMatchObject({
+      host: '0.0.0.0',
+      port: 8080,
+      initDataMaxAgeSeconds: 3600,
+      sessionTtlSeconds: 600,
+      trustProxy: ['172.30.0.10', '10.0.0.0/24', '::1'],
+      logLevel: 'debug',
+    });
+  });
+
+  it.each(['true', '*', 'loopback', '0.0.0.0/0', '10.0.0.1/33', 'caddy'])(
+    'TRUST_PROXY=%s — ошибка: доверяем только конкретным адресам Caddy',
+    (value) => {
+      expect(() => loadConfig({ ...BASE_ENV, TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+    },
+  );
+
+  it('без обязательных переменных — ошибка с именами, но без значений секретов', () => {
+    let message = '';
+    try {
+      loadConfig({ DATABASE_URL: BASE_ENV.DATABASE_URL, BOT_TOKEN: 'not-a-token', API_PORT: '0' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('VALKEY_URL');
+    expect(message).toContain('BOT_TOKEN');
+    expect(message).toContain('API_PORT');
+    expect(message).not.toContain('not-a-token');
+    expect(message).not.toContain(DB_PASSWORD);
+  });
+
+  it('отклоняет неположительные TTL и порог initData', () => {
+    expect(() => loadConfig({ ...BASE_ENV, SESSION_TTL_S: '0' })).toThrow(/SESSION_TTL_S/);
+    expect(() => loadConfig({ ...BASE_ENV, INIT_DATA_MAX_AGE_S: '-1' })).toThrow(
+      /INIT_DATA_MAX_AGE_S/,
+    );
+  });
+});
+
+describe('loadMigrateConfig', () => {
+  it('миграциям достаточно DATABASE_URL', () => {
+    expect(loadMigrateConfig({ DATABASE_URL: BASE_ENV.DATABASE_URL })).toEqual({
+      logLevel: 'info',
+      databaseUrl: BASE_ENV.DATABASE_URL,
+    });
+  });
+
+  it('без DATABASE_URL — ошибка', () => {
+    expect(() => loadMigrateConfig({})).toThrow(/DATABASE_URL/);
+  });
+});

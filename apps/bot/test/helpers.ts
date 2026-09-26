@@ -1,0 +1,245 @@
+import { once } from 'node:events';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Update, UserFromGetMe } from 'grammy/types';
+import { createLogger, type Logger } from '../src/logger.ts';
+
+// Формат настоящий, значения выдуманные.
+export const BOT_TOKEN = '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ';
+export const RELAY_SECRET = 'relay-secret-for-tests-0123456789';
+
+export const BOT_INFO: UserFromGetMe = {
+  id: 7012345678,
+  is_bot: true,
+  first_name: 'tema',
+  username: 'tema_test_bot',
+  can_join_groups: false,
+  can_read_all_group_messages: false,
+  can_manage_bots: false,
+  supports_inline_queries: false,
+  can_connect_to_business: false,
+  has_main_web_app: false,
+  has_topics_enabled: false,
+  allows_users_to_create_topics: false,
+  supports_join_request_queries: false,
+};
+
+export interface MemoryLog {
+  readonly logger: Logger;
+  /** Сырые строки ровно в том виде, в каком ушли бы в stdout. */
+  readonly lines: string[];
+  text(): string;
+  records(): Array<Record<string, unknown>>;
+}
+
+export function memoryLogger(level: 'debug' | 'info' = 'debug'): MemoryLog {
+  const lines: string[] = [];
+  const logger = createLogger({
+    level,
+    botToken: BOT_TOKEN,
+    destination: { write: (line: string) => void lines.push(line) },
+  });
+  return {
+    logger,
+    lines,
+    text: () => lines.join(''),
+    records: () => lines.map((line) => JSON.parse(line) as Record<string, unknown>),
+  };
+}
+
+let nextUpdateId = 1000;
+let nextMessageId = 1;
+
+/** Апдейт с текстовым сообщением. `chatId > 0` — личный чат, `< 0` — группа. */
+export function textUpdate(text: string, chatId = 42, fromId = 42): Update {
+  const isCommand = text.startsWith('/');
+  const commandLength = text.split(' ')[0]?.length ?? 0;
+  return {
+    update_id: nextUpdateId++,
+    message: {
+      message_id: nextMessageId++,
+      date: Math.floor(Date.now() / 1000),
+      chat:
+        chatId > 0
+          ? { id: chatId, type: 'private', first_name: 'Тест' }
+          : { id: chatId, type: 'group', title: 'Группа' },
+      from: { id: fromId, is_bot: false, first_name: 'Тест' },
+      text,
+      ...(isCommand
+        ? { entities: [{ type: 'bot_command', offset: 0, length: commandLength }] }
+        : {}),
+    },
+  } as Update;
+}
+
+export interface SeenCall {
+  readonly method: string;
+  readonly httpMethod: string;
+  readonly body: Record<string, unknown>;
+  readonly headers: IncomingHttpHeaders;
+}
+
+type Reply = {
+  status: number;
+  body: unknown;
+  contentType?: string;
+  /** Отдать заголовки и начало тела, а конец — никогда (обрыв ответа посреди тела, ТСПУ). */
+  stallBody?: boolean;
+};
+
+/**
+ * Локальный Bot API на 127.0.0.1: getMe, getUpdates с offset и long polling, sendMessage,
+ * webhook. Внешней сети нет. Семантика offset как у Telegram: апдейты с `update_id < offset`
+ * считаются подтверждёнными и больше не выдаются.
+ */
+export interface FakeBotApi {
+  readonly root: string;
+  readonly calls: SeenCall[];
+  webhookUrl: string;
+  /** Сколько ответов со `stallBody` клиент оборвал сам (abort дошёл до сокета). */
+  abortedStalls: number;
+  /** Переопределить ответ метода (например, 409 для getUpdates или 401 для getMe). */
+  override(method: string, reply: Reply | null): void;
+  push(...updates: Update[]): void;
+  /** Апдейты, которые Telegram ещё считает неподтверждёнными. */
+  pending(): Update[];
+  callsOf(method: string): SeenCall[];
+  close(): Promise<void>;
+}
+
+const servers: Server[] = [];
+
+export async function closeAllServers(): Promise<void> {
+  await Promise.all(
+    servers.splice(0).map(async (server) => {
+      server.closeAllConnections();
+      if (server.listening) {
+        server.close();
+        await once(server, 'close');
+      }
+    }),
+  );
+}
+
+/**
+ * @param port 0 — любой свободный; конкретный — чтобы «оживить» корень, который был мёртв
+ *   на старте бота (тот же адрес в TG_API_ROOTS).
+ */
+export async function startFakeBotApi(token = BOT_TOKEN, port = 0): Promise<FakeBotApi> {
+  let queue: Update[] = [];
+  const waiters = new Set<() => void>();
+  const overrides = new Map<string, Reply>();
+
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const match = /^\/bot([^/]+)\/(\w+)$/.exec(req.url ?? '');
+      const method = match?.[2] ?? '';
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      api.calls.push({ method, httpMethod: req.method ?? '', body, headers: req.headers });
+
+      const send = (reply: Reply): void => {
+        if (res.writableEnded || res.destroyed) return;
+        const contentType = reply.contentType ?? 'application/json';
+        res.writeHead(reply.status, { 'content-type': contentType });
+        if (reply.stallBody) {
+          res.on('close', () => {
+            if (!res.writableEnded) api.abortedStalls += 1;
+          });
+          res.write(JSON.stringify(reply.body).slice(0, 10));
+          return;
+        }
+        res.end(
+          contentType === 'application/json' ? JSON.stringify(reply.body) : String(reply.body),
+        );
+      };
+      const ok = (result: unknown): void => send({ status: 200, body: { ok: true, result } });
+
+      if (match?.[1] !== token) {
+        send({ status: 401, body: { ok: false, error_code: 401, description: 'Unauthorized' } });
+        return;
+      }
+      const override = overrides.get(method);
+      if (override) {
+        send(override);
+        return;
+      }
+      switch (method) {
+        case 'getMe':
+          ok(BOT_INFO);
+          return;
+        case 'getWebhookInfo':
+          ok({ url: api.webhookUrl, has_custom_certificate: false, pending_update_count: 0 });
+          return;
+        case 'deleteWebhook':
+          api.webhookUrl = '';
+          ok(true);
+          return;
+        case 'sendMessage':
+          ok({
+            message_id: nextMessageId++,
+            date: Math.floor(Date.now() / 1000),
+            chat: { id: body.chat_id, type: 'private' },
+            text: body.text,
+          });
+          return;
+        case 'getUpdates': {
+          const offset = typeof body.offset === 'number' ? body.offset : 0;
+          const limit = typeof body.limit === 'number' ? body.limit : 100;
+          const timeoutS = typeof body.timeout === 'number' ? body.timeout : 0;
+          queue = queue.filter((update) => update.update_id >= offset);
+          const respond = (): void => ok(queue.slice(0, limit));
+          if (queue.length > 0 || timeoutS === 0) {
+            respond();
+            return;
+          }
+          // Long polling: ждём новые апдейты не дольше 200 мс, чтобы тесты шли быстро.
+          const wake = (): void => {
+            clearTimeout(timer);
+            waiters.delete(wake);
+            queue = queue.filter((update) => update.update_id >= offset);
+            respond();
+          };
+          const timer = setTimeout(wake, 200);
+          waiters.add(wake);
+          res.on('close', () => {
+            clearTimeout(timer);
+            waiters.delete(wake);
+          });
+          return;
+        }
+        default:
+          ok(true);
+      }
+    });
+  });
+  servers.push(server);
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+  const { port: listening } = server.address() as AddressInfo;
+
+  const api: FakeBotApi = {
+    root: `http://127.0.0.1:${listening}`,
+    calls: [],
+    webhookUrl: '',
+    abortedStalls: 0,
+    override(method, reply) {
+      if (reply === null) overrides.delete(method);
+      else overrides.set(method, reply);
+    },
+    push(...updates) {
+      queue.push(...updates);
+      for (const wake of [...waiters]) wake();
+    },
+    pending: () => [...queue],
+    callsOf: (method) => api.calls.filter((call) => call.method === method),
+    close: async () => {
+      server.closeAllConnections();
+      server.close();
+      await once(server, 'close');
+    },
+  };
+  return api;
+}

@@ -1,0 +1,52 @@
+# Loki в режиме одного процесса, хранилище — локальный том (PLAN §13.4: логи pino → Loki; §15: логи в РФ).
+# Хранение 14 дней: этого хватает для разбора инцидентов, а логи, в которых могут остаться
+# идентификаторы пользователей, не копятся (минимизация ПД) [уточнить срок у заказчика/юриста].
+# При диске 150 ГБ и ~12 контейнерах это единицы гигабайт.
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 336h
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  ingestion_rate_mb: 8
+  ingestion_burst_size_mb: 16
+  max_query_lookback: 336h
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem
+
+# Никаких обращений наружу: статистика использования Grafana Labs выключена.
+analytics:
+  reporting_enabled: false

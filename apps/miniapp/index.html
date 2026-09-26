@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- maximum-scale=1: iOS не зумирует страницу при фокусе поля с шрифтом < 16px (поиск, 9319) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <!-- Тёмной темы нет (PLAN §19, п. 15) -->
+    <meta name="color-scheme" content="light" />
+    <title>{BRAND}</title>
+    <!--
+      Шаг 0 PLAN §5.2: снимаем нативную заглушку Telegram и красим хедер, пока грузится бандл.
+      Транспорт — как в @tma.js/bridge 2.3 (postEvent): iframe (Web A/K) → parent.postMessage
+      на https://web.telegram.org; iOS/Android → TelegramWebviewProxy.postEvent;
+      Desktop → window.external.notify. Вне Telegram ничего не делает. Скрипт разрешён в CSP
+      хешем (§13.1): после правки хеш пересчитает сборка (tooling/csp-hashes.ts).
+      Цвет — tg-header из @tema/ui-tokens (test/step0-script.test.ts следит за совпадением).
+    -->
+    <script>
+      ((w) => {
+        if (w.__temaStep0) return;
+        w.__temaStep0 = true;
+        // Cross-origin доступ к top бросает исключение — это тоже iframe.
+        let iframe = true;
+        try {
+          iframe = w.self !== w.top;
+        } catch (_e) {
+          // остаёмся в iframe
+        }
+        const post = (type, data) => {
+          try {
+            if (iframe) {
+              w.parent.postMessage(
+                JSON.stringify({ eventType: type, eventData: data }),
+                'https://web.telegram.org',
+              );
+            } else if (typeof w.TelegramWebviewProxy?.postEvent === 'function') {
+              w.TelegramWebviewProxy.postEvent(type, JSON.stringify(data));
+            } else if (typeof w.external?.notify === 'function') {
+              w.external.notify(JSON.stringify({ eventType: type, eventData: data }));
+            }
+          } catch (_e) {
+            // Сбой транспорта не должен ломать страницу: ready повторит mountPlatform (шаг 7).
+          }
+        };
+        // Сначала цвет, потом ready: заглушка снимается уже с зелёным хедером.
+        post('web_app_set_header_color', { color: '#8CFF8C' });
+        post('web_app_ready');
+      })(window);
+    </script>
+    <!-- Фон страницы до загрузки CSS, без вспышки: первая точка gradient-page (§12.1) -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #f8fafe;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

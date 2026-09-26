@@ -1,0 +1,10 @@
+{"level":30,"msg":"incoming request","req":{"method":"GET","url":"/api/v1/bootstrap","headers":{"authorization":"tma query_id=AAHdF6IQAAAAAN0XohDhrOrc&user=%7B%22id%22%3A279058397%2C%22first_name%22%3A%22Vladislav%22%7D&auth_date=1662771648&hash=c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2"}}}
+GET /api/v1/bootstrap Authorization: tma query_id=AAHdF6IQAAAAAN0XohDhrOrc&user=%7B%22id%22%3A279058397%7D&auth_date=1662771648&hash=c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2
+GET /api/v1/favorites Authorization: Bearer sess_q9Xk2mWbV7yR4tP1zL8nC3dF6hJ0gS5a
+GET https://app.example.ru/?tgWebAppData=query_id%3DAAHdF6IQ%26user%3D%257B%2522id%2522%253A279058397%257D&tgWebAppVersion=9.1
+validate failed: auth_date=1662771648&user=%7B%22id%22%3A279058397%2C%22username%22%3A%22vlad_tg%22%7D&hash=c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2&signature=zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ
+POST https://tg-relay.example.ru/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawx/getMe 200
+{"level":50,"msg":"yookassa auth","secretKey":"live_hgE3b8sM2XJx0Z7xk1r2y3u4i5o6p7a8s9d0f1g2","shopId":"123456"}
+{"level":30,"msg":"checkout data saved","email":"ivan.petrov+shop@example.co.uk"}
+LOG:  connection authorized: user=tema database=tema application_name=psql
+{"level":30,"msg":"relay","headers":{"x-relay-key":"relay-secret-0123456789abcdef"},"password":"hunter2"}

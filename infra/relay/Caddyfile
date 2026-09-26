@@ -1,0 +1,69 @@
+# Ретранслятор Bot API на VPS в NL (PLAN §4 принцип 2, §13.2, §15).
+# Единственная задача — проксировать бота из РФ к api.telegram.org.
+# Переменные окружения (подставляются при старте, см. compose.yaml и README.md):
+#   RELAY_DOMAIN     — tg-relay.<domain>
+#   RELAY_ALLOW_IPS  — IP VPS в РФ через пробел (IPv4/IPv6/CIDR)
+#   RELAY_KEY        — секрет X-Relay-Key, только hex (openssl rand -hex 32)
+#   RELAY_UPSTREAM   — апстрим; переопределяется только в локальном тесте
+{
+	# Admin API не нужен: конфиг меняем перезапуском контейнера.
+	admin off
+	# Не сохранять адаптированный конфиг (в нём RELAY_KEY) в /config/caddy/autosave.json.
+	persist_config off
+
+	# ЛОГИ ВЫКЛЮЧЕНЫ ПОЛНОСТЬЮ (PLAN §13.2): токен бота идёт в URI (/bot<token>/…).
+	# Все логгеры Caddy (ошибки reverse_proxy, TLS/ACME, stdlib-логгер Go) пишут
+	# в default — он отбрасывается. Директиву `log` в сайте не добавлять никогда.
+	log default {
+		output discard
+	}
+
+	# Порт 80 не слушаем постоянно: редирект на HTTPS боту не нужен. Если CA выберет
+	# HTTP-01, certmagic поднимет :80 только на время проверки. TLS-ALPN-01 идёт
+	# на :443 на уровне TLS-рукопожатия, до маршрутов, поэтому IP allowlist ниже
+	# выпуску сертификата не мешает.
+	auto_https disable_redirects
+
+	servers {
+		# Без HTTP/3: не нужен UDP 443, меньше открытого наружу.
+		protocols h1 h2
+		# Host должен совпадать с SNI, иначе 421 (без этого — пустой 200 и domain fronting).
+		strict_sni_host on
+	}
+}
+
+{$RELAY_DOMAIN} {
+	header -Server
+
+	# Для внешнего uptime и контроля срока сертификата: не проксирует, открыт всем.
+	handle /healthz {
+		respond 204
+	}
+
+	# Доступ — только IP из allowlist И верный секретный заголовок (PLAN §13.2).
+	# Пустой RELAY_KEY даёт ошибку разбора конфига, то есть отказ, а не открытый доступ.
+	@forbidden not {
+		remote_ip {$RELAY_ALLOW_IPS}
+		header X-Relay-Key {$RELAY_KEY}
+	}
+	handle @forbidden {
+		respond 403
+	}
+
+	# Методы Bot API и скачивание файлов.
+	@botapi path /bot* /file/bot*
+	handle @botapi {
+		reverse_proxy {$RELAY_UPSTREAM:https://api.telegram.org} {
+			header_up Host {http.reverse_proxy.upstream.host}
+			# Секрет и адрес VPS в РФ в Telegram не уходят.
+			header_up -X-Relay-Key
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Proto
+			header_up -X-Forwarded-Host
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

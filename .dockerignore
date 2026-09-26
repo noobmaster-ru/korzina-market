@@ -1,0 +1,37 @@
+# Контекст сборки образов — корень репозитория (infra/docker/Dockerfile, PLAN §13.3).
+# Всё, что не нужно для сборки, отрезаем: меньше контекст, стабильнее кэш слоёв.
+
+# Зависимости и артефакты ставятся и собираются внутри образа
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+**/*.log
+
+# Секреты никогда не попадают в образ (CLAUDE.md, правило 5)
+**/.env
+**/.env.*
+!.env.example
+infra/secrets
+**/*.agekey
+**/keys.txt
+**/*.key
+**/*.csr
+**/*.crt
+**/*.srl
+**/*.p12
+**/*.pfx
+**/*.pem
+
+# Не участвует в сборке
+.git
+.github
+.claude
+.DS_Store
+**/.DS_Store
+baza_competitor
+PLAN.md
+CLAUDE.md

@@ -1,0 +1,79 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# Ежедневный логический дамп, зашифрованный age, — в бакет с версионированием и копией у второго
+# провайдера в РФ (PLAN §13.4). Это второй, независимый от WAL-G контур: переживает ошибку
+# в цепочке WAL и позволяет поднять данные на другой мажорной версии PostgreSQL.
+#
+# Здесь только открытые ключи age (BACKUP_AGE_RECIPIENTS). Закрытый ключ хранится вне VPS
+# и вне бакетов (§13.1), поэтому скомпрометированный сервер не может прочитать старые дампы.
+#
+# Переменные:
+#   BACKUP_AGE_RECIPIENTS — открытые ключи age (age1…) через запятую, обязательно;
+#   DUMP_PREFIX           — основное хранилище (s3://bucket/path), доступ — те же AWS_*, что у WAL-G;
+#   DUMP2_PREFIX          — копия у второго провайдера, доступ — DUMP2_AWS_*; «off» — отключить (staging);
+#   BACKUP_TMPDIR         — где собирать дамп перед загрузкой (по умолчанию /tmp).
+# Префикс вида /путь (без s3://) пишет в локальный каталог — это нужно для infra/backup/selftest.sh.
+set -eu
+set -o pipefail
+
+if [ "$(id -u)" = 0 ]; then
+	exec gosu postgres "$0" "$@"
+fi
+
+: "${BACKUP_AGE_RECIPIENTS:?не заданы открытые ключи age (age1…) для шифрования дампа}"
+: "${DUMP_PREFIX:?не задано хранилище дампов, например s3://tema-pg-dumps/prod}"
+: "${DUMP2_PREFIX:?не задана копия у второго провайдера (s3://…) или явно off}"
+
+export PGHOST="${PGHOST:-/var/run/postgresql}"
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
+db="${PGDATABASE:-${POSTGRES_DB:-$PGUSER}}"
+
+ts=$(date -u +%Y-%m-%dT%H%M%SZ)
+tmp=$(mktemp -d "${BACKUP_TMPDIR:-/tmp}/tema-dump.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# Несколько получателей: дамп расшифровывается любым из закрытых ключей (основной + резервный).
+set --
+for recipient in $(printf '%s' "$BACKUP_AGE_RECIPIENTS" | tr ',' ' '); do
+	set -- "$@" -r "$recipient"
+done
+
+echo "tema-backup-dump: pg_dump ${db}"
+pg_dump --format=custom --compress=zstd:3 --dbname="$db" | age "$@" -o "$tmp/db.dump.age"
+# Роли и их права — отдельно: pg_dump их не содержит, а без них восстановление неполное.
+pg_dumpall --globals-only | age "$@" -o "$tmp/globals.sql.age"
+
+# $1 — префикс хранилища. WAL-G используем как загрузчик: шифрование и сжатие здесь
+# уже сделаны age и pg_dump, поэтому --no-encrypt --no-compress.
+put() {
+	case "$1" in
+	s3://*) set -- env -u WALG_FILE_PREFIX WALG_S3_PREFIX="$1" ;;
+	/*) set -- env -u WALG_S3_PREFIX WALG_FILE_PREFIX="$1" ;;
+	*)
+		echo "tema-backup-dump: неизвестный префикс «$1»" >&2
+		return 1
+		;;
+	esac
+	"$@" wal-g st put --no-encrypt --no-compress "$tmp/db.dump.age" "$db/$ts.dump.age"
+	"$@" wal-g st put --no-encrypt --no-compress "$tmp/globals.sql.age" "$db/$ts.globals.sql.age"
+}
+
+echo "tema-backup-dump: загрузка в ${DUMP_PREFIX}"
+put "$DUMP_PREFIX"
+
+if [ "$DUMP2_PREFIX" = off ]; then
+	echo "tema-backup-dump: ВНИМАНИЕ — копия у второго провайдера отключена (DUMP2_PREFIX=off)" >&2
+else
+	echo "tema-backup-dump: загрузка в ${DUMP2_PREFIX}"
+	(
+		case "$DUMP2_PREFIX" in
+		s3://*)
+			export AWS_ENDPOINT="${DUMP2_AWS_ENDPOINT:?}" AWS_REGION="${DUMP2_AWS_REGION:?}"
+			export AWS_ACCESS_KEY_ID="${DUMP2_AWS_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${DUMP2_AWS_SECRET_ACCESS_KEY:?}"
+			;;
+		esac
+		put "$DUMP2_PREFIX"
+	)
+fi
+
+echo "tema-backup-dump: готово, $(wc -c <"$tmp/db.dump.age") байт, объект ${db}/${ts}.dump.age"

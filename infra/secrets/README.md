@@ -1,0 +1,85 @@
+# Секреты staging и прода
+
+Секреты хранятся в git только в зашифрованном виде: sops + age (PLAN §13.3, CLAUDE.md, правило 5).
+
+| Файл | Окружение | Кто может расшифровать |
+|---|---|---|
+| `staging.env` | staging (текущая машина 8 ГБ) | ключ age staging: `/etc/tema/age.key` на её VPS + менеджер паролей |
+| `prod.env` | прод | ключ age прода: `/etc/tema/age.key` на прод-VPS + менеджер паролей |
+
+Формат — dotenv. Правила шифрования лежат в [`.sops.yaml`](../../.sops.yaml), работа с файлами идёт через [`scripts/secrets.sh`](../../scripts/secrets.sh). Файлов пока нет: их заводят, когда появятся серверы и ключи (см. ниже).
+
+## Первичная настройка окружения
+
+1. **Ключ age на VPS окружения:**
+   ```sh
+   sudo install -d -m 750 -o root -g deploy /etc/tema
+   sudo age-keygen -o /etc/tema/age.key        # публичный ключ печатается в stderr
+   sudo chown root:deploy /etc/tema/age.key && sudo chmod 440 /etc/tema/age.key
+   ```
+   Приватный ключ (содержимое файла) сохранить в менеджер паролей. Больше нигде ему лежать нельзя: ни в репозитории, ни в CI, ни на рабочих машинах.
+2. **Публичный ключ** (`age1…`) вставить в `.sops.yaml` вместо плейсхолдера нужного окружения. Пока там плейсхолдер, sops шифровать откажется.
+3. **Файл секретов** собрать локально во временном файле по списку ниже, затем:
+   ```sh
+   scripts/secrets.sh encrypt staging /tmp/staging.env && rm /tmp/staging.env
+   scripts/secrets.sh check
+   ```
+
+Для шифрования достаточно публичного ключа. Для `edit`, `decrypt` и `rotate` нужен приватный — на время команды:
+```sh
+SOPS_AGE_KEY="$(<достать из менеджера паролей>)" scripts/secrets.sh edit staging
+```
+
+## Что лежит в файле
+
+Обязательные переменные: без них `docker compose config` в `deploy.sh` падает. Полный список переменных — в `infra/compose.prod.yaml`, там где подстановка `${…:?}`.
+
+| Переменная | Что это | Как получить |
+|---|---|---|
+| `POSTGRES_PASSWORD` | пароль БД | `openssl rand -hex 32` (только hex: пароль идёт в URL без экранирования) |
+| `VALKEY_PASSWORD` | пароль Valkey (`requirepass`) | `openssl rand -hex 32` |
+| `BOT_TOKEN` | токен бота из BotFather. У staging и прода **разные** боты (§13.3) | BotFather |
+| `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
+| `IMGPROXY_KEY`, `IMGPROXY_SALT` | подпись URL картинок; свои для каждого окружения | `openssl rand -hex 64` |
+
+Обязательные при `PG_WAL_ARCHIVE=on` (так в `infra/deploy/<env>.env` по умолчанию). `docker compose config` без них проходит, но postgres не стартует: точка входа образа отказывается запускаться без архива WAL (`infra/backup/README.md`). Деплой после этого проверяет запись в архив (`tema-walg-check`).
+
+| Переменная | Что это | Как получить |
+|---|---|---|
+| `WALG_S3_ACCESS_KEY_ID`, `WALG_S3_SECRET_ACCESS_KEY` | ключ S3 основного провайдера для бакета WAL-G (`WALG_S3_PREFIX`) и бакета дампов (`DUMP_PREFIX`) | у провайдера S3 в РФ, права только на эти бакеты |
+| `WALG_LIBSODIUM_KEY` | ключ шифрования бэкапов WAL-G (§13.1), 64 hex-символа | `openssl rand -hex 32`; копия — в менеджере паролей, **не** в бакете: без ключа бэкапы не расшифровать |
+
+Необязательные (пустое значение допустимо, пока нет сервиса):
+
+| Переменная | Что это |
+|---|---|
+| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | учётка registry **только на чтение**; если её нет, `docker login` на сервере делают руками |
+| `IMGPROXY_S3_ACCESS_KEY_ID`, `IMGPROXY_S3_SECRET_ACCESS_KEY` | ключ S3 только на чтение бакета с оригиналами |
+| `DUMP2_AWS_ACCESS_KEY_ID`, `DUMP2_AWS_SECRET_ACCESS_KEY` | ключ второго провайдера S3 для копии дампов (прод) |
+
+Несекретные параметры бэкапов (бакеты, открытые ключи age `BACKUP_AGE_RECIPIENTS`) лежат в `infra/deploy/<env>.env`, подробности — в `infra/backup/README.md`. Закрытые ключи age для дампов в этот файл **не** кладём: они только в менеджере паролей, иначе взломанный сервер прочитал бы снятые дампы (§13.1).
+
+Мониторинг (`infra/monitoring`). Нужны, когда он запускается на этом VPS: `deploy.sh monitoring up -d` берёт их из этого же файла и расшифровывает только в tmpfs ([infra/deploy/README.md](../deploy/README.md), «Мониторинг»). Контейнерам они попадают файлами `/run/secrets/*` (docker secrets из env). Профиль `agent` использует `PG_EXPORTER_PASSWORD` и `VALKEY_PASSWORD`, профиль `server` — остальные.
+
+| Переменная | Что это | Как получить |
+|---|---|---|
+| `PG_EXPORTER_PASSWORD` | пароль роли `monitoring` (`pg_monitor`) для postgres-exporter | `openssl rand -hex 32`; тот же пароль — в `CREATE ROLE monitoring` ([infra/monitoring/README.md](../monitoring/README.md)) |
+| `ALERT_TG_BOT_TOKEN` | токен бота, который шлёт алерты в чат админов (использует только tg-alert-gw) | BotFather. По умолчанию **отдельный бот алертов**, не `BOT_TOKEN` основного бота [уточнить у заказчика]: при утечке скомпрометирован только чат админов, лимиты отправки основного бота не тратятся ([infra/monitoring/README.md](../monitoring/README.md), «Секреты») |
+| `GRAFANA_ADMIN_PASSWORD` | пароль администратора Grafana | `openssl rand -hex 24` |
+| `GLITCHTIP_SECRET_KEY` | секретный ключ Django в GlitchTip | `openssl rand -hex 32` |
+| `GLITCHTIP_DB_PASSWORD` | пароль собственной PostgreSQL GlitchTip | `openssl rand -hex 32` |
+| `GLITCHTIP_EMAIL_URL` | SMTP GlitchTip с логином и паролем в URL, если SMTP заведут [уточнить] | у почтового провайдера |
+
+Мониторинг использует и общие секреты приложения: `VALKEY_PASSWORD` (redis-exporter) и `TG_RELAY_SECRET` — его подставляет шлюз tg-alert-gw в заголовок `X-Relay-Key`, отправляя алерты через ретранслятор (§13.2); у Alertmanager ни этого ключа, ни токена бота нет. Несекретные параметры мониторинга (`MONITORING_PROFILES`, `ALERT_TG_API_URL`, `ALERT_TG_CHAT_ID`, `SCRAPE_*`, `*_BIND`) — в `infra/deploy/<env>.env`. Если сервер мониторинга стоит на отдельной VM, на ней нет ни релиза приложения, ни ключа age окружения: ей нужен свой sops-файл со своим ключом (правило в `.sops.yaml` добавится вместе с VM) [уточнить раскладку], а запуск — через `sops exec-env <файл> '…'`, тоже без расшифрованного файла на диске.
+
+Ключи ЮKassa, SMTP и прочие секреты следующих этапов добавляются сюда же, и вместе с ними — в `infra/compose.prod.yaml`.
+
+## Ротация
+
+- **Утёк или сменился ключ age:** сгенерировать новый (шаг 1), заменить публичный ключ в `.sops.yaml`, затем `SOPS_AGE_KEY_FILE=<старый ключ> scripts/secrets.sh rotate <env>`. Команда создаёт новый ключ данных и перешифровывает файл под получателей из `.sops.yaml`. Новый ключ положить на VPS. Старые релизы в `/opt/tema/<env>/releases/` зашифрованы старым ключом: пока они нужны для отката, храните в `/etc/tema/age.key` оба ключа (age-identity-файл допускает несколько строк `AGE-SECRET-KEY-…`).
+- **Утёк сам секрет** (токен, пароль): ротация sops его не меняет. Секрет нужно перевыпустить у источника (BotFather, S3, …), заменить через `scripts/secrets.sh edit <env>` и выкатить деплоем.
+
+## Правила
+
+- Расшифрованные файлы не коммитим и не оставляем на диске. `.gitignore` ловит `.env` и `.env.*`, а CI проверяет, что всё в этом каталоге зашифровано (`scripts/secrets.sh check`).
+- На сервере `deploy.sh` расшифровывает секреты только в tmpfs (`$XDG_RUNTIME_DIR` или `/dev/shm`) на время команды (деплой, `compose`, `monitoring`) и удаляет их после.

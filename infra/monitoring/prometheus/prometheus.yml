@@ -1,0 +1,74 @@
+# Prometheus (PLAN §13.4: метрики → Grafana, алерты → Alertmanager).
+# Адреса целей не зашиты: они приходят из env через файлы targets/*.yml, которые compose
+# собирает из переменных SCRAPE_* (infra/monitoring/compose.yaml, раздел configs).
+# Так один и тот же конфиг работает и на VPS приложения, и на отдельной VM мониторинга (§13.1).
+# Хранение — флагами в compose: 30 дней, не больше 8 ГБ.
+
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  # ─── Сам мониторинг ─────────────────────────────────────────────────────────
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: [alertmanager:9093]
+
+  - job_name: loki
+    static_configs:
+      - targets: [loki:3100]
+
+  - job_name: alloy
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/alloy.yml]
+
+  # ─── Хост и контейнеры ──────────────────────────────────────────────────────
+  # node_exporter: CPU, память, диск («мало места на диске», §13.4) и textfile-метрики
+  # бэкапов tema_backup_* (infra/backup/README.md).
+  - job_name: node
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/node.yml]
+
+  - job_name: cadvisor
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/cadvisor.yml]
+
+  # ─── Данные ─────────────────────────────────────────────────────────────────
+  - job_name: postgres
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/postgres.yml]
+
+  - job_name: valkey
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/valkey.yml]
+
+  # ─── Вход ───────────────────────────────────────────────────────────────────
+  # Caddy отдаёт метрики на внутреннем сайте :9180 (infra/caddy/Caddyfile.prod и Caddyfile.dev:
+  # глобальная `metrics` + сайт `:9180`), порт наружу не публикуется. Цель по умолчанию —
+  # caddy:9180 через сеть приложения, в dev и в staging/проде одинаково; SCRAPE_CADDY= выключает.
+  - job_name: caddy
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/caddy.yml]
+
+  # ─── Приложения ─────────────────────────────────────────────────────────────
+  # apps/api отдаст /metrics позже: 5xx, p95, 429/403 от Telegram, отставание pg-boss (§13.4).
+  # api запущен в двух экземплярах, поэтому цели берём из DNS compose, а не одной статической.
+  # - job_name: api
+  #   metrics_path: /metrics
+  #   dns_sd_configs:
+  #     - names: [api]
+  #       type: A
+  #       port: 3000

@@ -1,0 +1,35 @@
+{
+  "name": "@tema/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "migrate": "node --env-file-if-exists=../../.env scripts/migrate.ts",
+    "migrate:down": "kysely migrate down --no-outdated-check",
+    "migrate:list": "kysely migrate list --no-outdated-check",
+    "migrate:make": "kysely migrate make --no-outdated-check",
+    "seed": "kysely seed run --no-outdated-check",
+    "codegen": "node --env-file-if-exists=../../.env scripts/codegen.ts",
+    "codegen:check": "node --env-file-if-exists=../../.env scripts/codegen.ts --verify"
+  },
+  "dependencies": {
+    "kysely": "catalog:",
+    "pg": "catalog:"
+  },
+  "devDependencies": {
+    "@tema/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/pg": "catalog:",
+    "kysely-codegen": "^0.20.0",
+    "kysely-ctl": "^0.21.0"
+  }
+}

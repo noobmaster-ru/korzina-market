@@ -1,0 +1,46 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# Готовит пустой PGDATA к PITR-восстановлению (PLAN §18 п.11, порядок действий — infra/backup/RESTORE.md).
+#
+#   tema-pitr-prepare <копия|LATEST> [<время восстановления>|latest]
+#
+#   <копия>  — имя из `wal-g backup-list` (base_…) или LATEST. Для PITR берут последнюю копию,
+#              законченную раньше целевого времени; LATEST подходит, если цель позже неё.
+#   <время>  — recovery_target_time, например '2026-09-26 14:30:00+03'. По умолчанию latest —
+#              проиграть все WAL из архива.
+#
+# После подготовки контейнер запускают обычной командой `postgres` с PG_WAL_ARCHIVE=off.
+# При заданном времени сервер останавливается на нём в режиме паузы (recovery_target_action=pause):
+# данные можно проверить в read-only, затем `SELECT pg_wal_replay_resume();` завершает восстановление.
+set -eu
+
+backup="${1:?укажите копию: имя из wal-g backup-list или LATEST}"
+target="${2:-latest}"
+
+if [ "$(id -u)" = 0 ]; then
+	mkdir -p "$PGDATA"
+	chown postgres:postgres "$PGDATA"
+	exec gosu postgres "$0" "$@"
+fi
+
+if [ -n "$(ls -A "$PGDATA" 2>/dev/null)" ]; then
+	echo "tema-pitr-prepare: ${PGDATA} не пуст — восстанавливаем только в пустой том." >&2
+	exit 1
+fi
+chmod 0700 "$PGDATA"
+
+echo "tema-pitr-prepare: backup-fetch ${backup} → ${PGDATA}"
+wal-g backup-fetch "$PGDATA" "$backup"
+
+touch "$PGDATA/recovery.signal"
+{
+	echo ""
+	echo "# tema-pitr-prepare $(date -u +%Y-%m-%dT%H:%M:%SZ): копия ${backup}, цель ${target}"
+	echo "restore_command = '/usr/local/bin/wal-g wal-fetch %f %p'"
+	if [ "$target" != latest ]; then
+		echo "recovery_target_time = '${target}'"
+		echo "recovery_target_action = 'pause'"
+	fi
+} >>"$PGDATA/postgresql.auto.conf"
+
+echo "tema-pitr-prepare: готово. Запустите контейнер командой postgres с PG_WAL_ARCHIVE=off."

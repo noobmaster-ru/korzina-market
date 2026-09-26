@@ -1,0 +1,36 @@
+# Override для локальной проверки (test/run.sh). На сервере НЕ использовать.
+# Пути считаются от каталога первого compose-файла, то есть от infra/relay/.
+services:
+  caddy:
+    # Вместо сети хоста — изолированная сеть с фиксированными IP: разрешённый клиент .30,
+    # чужой .31. Порт на 127.0.0.1 — для check.sh с хоста (приходит с IP шлюза .1).
+    network_mode: !reset null
+    networks:
+      relaytest:
+        ipv4_address: ${RELAY_TEST_NET:?}.10
+    ports:
+      - 127.0.0.1:${RELAY_TEST_PORT:?}:443
+    environment:
+      # Только на этапе с настоящим Telegram, если он недоступен напрямую (машина в РФ).
+      # Транспорт reverse_proxy берёт прокси из окружения (http.ProxyFromEnvironment).
+      HTTPS_PROXY: ${RELAY_TEST_CADDY_PROXY:-}
+    # Только в тесте: сохраняем stdout/stderr Caddy, чтобы искать в них токен.
+    logging: !override
+      driver: json-file
+    depends_on: [stub]
+
+  stub:
+    image: node:24-alpine
+    command: [node, /stub.mjs]
+    read_only: true
+    volumes:
+      - ./test/stub.mjs:/stub.mjs:ro
+    networks:
+      relaytest:
+        ipv4_address: ${RELAY_TEST_NET:?}.20
+
+networks:
+  relaytest:
+    ipam:
+      config:
+        - subnet: ${RELAY_TEST_NET:?}.0/24

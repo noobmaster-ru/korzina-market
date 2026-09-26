@@ -1,0 +1,39 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Версии стека — PLAN §3. Общие для нескольких пакетов фиксируются здесь.
+catalog:
+  '@biomejs/biome': 2.5.14
+  '@types/node': ^24.19.0
+  '@types/pg': ^8.23.1
+  '@types/react': ^19.3.0
+  '@types/react-dom': ^19.3.0
+  '@tma.js/init-data-node': ^2.0.8
+  '@tma.js/sdk-react': ^3.0.23
+  fastify: ^5.12.5
+  grammy: ^1.46.0
+  kysely: ^0.29.6
+  pg: ^8.23.0
+  pg-boss: ^12.34.0
+  pino: ^10.3.1
+  react: ^19.3.0
+  react-dom: ^19.3.0
+  turbo: ^2.11.4
+  typescript: 7.0.2
+  vite: ^8.3.1
+  vitest: ^5.0.2
+  zod: ^4.6.5
+
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.104.0'
+  - '@tanstack/react-query@5.104.0'
+  - '@types/node@24.19.0'
+
+# PLAN §3: tsc 7 нативный и не даёт JS API компилятора. Инструментам, которым он нужен,
+# подкладываем TS 6. kysely-codegen загружает typescript через require, не объявляя его,
+# и без TS API тихо теряет импорты в строковых override-типах.
+packageExtensions:
+  kysely-codegen:
+    dependencies:
+      typescript: 6.0.3

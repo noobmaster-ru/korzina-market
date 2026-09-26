@@ -1,0 +1,165 @@
+# Caddy прода и staging (PLAN §4, §13.1). Одна структура, разные домены:
+#   {$APP_DOMAIN}        — лендинг, оферта, политика (статика apps/web/public);
+#   app.{$APP_DOMAIN}    — Mini App (SPA) + /api, /img, /pay — один origin;
+#   admin.{$APP_DOMAIN}  — админка (этап 1.6), пока заглушка;
+#   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
+# Встроен в образ caddy (infra/docker/Dockerfile) вместе со статикой и /etc/caddy/csp.caddy.
+# Переменные: APP_DOMAIN, ACME_EMAIL (infra/deploy/<env>.env).
+{
+	email {$ACME_EMAIL}
+	# Admin API только внутри контейнера: его читает HEALTHCHECK образа. Наружу не открываем
+	# никогда: через него меняется конфигурация. Метрики — отдельным сайтом :9180 (ниже).
+	admin localhost:2019
+	# HTTP-метрики всех сайтов (запросы, коды, латентность, состояние upstream) для
+	# Prometheus (§13.4); отдаёт их сайт :9180.
+	metrics
+	# Без него Caddy при остановке ждёт активные соединения бесконечно, а Docker через
+	# stop_grace_period всё равно убьёт процесс — лучше завершиться предсказуемо.
+	grace_period 10s
+	servers {
+		protocols h1 h2 h3
+	}
+	# Общий лог (в том числе ошибки обработки запросов) — с тем же фильтром, что журнал
+	# доступа: иначе одноразовый токен оплаты попал бы в лог ошибки (§13.4).
+	log default {
+		output stdout
+		format filter {
+			request>uri query {
+				replace t REDACTED
+			}
+		}
+	}
+}
+
+# ─── Общие сниппеты ─────────────────────────────────────────────────────────
+
+(security_headers) {
+	# Отдельно от удалений: блок с удалением Caddy откладывает до ответа handler'а,
+	# и в ответы об ошибках (404, 502) заголовки тогда не попадают.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+	header -Server
+}
+
+# Запрет встраивания в iframe для всего, кроме Mini App (§13.1): лендинг и админка
+# (clickjacking). Mini App снимает X-Frame-Options у себя и ограничивает встраивание CSP.
+# Для админки на этапе 1.6 заменить на полный CSP (§13.1, чек-лист 7.2).
+(deny_framing) {
+	header {
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+	}
+}
+
+# Журнал доступа — JSON в stdout (дальше Loki, §13.4). Authorization и Cookie Caddy
+# маскирует сам. Одноразовый токен оплаты (/pay/checkout?t=…) в лог не пишем (§13.4).
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			request>uri query {
+				replace t REDACTED
+			}
+		}
+	}
+}
+
+(api_upstream) {
+	# Два процесса API: деплой перезапускает их по одному (§13.3), Caddy тем временем
+	# шлёт запросы в живой. Неудачное соединение повторяется на другом upstream.
+	# Только активная проверка, без пассивной (fail_duration / max_fails): пассивный счётчик
+	# держит ошибки соединения весь fail_duration, и реплика, перезапущенная первой, остаётся
+	# «мёртвой» для Caddy, когда деплой уже останавливает вторую, — все запросы получают 503
+	# (воспроизведено: сотни 503 за деплой). Упавший процесс снимает активная проверка, а
+	# deploy.sh между репликами ждёт дольше health_interval (API_SETTLE_S).
+	reverse_proxy api-1:3000 api-2:3000 {
+		lb_policy least_conn
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		health_uri /api/health
+		health_interval 5s
+		health_timeout 2s
+		health_status 2xx
+	}
+}
+
+# ─── Лендинг ────────────────────────────────────────────────────────────────
+
+{$APP_DOMAIN} {
+	import security_headers
+	import deny_framing
+	import access_log
+	encode zstd gzip
+	root * /srv/web
+	file_server
+}
+
+# ─── Mini App ───────────────────────────────────────────────────────────────
+
+app.{$APP_DOMAIN} {
+	import security_headers
+	import access_log
+	# CSP ровно по §13.1 с sha256 инлайн-скриптов и стилей текущей сборки miniapp.
+	import /etc/caddy/csp.caddy
+	# Исключение только для Mini App (§13.1): Telegram Web встраивает её в iframe, поэтому
+	# X-Frame-Options не отдаём, даже если его поставит upstream. Встраивание ограничивает
+	# CSP frame-ancestors выше.
+	header -X-Frame-Options
+	encode zstd gzip
+
+	# API и редиректор оплаты. Префикс не срезаем: API сам слушает /api и /pay.
+	@api path /api /api/* /pay /pay/*
+	handle @api {
+		import api_upstream
+	}
+
+	# Картинки: nginx proxy_cache → imgproxy → S3 (§5.4). Cache-Control ставит imgproxy.
+	handle /img/* {
+		reverse_proxy imgcache:80
+	}
+
+	# Ассеты с хешем в имени — immutable на год (§5.3). Отдаются из тома /srv/assets, где
+	# копятся ассеты прошлых релизов (infra/docker/caddy/entrypoint.sh). Нет файла — честный
+	# 404 без подмены на index.html, и immutable на него не ставится.
+	handle /assets/* {
+		root * /srv
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			match {
+				status 2xx
+			}
+		}
+		file_server
+	}
+
+	# SPA: index.html и прочее без хеша — no-cache + ETag (ETag и Last-Modified ставит
+	# file_server). History-роутер (§5.1): неизвестный путь → index.html.
+	handle {
+		root * /srv/app
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# ─── Админка ────────────────────────────────────────────────────────────────
+
+admin.{$APP_DOMAIN} {
+	import security_headers
+	import deny_framing
+	import access_log
+	# Заглушка до этапа 1.6 (PLAN §11): TLS-сертификат выпускается уже сейчас.
+	respond "Service Unavailable" 503
+}
+
+# ─── Метрики ────────────────────────────────────────────────────────────────
+
+# Для Prometheus (§13.4, infra/monitoring: цель caddy:9180). Порт в compose.prod.yaml не
+# публикуется: сайт доступен только из сети compose-проекта, куда подключён Prometheus.
+# Журнал доступа не пишем — это опрос раз в интервал scrape.
+:9180 {
+	metrics
+}

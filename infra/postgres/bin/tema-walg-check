@@ -1,0 +1,77 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# Живая проверка архивации WAL-G на работающем кластере (PLAN §13.4). Точка входа проверяет
+# только полноту настроек, а здесь — что архив действительно пишется: доступ к хранилищу
+# (ключ S3, адрес, бакет, права) и сквозной путь archive_command (включая ключ шифрования).
+#
+#   docker compose exec -T postgres tema-walg-check      # деплой (infra/backup/README.md) и вручную
+#
+# Создаёт один лишний сегмент WAL (pg_switch_wal) и ждёт его архивации. Обе проверки (запись
+# в хранилище и сквозная) укладываются в один общий срок TEMA_WALG_CHECK_TIMEOUT секунд
+# (по умолчанию 60; с большим хвостом неотправленных WAL задайте больше) плюс секунда-две на
+# последний запрос. Из этого срока исходит таймаут в deploy.sh.
+# Код выхода: 0 — архив пишется; 1 — нет, причина в stderr и в логе postgres
+# («archive command failed»).
+set -eu
+
+if [ "$(id -u)" = 0 ]; then
+	exec gosu postgres "$0" "$@"
+fi
+
+fail() {
+	echo "tema-walg-check: $*" >&2
+	exit 1
+}
+
+if [ "${PG_WAL_ARCHIVE:-on}" = off ]; then
+	echo "tema-walg-check: PG_WAL_ARCHIVE=off — архивация выключена (инстанс восстановления), проверять нечего."
+	exit 0
+fi
+
+export PGHOST="${PGHOST:-/var/run/postgresql}"
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
+export PGDATABASE="${PGDATABASE:-${POSTGRES_DB:-$PGUSER}}"
+q() { psql -X -At -v ON_ERROR_STOP=1 -c "$1"; }
+
+[ "$(q 'SHOW archive_mode')" = on ] || fail "archive_mode не on: контейнер запущен не через tema-pg-entrypoint?"
+
+timeout="${TEMA_WALG_CHECK_TIMEOUT:-60}"
+case "$timeout" in
+'' | *[!0-9]*) timeout=0 ;;
+esac
+# Меньше 5 с на границе секунды left() может дать 0, а busybox `timeout 0` убивает команду сразу.
+[ "$timeout" -ge 5 ] || fail "TEMA_WALG_CHECK_TIMEOUT — целое число секунд не меньше 5, получено «${TEMA_WALG_CHECK_TIMEOUT:-}»."
+# Один общий срок на обе проверки, а не по TEMA_WALG_CHECK_TIMEOUT на каждую.
+deadline=$(($(date +%s) + timeout))
+left() { echo $((deadline - $(date +%s))); }
+
+storage="${WALG_S3_PREFIX:-${WALG_FILE_PREFIX:-}}"
+echo "tema-walg-check: запись в хранилище ${storage}"
+# WAL-G повторяет запросы к недоступному S3 минутами: ограничиваем, чтобы не повесить деплой.
+timeout "$(left)" wal-g st check write ||
+	fail "нет записи в хранилище WAL-G ${storage} за ${timeout} с: проверьте S3_ENDPOINT, ключ S3, бакет и права ключа."
+
+echo "tema-walg-check: сквозная проверка archive_command"
+failed_before=$(q 'SELECT failed_count FROM pg_stat_archiver')
+# Фиксация транзакции с xid пишет запись в WAL, переключение закрывает сегмент — он уходит в архив.
+q 'SELECT txid_current()' >/dev/null
+wal=$(q 'SELECT pg_walfile_name(pg_switch_wal())')
+
+failed=$failed_before
+# Хотя бы одна проверка, даже если запись в хранилище съела почти весь срок.
+while :; do
+	state=$(q "SELECT coalesce(last_archived_wal, '') >= '${wal}', failed_count, coalesce(last_failed_wal, '') FROM pg_stat_archiver")
+	archived=$(echo "$state" | cut -d'|' -f1)
+	failed=$(echo "$state" | cut -d'|' -f2)
+	if [ "$archived" = t ]; then
+		echo "tema-walg-check: OK, сегмент ${wal} в архиве."
+		exit 0
+	fi
+	# Архиватор делает три попытки подряд, потом ждёт минуту: три новые ошибки — это не случайный сбой.
+	if [ $((failed - failed_before)) -ge 3 ]; then
+		fail "archive_command падает (последняя ошибка на сегменте $(echo "$state" | cut -d'|' -f3)). Причина — в логе postgres: «archive command failed»."
+	fi
+	[ "$(left)" -gt 0 ] || break
+	sleep 1
+done
+fail "сегмент ${wal} не заархивирован за ${timeout} с (ошибок archive_command: $((failed - failed_before)))."

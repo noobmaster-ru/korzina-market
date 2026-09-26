@@ -1,0 +1,335 @@
+# Прод и staging на VPS в РФ (PLAN §4, §13.1). Одна структура, окружения отличаются env:
+#   infra/deploy/<env>.env     — несекретные настройки (домены, registry, лимиты), в git;
+#   infra/secrets/<env>.env    — секреты, зашифрованы sops + age (§13.3);
+#   release.env                — TAG / POSTGRES_TAG / BUILD_ID релиза, пишет CI.
+# Запускается через infra/deploy/deploy.sh, руками — только для диагностики:
+#   docker compose -p tema-<env> -f compose.prod.yaml --env-file deploy/<env>.env \
+#     --env-file <расшифрованные секреты> --env-file release.env ps
+#
+# Наружу открыт только Caddy (80/443). Остальное — во внутренней сети compose.
+# Образы api/bot/worker/caddy/postgres собирает CI (infra/docker/Dockerfile, infra/postgres),
+# конфиги imgproxy и imgcache монтируются из этого же релиза (пути относительно файла).
+
+name: tema-${DEPLOY_ENV:?DEPLOY_ENV не задан}
+
+x-logging: &logging
+  # Ротация логов Docker; дальше их забирает Loki (§13.4).
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '5'
+    tag: '{{.Name}}'
+
+# Процессы Node не пишут на диск и не нуждаются в привилегиях.
+x-node-hardening: &node-hardening
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  logging: *logging
+
+x-env-core: &env-core
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_DOMAIN: ${APP_DOMAIN:?}
+  # Пароли генерируются как hex (infra/secrets/README.md): в URL их не нужно экранировать.
+  DATABASE_URL: postgres://${POSTGRES_USER:-tema}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-tema}
+  VALKEY_URL: redis://:${VALKEY_PASSWORD:?}@valkey:6379/0
+
+x-env-telegram: &env-telegram
+  BOT_TOKEN: ${BOT_TOKEN:?}
+  # Основной ретранслятор NL, затем запасной (§13.2)
+  TG_API_ROOTS: ${TG_API_ROOTS:?}
+  TG_RELAY_SECRET: ${TG_RELAY_SECRET:?}
+  # ?v=<build> против залипания старой версии Mini App (§5.2)
+  MINIAPP_URL: https://app.${APP_DOMAIN}/?v=${BUILD_ID:?}
+
+x-env-images: &env-images
+  IMGPROXY_KEY: ${IMGPROXY_KEY:?}
+  IMGPROXY_SALT: ${IMGPROXY_SALT:?}
+  IMG_SOURCE_PREFIX: s3://${S3_BUCKET:?}/
+  IMGCACHE_URL: http://imgcache:80
+
+x-api: &api
+  <<: *node-hardening
+  image: ${REGISTRY:?}/api:${TAG:?}
+  environment:
+    <<: [*env-core, *env-telegram, *env-images]
+    API_HOST: 0.0.0.0
+    API_PORT: '3000'
+    INIT_DATA_MAX_AGE_S: ${INIT_DATA_MAX_AGE_S:-86400}
+    SESSION_TTL_S: ${SESSION_TTL_S:-86400}
+    # Fastify trustProxy — только адрес Caddy (§6.2)
+    TRUST_PROXY: ${CADDY_IP:-172.30.0.10}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+  # Время на graceful shutdown: Caddy тем временем уводит запросы на второй процесс.
+  stop_grace_period: 30s
+  deploy:
+    resources:
+      limits:
+        cpus: ${API_CPUS:-1.5}
+        memory: ${API_MEMORY:-768m}
+
+services:
+  caddy:
+    image: ${REGISTRY:?}/caddy:${TAG:?}
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      ASSETS_RETENTION_DAYS: ${ASSETS_RETENTION_DAYS:-30}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      # Ассеты прошлых релизов Mini App (infra/docker/caddy/entrypoint.sh)
+      - app_assets:/srv/assets
+    # Caddy работает не от root; порты 80/443 без capabilities (они несовместимы с
+    # no-new-privileges) открывает этот sysctl сетевого namespace контейнера.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Метрики для Prometheus — сайт :9180 (Caddyfile.prod). Порт намеренно не публикуется:
+    # он доступен только из сети проекта, куда подключается мониторинг.
+    networks:
+      default:
+        # Фиксированный адрес вне DOCKER_IP_RANGE: ему одному API доверяет X-Forwarded-For
+        # (TRUST_PROXY)
+        ipv4_address: ${CADDY_IP:-172.30.0.10}
+    # Больше grace_period из Caddyfile.prod (10 с), чтобы Caddy успел завершиться сам.
+    stop_grace_period: 15s
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: ${CADDY_CPUS:-1}
+          memory: ${CADDY_MEMORY:-256m}
+
+  api-1: *api
+  api-2: *api
+
+  # Миграции до переключения версии (§13.3): docker compose run --rm --no-deps migrate
+  migrate:
+    <<: *api
+    profiles: [tools]
+    command: [node, dist/migrate.js]
+    restart: 'no'
+    healthcheck:
+      disable: true
+
+  bot:
+    <<: *node-hardening
+    image: ${REGISTRY:?}/bot:${TAG:?}
+    environment:
+      <<: [*env-core, *env-telegram]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    # Long polling: одновременно работает только один экземпляр (иначе 409 от getUpdates),
+    # поэтому бот пересоздаётся «стоп → старт», без реплик.
+    # healthcheck — в образе: свежесть HEALTH_FILE в /tmp (tmpfs), infra/docker/Dockerfile.
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: ${BOT_CPUS:-0.5}
+          memory: ${BOT_MEMORY:-384m}
+
+  worker:
+    <<: *node-hardening
+    image: ${REGISTRY:?}/worker:${TAG:?}
+    environment:
+      <<: [*env-core, *env-telegram, *env-images]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    # healthcheck — в образе: свежесть HEALTH_FILE в /tmp (tmpfs), infra/docker/Dockerfile.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: ${WORKER_CPUS:-2}
+          memory: ${WORKER_MEMORY:-1g}
+
+  # imgproxy 3.x (§3, §13.1). Общие настройки и пресеты — те же файлы, что в dev.
+  imgproxy:
+    image: ${IMGPROXY_IMAGE:-ghcr.io/imgproxy/imgproxy:v3.31.4}
+    env_file:
+      - ./imgproxy/imgproxy.env
+    environment:
+      # IMGPROXY_WORKERS ≤ 2 (§13.1)
+      IMGPROXY_WORKERS: ${IMGPROXY_WORKERS:-2}
+      IMGPROXY_KEY: ${IMGPROXY_KEY:?}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:?}
+      IMGPROXY_USE_S3: 'true'
+      IMGPROXY_S3_ENDPOINT: ${S3_ENDPOINT:-}
+      IMGPROXY_S3_REGION: ${S3_REGION:-}
+      # Ключ S3 только на чтение бакета с оригиналами
+      AWS_ACCESS_KEY_ID: ${IMGPROXY_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${IMGPROXY_S3_SECRET_ACCESS_KEY:-}
+      IMGPROXY_ALLOWED_SOURCES: s3://${S3_BUCKET:?}/
+    volumes:
+      - ./imgproxy/presets.conf:/etc/imgproxy/presets.conf:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, imgproxy, health]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: ${IMGPROXY_CPUS:-2}
+          memory: ${IMGPROXY_MEMORY:-2g}
+
+  # nginx proxy_cache перед imgproxy, 365 дней (§13.1). Конфиг общий с dev.
+  imgcache:
+    image: ${NGINX_IMAGE:-nginx:1-alpine}
+    environment:
+      IMGCACHE_MAX_SIZE: ${IMGCACHE_MAX_SIZE:-40g}
+    volumes:
+      - ./nginx-imgcache/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - imgcache:/var/cache/nginx/img
+    depends_on:
+      imgproxy:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/healthz]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: ${IMGCACHE_CPUS:-1}
+          memory: ${IMGCACHE_MEMORY:-256m}
+
+  # PostgreSQL 18 с WAL-G (образ из infra/postgres, §13.4; переменные — infra/backup/README.md).
+  # Тег меняется только при правках infra/postgres; деплой приложения postgres не
+  # пересоздаёт (deploy.sh). При PG_WAL_ARCHIVE=on без хранилища и ключа контейнер не
+  # стартует — намеренно, чтобы WAL не копились молча.
+  postgres:
+    image: ${REGISTRY:?}/postgres:${POSTGRES_TAG:?}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tema}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-tema}
+      # WAL-G → S3 в РФ, шифрование libsodium (§13.1, §13.4)
+      PG_WAL_ARCHIVE: ${PG_WAL_ARCHIVE:-on}
+      WALG_S3_PREFIX: ${WALG_S3_PREFIX:-}
+      WALG_LIBSODIUM_KEY: ${WALG_LIBSODIUM_KEY:-}
+      BACKUP_RETAIN_FULL: ${BACKUP_RETAIN_FULL:-14}
+      AWS_ENDPOINT: ${S3_ENDPOINT:-}
+      AWS_REGION: ${S3_REGION:-}
+      AWS_ACCESS_KEY_ID: ${WALG_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${WALG_S3_SECRET_ACCESS_KEY:-}
+      # Ежедневный pg_dump | age: основной бакет и копия у второго провайдера в РФ
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
+      DUMP_PREFIX: ${DUMP_PREFIX:-}
+      DUMP2_PREFIX: ${DUMP2_PREFIX:-off}
+      DUMP2_AWS_ENDPOINT: ${DUMP2_AWS_ENDPOINT:-}
+      DUMP2_AWS_REGION: ${DUMP2_AWS_REGION:-}
+      DUMP2_AWS_ACCESS_KEY_ID: ${DUMP2_AWS_ACCESS_KEY_ID:-}
+      DUMP2_AWS_SECRET_ACCESS_KEY: ${DUMP2_AWS_SECRET_ACCESS_KEY:-}
+    volumes:
+      # С PG18 образ хранит данные в /var/lib/postgresql/18/docker — монтируем родителя.
+      - pgdata:/var/lib/postgresql
+    shm_size: ${POSTGRES_SHM_SIZE:-1g}
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 2m
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: ${POSTGRES_CPUS:-4}
+          memory: ${POSTGRES_MEMORY:-4g}
+
+  valkey:
+    image: ${VALKEY_IMAGE:-valkey/valkey:9-alpine}
+    # AOF включён (§3). Вытесняются только ключи с TTL (кэш, сессии, лимиты): ключи
+    # без срока — версии кэша, блокировки — не теряются при нехватке памяти.
+    command:
+      - valkey-server
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${VALKEY_PASSWORD:?}
+      - --maxmemory
+      - ${VALKEY_MAXMEMORY:-384mb}
+      - --maxmemory-policy
+      - volatile-lru
+    environment:
+      # Для valkey-cli в healthcheck и при ручной диагностике
+      VALKEYCLI_AUTH: ${VALKEY_PASSWORD:?}
+    volumes:
+      - valkeydata:/data
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD-SHELL, valkey-cli ping | grep -q PONG]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: ${VALKEY_CPUS:-1}
+          memory: ${VALKEY_MEMORY:-512m}
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+          # Динамические адреса — только из этого диапазона. CADDY_IP лежит вне его, поэтому
+          # адрес Caddy не займёт контейнер, стартовавший раньше (параллельный старт после
+          # перезагрузки хоста, мониторинг в той же сети). Иначе Caddy не стартует
+          # («Address already in use»), а TRUST_PROXY указывает на чужой контейнер.
+          # deploy.sh проверяет, что CADDY_IP в DOCKER_SUBNET и вне диапазона. IPAM
+          # существующей сети не меняется: после правки сеть нужно пересоздать.
+          ip_range: ${DOCKER_IP_RANGE:-172.30.0.128/25}
+
+volumes:
+  pgdata:
+  valkeydata:
+  imgcache:
+  caddy_data:
+  caddy_config:
+  app_assets:

@@ -1,0 +1,81 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# Точка входа образа tema-postgres. Добавляет к `postgres` параметры архивации WAL через WAL-G
+# (PLAN §13.4) и передаёт управление штатному docker-entrypoint.sh.
+#
+# Параметры передаются через -c, а не через postgresql.conf в томе. Так они одинаковы на любом
+# томе (новом, старом, восстановленном) и не перетираются ALTER SYSTEM. `command:` в compose
+# может дописать свои -c: при повторе параметра побеждает последний.
+#
+#   PG_WAL_ARCHIVE=on   (по умолчанию) — архивация обязательна; без хранилища, доступа к нему
+#                        и ключа шифрования не стартуем. Иначе archive_command падает на каждом
+#                        сегменте, WAL копятся в pg_wal до заполнения диска, а PITR невозможен;
+#   PG_WAL_ARCHIVE=off  — инстанс восстановления (infra/backup/RESTORE.md): он не должен писать
+#                        в архив боевого кластера.
+#
+# Здесь проверяется только полнота настроек, без обращения к S3: старт БД не должен зависеть
+# от доступности хранилища (сбой S3 во время перезагрузки хоста уронил бы прод). Живую запись
+# в архив проверяет tema-walg-check — его вызывает деплой (infra/backup/README.md).
+set -eu
+
+die() {
+	echo "tema-postgres: $*" >&2
+	exit 1
+}
+
+case "${1:-}" in
+-*) set -- postgres "$@" ;;
+esac
+
+if [ "${1:-}" = postgres ]; then
+	shift
+	case "${PG_WAL_ARCHIVE:-on}" in
+	on)
+		if [ -z "${WALG_S3_PREFIX:-}${WALG_FILE_PREFIX:-}" ]; then
+			die "PG_WAL_ARCHIVE=on, но хранилище WAL-G не задано (WALG_S3_PREFIX)."
+		fi
+		case "${WALG_S3_PREFIX:-}" in
+		"") ;; # WALG_FILE_PREFIX — локальный каталог (infra/backup/selftest.sh)
+		s3://?*)
+			# Без ключа WAL-G не пишет в бакет; ключи в compose.prod.yaml приходят через
+			# ${…:-}, поэтому пустое значение до сюда доходит.
+			if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+				die "WALG_S3_PREFIX задан, но нет ключа S3: WALG_S3_ACCESS_KEY_ID и WALG_S3_SECRET_ACCESS_KEY в infra/secrets/<env>.env (PLAN §13.4)."
+			fi
+			# Без адреса провайдера WAL-G пошёл бы в AWS, а бэкапы хранятся только в РФ (§15).
+			if [ -z "${AWS_ENDPOINT:-}" ]; then
+				die "WALG_S3_PREFIX задан, но нет AWS_ENDPOINT (S3_ENDPOINT в infra/deploy/<env>.env): бэкапы — только в S3 в РФ (PLAN §15)."
+			fi
+			;;
+		*)
+			die "WALG_S3_PREFIX должен иметь вид s3://<бакет>/<путь>, получено «${WALG_S3_PREFIX}»."
+			;;
+		esac
+		if [ -z "${WALG_LIBSODIUM_KEY:-}${WALG_LIBSODIUM_KEY_PATH:-}" ]; then
+			die "не задан ключ шифрования WALG_LIBSODIUM_KEY или WALG_LIBSODIUM_KEY_PATH (PLAN §13.1)."
+		fi
+		# Ключ в неверном формате WAL-G отвергает на каждом wal-push — те же последствия, что без S3.
+		if [ -n "${WALG_LIBSODIUM_KEY:-}" ] && [ "${WALG_LIBSODIUM_KEY_TRANSFORM:-none}" = hex ]; then
+			case "$WALG_LIBSODIUM_KEY" in
+			*[!0-9a-fA-F]*) die "WALG_LIBSODIUM_KEY — не hex: нужны 64 hex-символа (openssl rand -hex 32)." ;;
+			esac
+			[ "${#WALG_LIBSODIUM_KEY}" -eq 64 ] ||
+				die "WALG_LIBSODIUM_KEY — ${#WALG_LIBSODIUM_KEY} hex-символов вместо 64 (openssl rand -hex 32)."
+		fi
+		set -- postgres \
+			-c wal_level=replica \
+			-c archive_mode=on \
+			-c 'archive_command=/usr/local/bin/wal-g wal-push %p' \
+			-c "archive_timeout=${PG_ARCHIVE_TIMEOUT:-60}" \
+			"$@"
+		;;
+	off)
+		set -- postgres -c archive_mode=off "$@"
+		;;
+	*)
+		die "PG_WAL_ARCHIVE должен быть on или off, получено «${PG_WAL_ARCHIVE}»."
+		;;
+	esac
+fi
+
+exec docker-entrypoint.sh "$@"

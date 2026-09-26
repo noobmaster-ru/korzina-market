@@ -1,0 +1,20 @@
+# sops + age: секреты staging и прода (PLAN §13.3, CLAUDE.md правило 5).
+# Зашифрованные файлы — infra/secrets/<env>.env (формат dotenv), работа с ними — scripts/secrets.sh.
+#
+# У каждого окружения свой ключ age. Приватная часть лежит только на VPS этого окружения
+# (/etc/tema/age.key) и в менеджере паролей. Здесь — только публичные ключи.
+#
+# [уточнить] Ниже плейсхолдеры: sops откажется шифровать, пока их не заменят. Как завести ключ
+# (на VPS окружения, никогда в каталоге репозитория; подробно — infra/secrets/README.md, шаг 1):
+#   sudo age-keygen -o /etc/tema/age.key     # публичный ключ печатается в stderr
+#   sudo age-keygen -y /etc/tema/age.key     # показать публичный ключ ещё раз
+# Затем вставить его сюда, приватный ключ сохранить в менеджер паролей и выполнить
+# scripts/secrets.sh rotate <env> — файл перешифруется под новых получателей.
+
+creation_rules:
+  - path_regex: infra/secrets/staging\.env$
+    age: >-
+      age1replacewithstagingvpspublickey
+  - path_regex: infra/secrets/prod\.env$
+    age: >-
+      age1replacewithprodvpspublickey

@@ -1,0 +1,82 @@
+# Шлюз алертов Alertmanager → Telegram через ретранслятор (PLAN §13.2, §13.4).
+#
+# Зачем отдельный шлюз. Токен бота идёт в URI Bot API (/bot<token>/sendMessage). Alertmanager
+# (telebot) при сетевой ошибке пишет этот URI целиком в свой лог на каждой попытке, то есть
+# ровно тогда, когда ретранслятор недоступен (§13.4: «токены в логи не пишем»). Поэтому у
+# Alertmanager нет ни токена, ни X-Relay-Key: он шлёт в этот шлюз с заглушкой вместо токена,
+# а настоящий токен и ключ ретранслятора подставляет шлюз, у которого логов нет совсем —
+# так же, как у самого ретранслятора (infra/relay/Caddyfile).
+#
+# Запускается через entrypoint.sh: он проверяет ALERT_TG_API_URL и секреты. Переменные:
+#   ALERT_TG_API_URL — адрес ретранслятора, https://tg-relay.<domain>, без пути (§13.2).
+# Секреты (файлы docker secrets): /run/secrets/alert_tg_bot_token, /run/secrets/tg_relay_secret.
+{
+	# Admin API не нужен: конфиг меняется перезапуском контейнера.
+	admin off
+	persist_config off
+	auto_https off
+
+	# ЛОГИ ВЫКЛЮЧЕНЫ ПОЛНОСТЬЮ: в ошибках reverse_proxy есть URI с токеном. Директиву `log`
+	# в сайт не добавлять. Второй рубеж — `logging: driver: none` в compose.yaml.
+	log default {
+		output discard
+	}
+
+	servers {
+		protocols h1
+	}
+}
+
+:8080 {
+	# Для healthcheck в compose.yaml. В режиме ошибки конфигурации (entrypoint.sh) здесь 502.
+	handle /healthz {
+		respond 204
+	}
+
+	# Единственный разрешённый запрос: sendMessage от Alertmanager. «alertmanager» — заглушка
+	# вместо токена из configs.alertmanager_config в compose.yaml. Остальные методы Bot API
+	# через шлюз недоступны.
+	handle /botalertmanager/sendMessage {
+		# {file.*} читается при каждом запросе, в адаптированный конфиг токен не попадает.
+		rewrite * /bot{file./run/secrets/alert_tg_bot_token}/sendMessage
+		reverse_proxy {$ALERT_TG_API_URL} {
+			header_up Host {http.reverse_proxy.upstream.host}
+			header_up X-Relay-Key {file./run/secrets/tg_relay_secret}
+			# Адреса внутренней сети ретранслятору не нужны.
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Proto
+			header_up -X-Forwarded-Host
+
+			# Ответы Bot API (JSON) — как есть: их описание ошибки Alertmanager пишет в лог.
+			@telegram header Content-Type application/json*
+			handle_response @telegram {
+				copy_response_headers
+				copy_response
+			}
+
+			# Ответы самого ретранслятора идут без JSON, и telebot сообщил бы только
+			# «unexpected end of JSON input». Переводим их в ошибку Bot API с причиной.
+			@relay_denied status 403
+			handle_response @relay_denied {
+				header Content-Type application/json
+				respond `{"ok":false,"error_code":403,"description":"tg-alert-gw: ретранслятор ответил 403 — IP этой машины не в RELAY_ALLOW_IPS или TG_RELAY_SECRET не совпадает с RELAY_KEY (§13.2)"}` 403
+			}
+			@relay_error status 4xx 5xx
+			handle_response @relay_error {
+				header Content-Type application/json
+				respond `{"ok":false,"error_code":{rp.status_code},"description":"tg-alert-gw: ретранслятор ответил HTTP {rp.status_code} без ответа Bot API"}` {rp.status_code}
+			}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+
+	# Ретранслятор недоступен (DNS, соединение, TLS, таймаут): ответ в формате Bot API, чтобы
+	# Alertmanager показал в своём логе понятную причину без URI и токена.
+	handle_errors {
+		header Content-Type application/json
+		respond `{"ok":false,"error_code":{err.status_code},"description":"tg-alert-gw: нет ответа от ретранслятора {$ALERT_TG_API_URL} (HTTP {err.status_code}); проверьте его доступность с этой машины и allowlist (§13.2)"}` {err.status_code}
+	}
+}

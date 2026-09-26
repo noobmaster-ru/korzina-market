@@ -1,0 +1,438 @@
+# Мониторинг (PLAN §13.1, §13.4): Prometheus, Alertmanager, Grafana, Loki, Grafana Alloy, GlitchTip
+# и экспортеры. Все данные остаются в РФ, внешних SaaS нет (§4, принцип 1; §15).
+#
+# Файл работает в двух раскладках (§13.1: «на этом же VPS или на отдельной VM в РФ»), профили:
+#   agent  — всегда на VPS приложения: node-exporter, cadvisor, postgres-exporter, redis-exporter, alloy;
+#   server — хранение и интерфейсы: prometheus, alertmanager, grafana, loki, glitchtip (+ свои postgres и valkey).
+# Один VPS:      COMPOSE_PROFILES=agent,server
+# Отдельная VM:  на VPS приложения — agent, на VM — server; адреса задаются переменными SCRAPE_*,
+#                LOKI_PUSH_URL и *_BIND (infra/monitoring/README.md).
+#
+# Запуск на staging и проде — из релиза: `current/deploy/deploy.sh monitoring up -d`
+# (infra/deploy/README.md, «Мониторинг»): несекретные параметры — infra/deploy/<env>.env,
+# секреты — sops-файл окружения, расшифрованный только в tmpfs (PLAN §13.3). Без deploy.sh —
+# через `sops exec-env` (README.md, «Запуск»). Список секретов — README.md, раздел «Секреты».
+# В контейнеры секреты попадают файлами /run/secrets/*.
+# Пути к конфигам (./prometheus, ./alloy, …) — относительно каталога этого файла: он переезжает
+# в релиз целиком (infra/deploy/bundle.sh), deploy.sh задаёт --project-directory на него.
+# Наружу по умолчанию ничего не публикуется: порты открыты только на 127.0.0.1, доступ — через SSH-туннель.
+# Порты на хосте не пересекаются с приложением dev (infra/compose.yaml: 5432, 6379, 8080, 8081,
+# 8443; API 3000, Vite 5173). Но второй мониторинг на той же машине не встанет: порты у них общие.
+#
+# Имя проекта tema-monitoring — для dev. deploy.sh запускает мониторинг окружения как
+# tema-monitoring-<env> (-p перекрывает name:) и отказывается запускать его, если на хосте уже
+# работает мониторинг другого проекта (общая машина dev+staging, §19 п. 1).
+name: tema-monitoring
+
+# Ротация логов Docker, как в compose.prod.yaml: без неё json-file растёт без предела.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '5'
+
+services:
+  # ═══ agent: VPS приложения ═════════════════════════════════════════════════════════════════
+
+  node-exporter:
+    image: prom/node-exporter:v1.12.1
+    profiles: [agent]
+    restart: unless-stopped
+    logging: *logging
+    # textfile collector отдаёт метрики бэкапов tema_backup_* (infra/backup/tema-backup.sh).
+    # Хост монтируется целиком: так видны заполнение дисков (§13.4) и нагрузка.
+    # Сетевые счётчики — в сети контейнера, по контейнерам их даёт cadvisor.
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ${NODE_EXPORTER_TEXTFILE_DIR:-/var/lib/node_exporter/textfile}:/textfile:ro
+    ports:
+      - ${EXPORTERS_BIND:-127.0.0.1}:9100:9100
+    networks: [monitoring]
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    profiles: [agent]
+    restart: unless-stopped
+    logging: *logging
+    privileged: true
+    devices: [/dev/kmsg]
+    # Метки контейнеров не храним: хватает name и image, а метки compose раздувают кардинальность.
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --disable_metrics=advtcp,cpu_topology,hugetlb,memory_numa,percpu,referenced_memory,resctrl,sched,tcp,udp
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    # Порт на хосте не 8080: его занимает dev-Caddy (infra/compose.yaml).
+    ports:
+      - ${EXPORTERS_BIND:-127.0.0.1}:${CADVISOR_PORT:-9338}:8080
+    networks: [monitoring]
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.20.1
+    profiles: [agent]
+    restart: unless-stopped
+    logging: *logging
+    # Отдельная роль с pg_monitor, а не владелец БД (SQL — в README.md).
+    # Своя выборка queries.yaml — очередь архивации WAL-G (pg_archive_ready_*), по ней алерт
+    # WalArchiveFailing; pg_monitor нужен и для неё (pg_ls_archive_statusdir).
+    command: [--extend.query-path=/etc/postgres-exporter/queries.yaml]
+    environment:
+      DATA_SOURCE_URI: ${PG_EXPORTER_TARGET:-postgres:5432/tema?sslmode=disable}
+      DATA_SOURCE_USER: ${PG_EXPORTER_USER:-monitoring}
+      DATA_SOURCE_PASS_FILE: /run/secrets/pg_exporter_password
+    secrets: [pg_exporter_password]
+    volumes:
+      - ./postgres-exporter/queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+    ports:
+      - ${EXPORTERS_BIND:-127.0.0.1}:9187:9187
+    networks: [monitoring, app]
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.92.0
+    profiles: [agent]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      REDIS_ADDR: ${VALKEY_EXPORTER_TARGET:-redis://valkey:6379}
+      # Тот же пароль, что у Valkey в compose.prod.yaml (--requirepass); в dev пусто.
+      REDIS_PASSWORD: ${VALKEY_PASSWORD:-}
+    ports:
+      - ${EXPORTERS_BIND:-127.0.0.1}:9121:9121
+    networks: [monitoring, app]
+
+  alloy:
+    image: grafana/alloy:v1.20.0
+    profiles: [agent]
+    restart: unless-stopped
+    logging: *logging
+    # Логи всех контейнеров хоста из docker API → маскирование → Loki (alloy/config.alloy).
+    # Сокет Docker нужен для обнаружения контейнеров и чтения их логов.
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      LOKI_PUSH_URL: ${LOKI_PUSH_URL:-http://loki:3100/loki/api/v1/push}
+      ALLOY_HOST_LABEL: ${ALLOY_HOST_LABEL:-tema-app}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    ports:
+      - ${EXPORTERS_BIND:-127.0.0.1}:12345:12345
+    networks: [monitoring]
+
+  # ═══ server: хранение и интерфейсы ════════════════════════════════════════════════════════
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    # Хранение 30 дней, но не больше 8 ГБ: метрик от ~12 контейнеров немного, диск общий (150 ГБ).
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=8GB
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    configs:
+      - { source: targets_node, target: /etc/prometheus/targets/node.yml }
+      - { source: targets_cadvisor, target: /etc/prometheus/targets/cadvisor.yml }
+      - { source: targets_postgres, target: /etc/prometheus/targets/postgres.yml }
+      - { source: targets_valkey, target: /etc/prometheus/targets/valkey.yml }
+      - { source: targets_caddy, target: /etc/prometheus/targets/caddy.yml }
+      - { source: targets_alloy, target: /etc/prometheus/targets/alloy.yml }
+    ports:
+      - ${PROMETHEUS_BIND:-127.0.0.1}:9090:9090
+    # Сеть приложения нужна, чтобы снимать метрики Caddy (а позже api) по имени сервиса.
+    networks: [monitoring, app]
+
+  alertmanager:
+    image: prom/alertmanager:v0.34.1
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    # Пустой cluster.listen-address отключает HA-кластер: экземпляр один.
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    configs:
+      - { source: alertmanager_config, target: /etc/alertmanager/alertmanager.yml }
+    # Токена бота и X-Relay-Key здесь нет: их подставляет tg-alert-gw. Поэтому лог Alertmanager
+    # безопасен и остаётся главным источником диагностики доставки алертов.
+    volumes:
+      - alertmanager-data:/alertmanager
+    ports:
+      - 127.0.0.1:9093:9093
+    networks: [monitoring]
+
+  # Шлюз алертов в Telegram (tg-alert-gw/Caddyfile): держит токен бота алертов и X-Relay-Key,
+  # принимает от Alertmanager только sendMessage и шлёт его через ретранслятор (§13.2).
+  # Логов нет вовсе (как у ретранслятора): в URI Bot API токен, а ошибки сети его содержат.
+  # Ошибки доставки видны в логе Alertmanager, ошибка конфигурации — ещё и как unhealthy.
+  tg-alert-gw:
+    # Тот же образ, что у ретранслятора (infra/relay/compose.yaml), закреплён по digest.
+    image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
+    profiles: [server]
+    restart: unless-stopped
+    entrypoint: [/bin/sh, /etc/tg-alert-gw/entrypoint.sh]
+    environment:
+      # Обязателен, дефолта нет: без него и с api.telegram.org шлюз не проксирует. Проверяет
+      # entrypoint.sh, а не ${…:?}: иначе compose требовал бы переменную и для профиля agent.
+      ALERT_TG_API_URL: ${ALERT_TG_API_URL:-}
+    secrets: [alert_tg_bot_token, tg_relay_secret]
+    volumes:
+      - ./tg-alert-gw/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./tg-alert-gw/entrypoint.sh:/etc/tg-alert-gw/entrypoint.sh:ro
+    # Без read_only: секреты из environment compose копирует внутрь контейнера, а в read-only
+    # контейнер он кладёт только secrets из файлов. Данные и конфиг Caddy — в tmpfs.
+    tmpfs:
+      - /config
+      - /data
+      - /tmp
+    cap_drop: [ALL]
+    # Бинарник caddy в образе несёт file capability cap_net_bind_service: без неё exec упадёт.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    # Docker не сохраняет stdout/stderr контейнера; метка убирает его из сбора Alloy
+    # (alloy/config.alloy), иначе Alloy каждые 5 с пишет ошибку чтения логов.
+    logging:
+      driver: none
+    labels:
+      tema.logs: 'off'
+    networks: [monitoring]
+
+  grafana:
+    image: grafana/grafana:13.2.2
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      # По умолчанию Grafana открывается через SSH-туннель на localhost:3001 (GRAFANA_PORT).
+      # Публикация через поддомен и Caddy — [уточнить]; тогда здесь внешний URL.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:${GRAFANA_PORT:-3001}/}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      # Никаких обращений к grafana.com: ни статистики, ни проверки обновлений, ни предустановки плагинов.
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_LOG_LEVEL: warn
+    secrets: [grafana_admin_password]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    # Порт на хосте не 3000: его занимает API в dev (pnpm dev, API_PORT).
+    ports:
+      - ${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3001}:3000
+    networks: [monitoring]
+
+  loki:
+    image: grafana/loki:3.7.8
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    command: [-config.file=/etc/loki/config.yaml]
+    volumes:
+      - ./loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    # На отдельной VM сюда пишет Alloy с VPS приложения: LOKI_BIND = адрес во внутренней сети.
+    ports:
+      - ${LOKI_BIND:-127.0.0.1}:3100:3100
+    networks: [monitoring]
+
+  # GlitchTip 6: один процесс обслуживает HTTP и очередь задач (воркер встроен,
+  # GLITCHTIP_EMBED_WORKER). Отдельный контейнер-воркер upstream уже убрал из основной ветки,
+  # поэтому не заводим его, чтобы не переделывать при обновлении.
+  glitchtip:
+    image: glitchtip/glitchtip:6.2.6
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    command: ./bin/run-all-in-one.sh
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+      glitchtip-valkey:
+        condition: service_started
+    environment:
+      DATABASE_HOST: glitchtip-postgres
+      DATABASE_NAME: glitchtip
+      DATABASE_USER: glitchtip
+      DATABASE_PASSWORD_FILE: /run/secrets/glitchtip_db_password
+      VALKEY_URL: redis://glitchtip-valkey:6379/0
+      SECRET_KEY_FILE: /run/secrets/glitchtip_secret_key
+      # Адрес, который GlitchTip подставляет в ссылки и DSN. По умолчанию — SSH-туннель.
+      # Приложения на том же VPS шлют события на http://glitchtip:8000 (сеть приложения).
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+      ALLOWED_HOSTS: ${GLITCHTIP_ALLOWED_HOSTS:-localhost,127.0.0.1,glitchtip}
+      # SMTP для приглашений и уведомлений [уточнить]; пусто — email выключен.
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-glitchtip@localhost}
+      # Регистрация закрыта: первого администратора создаёт createsuperuser (README.md).
+      ENABLE_USER_REGISTRATION: 'false'
+      ENABLE_ORGANIZATION_CREATION: 'false'
+      # Только ошибки. Логи — в Loki, uptime — внешний сервис (§13.1).
+      GLITCHTIP_ENABLE_LOGS: 'false'
+      GLITCHTIP_ENABLE_UPTIME: 'false'
+      GLITCHTIP_RETENTION_DAYS: ${GLITCHTIP_RETENTION_DAYS:-30}
+    secrets: [glitchtip_secret_key, glitchtip_db_password]
+    volumes:
+      - glitchtip-uploads:/code/uploads
+    ports:
+      - ${GLITCHTIP_BIND:-127.0.0.1}:8000:8000
+    networks: [glitchtip, app]
+
+  glitchtip-postgres:
+    image: postgres:18-alpine
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    # GlitchTip партиционирует таблицы событий: запросы берут блокировки на все партиции,
+    # поэтому upstream рекомендует поднять max_locks_per_transaction.
+    command: [postgres, -c, max_locks_per_transaction=512]
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_DB: glitchtip
+      POSTGRES_PASSWORD_FILE: /run/secrets/glitchtip_db_password
+    secrets: [glitchtip_db_password]
+    volumes:
+      - glitchtip-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U glitchtip -d glitchtip]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [glitchtip]
+
+  glitchtip-valkey:
+    image: valkey/valkey:9-alpine
+    profiles: [server]
+    restart: unless-stopped
+    logging: *logging
+    # Очередь задач GlitchTip: AOF, чтобы задачи переживали перезапуск.
+    command: [valkey-server, --appendonly, 'yes', --appendfsync, everysec]
+    volumes:
+      - glitchtip-valkey:/data
+    networks: [glitchtip]
+
+# ═══ Цели Prometheus из env (§13.1: адреса целей через env) ═════════════════════════════════
+# По умолчанию — имена сервисов на том же VPS. На отдельной VM — host:port во внутренней сети,
+# можно несколько через запятую. Пустое значение (SCRAPE_CADDY=) отключает цель.
+configs:
+  targets_node:
+    content: |
+      - targets: [${SCRAPE_NODE-node-exporter:9100}]
+  targets_cadvisor:
+    content: |
+      - targets: [${SCRAPE_CADVISOR-cadvisor:8080}]
+  targets_postgres:
+    content: |
+      - targets: [${SCRAPE_POSTGRES-postgres-exporter:9187}]
+  targets_valkey:
+    content: |
+      - targets: [${SCRAPE_VALKEY-redis-exporter:9121}]
+  targets_caddy:
+    content: |
+      - targets: [${SCRAPE_CADDY-caddy:9180}]
+  targets_alloy:
+    content: |
+      - targets: [${SCRAPE_ALLOY-alloy:12345}]
+
+  # Маршрутизация алертов (§13.4): Telegram-чат админов через ретранслятор (§13.2) + email.
+  # Собирается из env, поэтому здесь, а не отдельным файлом: Alertmanager не читает переменные окружения.
+  # Проверка: infra/monitoring/check.sh (amtool check-config).
+  alertmanager_config:
+    content: |
+      route:
+        receiver: admins
+        group_by: [alertname, job]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+
+      receivers:
+        - name: admins
+          telegram_configs:
+            # Через шлюз tg-alert-gw → ретранслятор ALERT_TG_API_URL → Telegram (§13.2).
+            # bot_token — заглушка, а не секрет: настоящий токен бота алертов и X-Relay-Key
+            # подставляет шлюз (tg-alert-gw/Caddyfile). Так токен не попадает в лог Alertmanager,
+            # который при сетевой ошибке пишет URI /bot<токен>/sendMessage целиком (§13.4).
+            - api_url: http://tg-alert-gw:8080
+              bot_token: alertmanager
+              chat_id: ${ALERT_TG_CHAT_ID:-0}
+              parse_mode: HTML
+              send_resolved: true
+          # Email — заглушка до решения по SMTP [уточнить]: адрес, сервер, отправитель.
+          # email_configs:
+          #   - to: admins@example.ru
+          #     from: alerts@example.ru
+          #     smarthost: smtp.example.ru:587
+          #     auth_username: alerts@example.ru
+          #     auth_password_file: /run/secrets/alert_smtp_password
+          #     send_resolved: true
+
+secrets:
+  pg_exporter_password:
+    environment: PG_EXPORTER_PASSWORD
+  alert_tg_bot_token:
+    environment: ALERT_TG_BOT_TOKEN
+  tg_relay_secret:
+    environment: TG_RELAY_SECRET
+  grafana_admin_password:
+    environment: GRAFANA_ADMIN_PASSWORD
+  glitchtip_secret_key:
+    environment: GLITCHTIP_SECRET_KEY
+  glitchtip_db_password:
+    environment: GLITCHTIP_DB_PASSWORD
+
+networks:
+  monitoring: {}
+  # БД и очередь GlitchTip видны только самому GlitchTip.
+  glitchtip:
+    internal: true
+  # Сеть compose-проекта приложения: через неё экспортеры видят postgres и valkey, Prometheus —
+  # Caddy, а приложения шлют ошибки в GlitchTip. dev — tema_default, compose.prod.yaml —
+  # tema-<DEPLOY_ENV>_default. На отдельной VM мониторинга этой сети нет: APP_NETWORK_EXTERNAL=false
+  # создаёт пустую локальную.
+  app:
+    name: ${APP_NETWORK:-tema_default}
+    external: ${APP_NETWORK_EXTERNAL:-true}
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:
+  loki-data:
+  alloy-data:
+  glitchtip-pgdata:
+  glitchtip-valkey:
+  glitchtip-uploads:

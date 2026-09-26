@@ -1,0 +1,37 @@
+{
+  "name": "@tema/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
+    "dev:init-data": "node --env-file-if-exists=../../.env scripts/dev-init-data.ts",
+    "build": "vite build",
+    "start": "node dist/main.js",
+    "migrate": "node dist/migrate.js",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tema/contracts": "workspace:*",
+    "@tema/db": "workspace:*",
+    "@tema/domain": "workspace:*",
+    "@tema/platform": "workspace:*",
+    "@tema/telegram": "workspace:*",
+    "@tma.js/init-data-node": "catalog:",
+    "fastify": "catalog:",
+    "fastify-type-provider-zod": "^7.0.0",
+    "iovalkey": "^0.4.0",
+    "kysely": "catalog:",
+    "pg": "catalog:",
+    "pino": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tema/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

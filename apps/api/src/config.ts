@@ -1,0 +1,130 @@
+import { isIP } from 'node:net';
+import { z } from 'zod';
+
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+// Пустая строка в .env (`BOT_TOKEN=`) значит «не задано»: срабатывает дефолт или ошибка обязательного поля.
+function optionalEnv<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (value === '' ? undefined : value), schema);
+}
+
+function positiveInt(defaultValue: number) {
+  return optionalEnv(z.coerce.number().int().positive().default(defaultValue));
+}
+
+/**
+ * Адрес или подсеть прокси, которым Fastify доверяет X-Forwarded-For (§6.2, §13.1).
+ * Только конкретные адреса Caddy: `true`, ключевые слова proxy-addr и /0 не принимаем,
+ * иначе клиент подделает свой IP заголовком (IP allowlist вебхуков ЮKassa, лимиты §6.4).
+ */
+function isProxyAddress(entry: string): boolean {
+  const parts = entry.split('/');
+  if (parts.length > 2) return false;
+  const [address = '', prefix] = parts;
+  const version = isIP(address);
+  if (version === 0) return false;
+  if (prefix === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefix)) return false;
+  const bits = Number(prefix);
+  return bits > 0 && bits <= (version === 4 ? 32 : 128);
+}
+
+const trustProxySchema = z
+  .string()
+  .default('')
+  .transform((value, ctx) => {
+    const entries = value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== '');
+    const invalid = entries.filter((entry) => !isProxyAddress(entry));
+    if (invalid.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `ожидаются IP-адреса или подсети через запятую, не подходят: ${invalid.join(', ')}`,
+      });
+      return z.NEVER;
+    }
+    return entries;
+  });
+
+const databaseUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
+const logLevelSchema = optionalEnv(z.enum(LOG_LEVELS).default('info'));
+
+const apiEnvSchema = z.object({
+  LOG_LEVEL: logLevelSchema,
+  API_HOST: optionalEnv(z.string().default('127.0.0.1')),
+  API_PORT: optionalEnv(z.coerce.number().int().min(1).max(65_535).default(3000)),
+  DATABASE_URL: databaseUrlSchema,
+  VALKEY_URL: z.url({ protocol: /^rediss?$/ }),
+  // Формат токена BotFather: `<id бота>:<секрет>`.
+  BOT_TOKEN: z.string().regex(/^\d+:[\w-]{30,}$/, 'ожидается токен бота вида <id>:<secret>'),
+  // Порог auth_date initData, по умолчанию 24 ч (§6.1).
+  INIT_DATA_MAX_AGE_S: positiveInt(86_400),
+  // Скользящий TTL сессии в Valkey, по умолчанию 24 ч (§6.1).
+  SESSION_TTL_S: positiveInt(86_400),
+  TRUST_PROXY: optionalEnv(trustProxySchema),
+});
+
+export interface ApiConfig {
+  readonly logLevel: LogLevel;
+  readonly host: string;
+  readonly port: number;
+  readonly databaseUrl: string;
+  readonly valkeyUrl: string;
+  readonly botToken: string;
+  readonly initDataMaxAgeSeconds: number;
+  readonly sessionTtlSeconds: number;
+  /** Пустой список — прокси не доверяем (dev без Caddy). */
+  readonly trustProxy: readonly string[];
+}
+
+/**
+ * Разбирает zod-ошибку в текст без значений переменных: DATABASE_URL, VALKEY_URL и BOT_TOKEN
+ * содержат секреты, а текст ошибки уходит в stderr и дальше в Loki (§13.4).
+ */
+function configError(error: z.ZodError, scope: string): Error {
+  return new Error(`Некорректное окружение ${scope}:\n${z.prettifyError(error)}`);
+}
+
+/** Окружение процесса API (`src/main.ts`). */
+export function loadConfig(env: Env = process.env): ApiConfig {
+  const parsed = apiEnvSchema.safeParse(env);
+  if (!parsed.success) {
+    throw configError(parsed.error, 'apps/api');
+  }
+  const data = parsed.data;
+  return {
+    logLevel: data.LOG_LEVEL,
+    host: data.API_HOST,
+    port: data.API_PORT,
+    databaseUrl: data.DATABASE_URL,
+    valkeyUrl: data.VALKEY_URL,
+    botToken: data.BOT_TOKEN,
+    initDataMaxAgeSeconds: data.INIT_DATA_MAX_AGE_S,
+    sessionTtlSeconds: data.SESSION_TTL_S,
+    trustProxy: data.TRUST_PROXY,
+  };
+}
+
+const migrateEnvSchema = z.object({
+  LOG_LEVEL: logLevelSchema,
+  DATABASE_URL: databaseUrlSchema,
+});
+
+export interface MigrateConfig {
+  readonly logLevel: LogLevel;
+  readonly databaseUrl: string;
+}
+
+/** Окружение `src/migrate.ts`: миграциям не нужны токен бота и Valkey. */
+export function loadMigrateConfig(env: Env = process.env): MigrateConfig {
+  const parsed = migrateEnvSchema.safeParse(env);
+  if (!parsed.success) {
+    throw configError(parsed.error, 'apps/api (migrate)');
+  }
+  return { logLevel: parsed.data.LOG_LEVEL, databaseUrl: parsed.data.DATABASE_URL };
+}

@@ -1,0 +1,13 @@
+# Ежедневный зашифрованный pg_dump в два бакета (PLAN §13.4). Через час после base backup:
+# если base затянется, обёртка всё равно дождётся его по flock.
+[Unit]
+Description=tema: ежедневный pg_dump | age в S3 (основной и второй провайдер)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Europe/Moscow
+RandomizedDelaySec=10min
+Persistent=true
+Unit=tema-backup@dump.service
+
+[Install]
+WantedBy=timers.target

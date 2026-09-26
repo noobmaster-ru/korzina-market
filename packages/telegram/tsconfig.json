@@ -1,0 +1,4 @@
+{
+  "extends": "@tema/config/tsconfig/node.json",
+  "include": ["src", "test", "*.ts"]
+}

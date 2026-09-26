@@ -1,0 +1,68 @@
+# imgcache: nginx proxy_cache перед imgproxy (PLAN §4, §13.1).
+# Шаблон: при старте официальный образ nginx подставляет переменные окружения (envsubst,
+# здесь только IMGCACHE_MAX_SIZE) и кладёт результат в /etc/nginx/conf.d/default.conf.
+
+# Встроенный DNS Docker: imgproxy резолвится заново после пересоздания контейнера.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# inactive=365d обязателен: по умолчанию (10m) nginx выкидывает всё, что не спрашивали 10 минут.
+proxy_cache_path /var/cache/nginx/img levels=1:2 keys_zone=img:64m
+                 max_size=${IMGCACHE_MAX_SIZE} inactive=365d use_temp_path=off;
+
+upstream imgproxy {
+  zone imgproxy 64k;
+  server imgproxy:8080 resolve;
+  keepalive 16;
+}
+
+# Путь без query-строки. imgproxy query не читает, поэтому ?… отрезаем и в ключе, и в запросе
+# к imgproxy: иначе ?случайное_значение засоряло бы кэш копиями одной картинки.
+# Берём сырой $request_uri: $uri нормализован (%-декодирование, склейка «//») и сломал бы подпись.
+map $request_uri $img_path {
+  ~^(?<path>[^?]*) $path;
+}
+
+server {
+  listen 80;
+  server_tokens off;
+
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  location /img/ {
+    limit_except GET {
+      deny all;
+    }
+
+    # С переменной в proxy_pass nginx передаёт путь как есть, без нормализации.
+    proxy_pass http://imgproxy$img_path;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_read_timeout 30s;
+
+    proxy_cache img;
+    proxy_cache_key $img_path;
+    # Срок жизни задаём сами, заголовки imgproxy не учитываем (и Vary тоже: ключ — только URI).
+    proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+    proxy_cache_valid 200 365d;
+    # Короткий кэш 404 (нет оригинала): защита imgproxy от повторов. 403 (подпись) не кэшируем.
+    proxy_cache_valid 404 1m;
+
+    # Холодный кэш: один запрос в imgproxy на URL, остальные ждут его результата.
+    # 30 с вместо 5 по умолчанию: при 2 воркерах AVIF для @3x может стоять в очереди дольше.
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 30s;
+    proxy_cache_lock_age 30s;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_background_update on;
+
+    add_header X-Cache-Status $upstream_cache_status always;
+  }
+
+  location / {
+    return 404;
+  }
+}

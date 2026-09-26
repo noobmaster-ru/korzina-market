@@ -1,0 +1,13 @@
+# Ежедневный base backup WAL-G (PLAN §13.4). Время — ночь по Москве, вне пиков нагрузки.
+[Unit]
+Description=tema: ежедневный base backup PostgreSQL (WAL-G)
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Moscow
+RandomizedDelaySec=10min
+# Пропущенный из-за перезагрузки запуск выполняется сразу после старта хоста.
+Persistent=true
+Unit=tema-backup@base.service
+
+[Install]
+WantedBy=timers.target

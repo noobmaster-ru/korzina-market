@@ -1,0 +1,124 @@
+// Grafana Alloy: логи docker-контейнеров хоста → Loki (PLAN §13.4: «логи pino → Loki»).
+// Promtail устарел, Alloy — его замена от Grafana Labs.
+// Работает на VPS приложения. Адрес Loki приходит из env LOKI_PUSH_URL: локальный или на
+// отдельной VM мониторинга (§13.1).
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "15s"
+}
+
+// Контейнеры без логов (logging: driver: none, например tg-alert-gw) помечены tema.logs=off:
+// Docker не отдаёт их вывод, и без этого фильтра Alloy каждые 5 с писал бы ошибку чтения.
+discovery.relabel "with_logs" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_tema_logs"]
+		regex         = "off"
+		action        = "drop"
+	}
+}
+
+// Метки держим короткими и с низкой кардинальностью: контейнер, сервис и проект compose.
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "project"
+	}
+}
+
+loki.source.docker "containers" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.relabel.with_logs.output
+	relabel_rules = discovery.relabel.containers.rules
+	forward_to    = [loki.process.redact.receiver]
+}
+
+// Маскирование перед отправкой (§13.4: «initData, email и токены в логи не пишем»; §15).
+// Основная защита — redact в pino в самих приложениях. Здесь страховка на случай, если что-то
+// всё же попало в stdout, включая логи сторонних контейнеров. В каждом выражении маскируется
+// только группа в скобках.
+loki.process "redact" {
+	forward_to = [loki.write.default.receiver]
+
+	// Поля JSON с секретами, в том числе заголовки из pino-http: "authorization": "tma …".
+	stage.replace {
+		expression = `(?i)"(?:password|passwd|secret|token|access_token|refresh_token|api_key|apikey|authorization|cookie|set-cookie|x-relay-key|init_?data(?:_?raw)?|tgwebappdata)"\s*:\s*"([^"]*)"`
+		replace    = "***"
+	}
+
+	// initData в заголовке «Authorization: tma <initDataRaw>» (PLAN §6.1) и сессионный Bearer.
+	stage.replace {
+		expression = `(?i)\b(?:tma|bearer)\s+([^\s"',;]+)`
+		replace    = "***"
+	}
+
+	stage.replace {
+		expression = `(?i)\bbasic\s+([A-Za-z0-9+/]{8,}={0,2})`
+		replace    = "***"
+	}
+
+	// initData, если строка попала в лог как query string: целиком по имени параметра…
+	stage.replace {
+		expression = `(?i)\b(?:initData|tgWebAppData)=([^&\s"']+)`
+		replace    = "***"
+	}
+
+	// …и по характерным полям: user (JSON с именем и username), hash и signature.
+	stage.replace {
+		expression = `\buser=((?:%7B|\{)[^&\s"']*)`
+		replace    = "***"
+	}
+
+	stage.replace {
+		expression = `\bhash=([0-9a-fA-F]{64})`
+		replace    = "***"
+	}
+
+	stage.replace {
+		expression = `\bsignature=([A-Za-z0-9_-]{40,})`
+		replace    = "***"
+	}
+
+	// Токен бота: <id>:<35 символов>. Встречается и внутри URL /bot<token>/ (§13.2).
+	stage.replace {
+		expression = `(\d{5,}:[A-Za-z0-9_-]{30,})`
+		replace    = "***"
+	}
+
+	// Секретные ключи ЮKassa (live_… / test_…).
+	stage.replace {
+		expression = `\b((?:live|test)_[A-Za-z0-9_-]{30,})`
+		replace    = "***"
+	}
+
+	// Email (152-ФЗ: email собирается только формой, в логах ему не место).
+	stage.replace {
+		expression = `([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
+		replace    = "***@***"
+	}
+}
+
+loki.write "default" {
+	endpoint {
+		url = sys.env("LOKI_PUSH_URL")
+	}
+
+	external_labels = {
+		host = sys.env("ALLOY_HOST_LABEL"),
+	}
+}

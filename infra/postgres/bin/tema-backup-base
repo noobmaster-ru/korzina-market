@@ -1,0 +1,28 @@
+#!/bin/sh
+# shellcheck shell=busybox
+# Полная копия кластера через WAL-G и ретеншн (PLAN §13.4: ежедневный base backup, PITR 7–14 дней).
+# Запускается раз в сутки таймером на хосте (infra/backup/README.md) внутри контейнера postgres.
+# Копия шифруется WAL-G ключом WALG_LIBSODIUM_KEY; его копия хранится вне VPS и вне бакета (§13.1).
+set -eu
+
+if [ "$(id -u)" = 0 ]; then
+	exec gosu postgres "$0" "$@"
+fi
+
+# WAL-G подключается к серверу по unix-сокету (в образе local = trust) от имени суперпользователя
+# из POSTGRES_USER: роли postgres может не быть, если POSTGRES_USER задан иначе.
+export PGHOST="${PGHOST:-/var/run/postgresql}"
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
+export PGDATABASE="${PGDATABASE:-${POSTGRES_DB:-$PGUSER}}"
+
+# 14 ежедневных полных копий = окно PITR до 14 дней. WAL старше самой старой копии WAL-G удаляет сам.
+# Считаем копии, а не дни: если бэкапы несколько дней падают, последние удачные не удаляются.
+retain="${BACKUP_RETAIN_FULL:-14}"
+
+echo "tema-backup-base: backup-push ${PGDATA}"
+wal-g backup-push "$PGDATA"
+
+echo "tema-backup-base: ретеншн — оставляю ${retain} последних полных копий"
+wal-g delete retain FULL "$retain" --confirm
+
+wal-g backup-list
