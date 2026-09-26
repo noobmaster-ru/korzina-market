@@ -59,7 +59,12 @@ build_on="${BUILD_ON:-}"
 read -r -a build_ssh_opts <<<"${BUILD_SSH_OPTS:-}"
 # shellcheck disable=SC2029
 builder() {
-  if [[ -n "$build_on" ]]; then ssh -o BatchMode=yes "${build_ssh_opts[@]}" "$build_on" "$@"; else remote "$@"; fi
+  # ${arr[@]+…}: пустой массив под set -u в bash 3.2 (macOS) иначе считается несвязанным.
+  if [[ -n "$build_on" ]]; then
+    ssh -o BatchMode=yes ${build_ssh_opts[@]+"${build_ssh_opts[@]}"} "$build_on" "$@"
+  else
+    remote "$@"
+  fi
 }
 # На сборочном сервере — свой временный каталог, не трогающий его окружение.
 [[ -z "$build_on" ]] || build="/tmp/tema-build/$env_name-$sha"
