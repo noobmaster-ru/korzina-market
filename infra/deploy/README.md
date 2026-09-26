@@ -57,6 +57,8 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 
 ## Подготовка сервера (один раз на окружение)
 
+Шаги 1–5 ниже выполняет [`prepare-server.sh`](prepare-server.sh): `ssh root@<IP> 'bash -s <staging|prod>' < infra/deploy/prepare-server.sh`. Прод подготовлен так 26.09.2026.
+
 1. **Docker Engine + compose plugin** (compose ≥ 2.24: `--wait`, `start_interval`), `sops` ≥ 3.9, `curl`, `flock` (util-linux), `timeout` (GNU coreutils).
 2. **Пользователь `deploy`** в группе `docker`. SSH только по ключу; ключ CI — отдельный, на этого пользователя.
 3. **Каталог:** `deploy.sh` пишет прямо в `/opt/tema/<env>` (блокировка, симлинки `current`/`previous`), поэтому владелец — `deploy` у обоих каталогов. `install -d -o` назначает владельца только перечисленным каталогам, промежуточные остаются за root:

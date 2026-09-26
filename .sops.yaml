@@ -15,6 +15,7 @@ creation_rules:
   - path_regex: infra/secrets/staging\.env$
     age: >-
       age1replacewithstagingvpspublickey
+  # Прод 5.42.107.126: /etc/tema/age.key (заведён 26.09.2026).
   - path_regex: infra/secrets/prod\.env$
     age: >-
-      age1replacewithprodvpspublickey
+      age19tnuh69lnz6auxdgc8r0g5d5dfw4x76t7e98rfqkhqh0fx5g9das0xkl4q
