@@ -13,8 +13,8 @@ export DEBIAN_FRONTEND=noninteractive
 log() { printf '[prep %s] %s\n' "$ENV_NAME" "$*"; }
 
 log "пакеты"
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg age jq ufw util-linux coreutils unattended-upgrades >/dev/null
+apt-get -o DPkg::Lock::Timeout=600 update -qq
+apt-get -o DPkg::Lock::Timeout=600 install -y -qq ca-certificates curl gnupg age jq ufw util-linux coreutils unattended-upgrades >/dev/null
 
 if ! command -v docker >/dev/null; then
   log "Docker CE"
@@ -25,8 +25,8 @@ if ! command -v docker >/dev/null; then
   . /etc/os-release
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
     > /etc/apt/sources.list.d/docker.list
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+  apt-get -o DPkg::Lock::Timeout=600 update -qq
+  apt-get -o DPkg::Lock::Timeout=600 install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
 fi
 
 log "daemon.json"
