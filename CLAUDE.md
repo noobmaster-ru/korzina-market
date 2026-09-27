@@ -66,7 +66,7 @@
 ---
 
 ## Этапы и чек-листы
-Текущий этап: **0**. Порядок: 0 → 1 → 2 → 3, дальше 4 и 5 (они частично параллельны 3) → 6 → 7.
+Текущий этап: **2**. Порядок: 0 → 1 → 2 → 3, дальше 4 и 5 (они частично параллельны 3) → 6 → 7.
 
 ### Этап 0. Фундамент (PLAN §3, §4, §13, §16)
 - [x] 0.1 Монорепо pnpm + Turborepo по структуре §16:
@@ -92,7 +92,7 @@
 
 ### Этап 1. Каталог: данные, API, админка (PLAN §6, §9, §11)
 - [x] 1.1 Миграции каталога: `categories`, `tiles`, `suppliers`, `supplier_categories`, `supplier_contacts`, `products` (`old_price_rub`, `is_hot`, `search_tsv`, `supplier_tsv`), `product_images`, `favorite_*`, `faq_items`, `app_settings`, `fx_rates`, `audit_log`, `admin_users`.
-- [ ] 1.2 `CatalogWriter` + `images.process`: sharp, ThumbHash, S3 РФ, пресеты imgproxy из §5.4, nginx-кэш и его прогрев.
+- [x] 1.2 `CatalogWriter` + `images.process`: sharp, ThumbHash, S3 РФ, пресеты imgproxy из §5.4, nginx-кэш и его прогрев.
 - [x] 1.3 Поиск (§6.3): FTS `ru` + pg_trgm. `supplier_tsv` участвует только при наличии доступа.
 - [x] 1.4 API каталога (§6.2):
   - tiles, categories, products (`sort=new|price_asc|price_desc`, cursor), promo, hot, product (`supplier {id,name}`), search, favorites (+ наборы id в bootstrap), faq;
@@ -100,7 +100,7 @@
   - ответ 402 с данными для шторки оплаты;
   - кэш с версией (без пользовательских полей в общем кэше); rate limit по `users.id`.
 - [x] 1.5 `fx.fetch`: курс ЦБ по KZT, `kzt_markup` (§8.5).
-- [ ] 1.6 Админка Refine:
+- [x] 1.6 Админка Refine:
   - вход argon2 + TOTP, роли, аудит;
   - CRUD категорий и плиток, поставщиков (аватар, описание, категории, контакты), товаров (цена и старая цена, Hot, фото через Uppy);
   - FAQ приложения, настройки (`app_settings`, тариф, `price_xtr = 299`).
