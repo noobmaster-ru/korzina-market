@@ -8,17 +8,44 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "storybook": "storybook dev -p 6006 --no-open",
+    "build-storybook": "storybook build -o storybook-static",
+    "refs": "node scripts/prepare-refs.ts",
+    "test:visual": "playwright test"
   },
   "dependencies": {
-    "@tema/ui-tokens": "workspace:*"
+    "@base-ui/react": "^1.8.0",
+    "@tema/ui-tokens": "workspace:*",
+    "embla-carousel-react": "^8.6.0",
+    "lucide-react": "^1.48.0",
+    "motion": "^13.4.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@storybook/react-vite": "^10.6.0",
+    "@tailwindcss/vite": "^4.3.3",
     "@tema/config": "workspace:*",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "catalog:",
-    "react": "catalog:"
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.1.1",
+    "happy-dom": "^20.14.5",
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sharp": "^0.35.4",
+    "storybook": "^10.6.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
   }
 }
