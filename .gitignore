@@ -27,3 +27,10 @@ apps/miniapp/src/routeTree.gen.ts
 playwright-report/
 test-results/
 .tanstack/
+
+# Визуальная сверка (packages/ui, этап 2.3): эталоны и фикстуры выводятся из baza_competitor
+# скриптами `pnpm --filter @tema/ui refs|fixtures`, результаты сравнения — одноразовые.
+packages/ui/visual/refs/
+packages/ui/visual/fixtures/
+packages/ui/visual/.output/
+storybook-static/

@@ -1,2 +1,4 @@
-/* Токены в @theme из @tema/ui-tokens — этап 2.1 (PLAN §3, §12). */
+/* Tailwind 4 + дизайн-система: токены PLAN §12 и классы компонентов packages/ui
+   (как устроено — packages/ui/README.md, packages/ui-tokens/README.md). */
 @import "tailwindcss";
+@import "@tema/ui/tailwind.css";

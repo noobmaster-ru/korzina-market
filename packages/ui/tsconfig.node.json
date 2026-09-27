@@ -1,0 +1,8 @@
+{
+  "extends": "@tema/config/tsconfig/node.json",
+  "compilerOptions": {
+    // dom — для функций, которые харнесс выполняет в странице (page.evaluate), и window.__VISUAL__.
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["scripts", "visual", ".storybook/main.ts", "playwright.config.ts", "vitest.config.ts"]
+}

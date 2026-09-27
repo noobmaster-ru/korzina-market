@@ -1,0 +1,9 @@
+/* CSS-вход дизайн-системы для Tailwind 4 у потребителя (приложение): токены §12 и классы
+   компонентов packages/ui. Подключать после `@import "tailwindcss"`:
+     @import "tailwindcss";
+     @import "@tema/ui/tailwind.css";
+   Пути в @source считаются от этого файла, поэтому приложению не нужно знать, где лежит пакет.
+   Истории стенда в сборку приложения не попадают — их классы подключает src/styles.css. */
+@import "@tema/ui-tokens/theme.css";
+@source "./";
+@source not "./**/*.stories.tsx";

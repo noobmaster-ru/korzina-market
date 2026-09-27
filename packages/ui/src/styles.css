@@ -1,0 +1,5 @@
+/* Стили стенда и тестов packages/ui: Tailwind 4 + токены §12 (этап 2.1). Стенд сканирует
+   весь src, вместе с историями; приложение подключает src/tailwind.css — без историй. */
+@import "tailwindcss";
+@import "@tema/ui-tokens/theme.css";
+@source "./";

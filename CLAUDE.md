@@ -55,6 +55,11 @@
 | Создать администратора | `pnpm --filter @tema/api admin:create -- --email <email> --role admin\|moderator [--generate-password] [--reset]`; на сервере — только в работающем api-1: `deploy.sh compose exec api-1 node dist/admin-create.js …` (не `compose run`: его вывод уходит в лог контейнера и Loki; ранбук — `infra/deploy/README.md`, «Админка») |
 | Сиды каталога (плитки, категории, FAQ, тариф, настройки) | dev — `pnpm db:seed`; сервер, разово — `deploy.sh compose run --rm --no-deps migrate node dist/seed.js` |
 | Контрактный тест paywall (§18.8) | `pnpm --filter @tema/api exec vitest run test/paywall.test.ts` |
+| Токены → `theme.css` (§12) | `pnpm --filter @tema/ui-tokens gen` (проверка без записи — `node packages/ui-tokens/scripts/generate-css.ts --check`); как устроено — `packages/ui-tokens/README.md` |
+| Стенд компонентов (Storybook) | `pnpm --filter @tema/ui storybook` → http://127.0.0.1:6006; сборка — `pnpm --filter @tema/ui build-storybook`. Контракт компонентов и историй — `packages/ui/README.md` |
+| Эталоны и фикстуры для сверки (§18.3) | `pnpm --filter @tema/ui refs [-- <id> …] [--force] [--verify]` (P3 → sRGB, обрезка y < 376, в `packages/ui/visual/refs`), `pnpm --filter @tema/ui fixtures [-- <name> …]` |
+| Замеры по скриншотам | `pnpm --filter @tema/ui measure -- <refId\|кадр.png> color\|row\|col\|bbox\|match\|gradient\|crop …` (координаты — CSS px от верха webview) |
+| Визуальная сверка историй | `pnpm --filter @tema/ui visual:compare -- <storyId…>\|--all\|--list` (результаты — `packages/ui/visual/.output/<storyId>/review.png`); в Playwright — `pnpm --filter @tema/ui test:visual`. Критерий: p95 ≤ 2 CSS px и ≥ 95 % границ в допуске в обе стороны (пара — граница того же направления и полярности); цвет — `color` в `result.json` |
 | E2E (Playwright) | появится на этапе 3 |
 | Ретранслятор: локальный тест / проверка с VPS в РФ | `pnpm relay:test` / `infra/relay/check.sh` (ранбук — `infra/relay/README.md`) |
 | Секреты | `pnpm secrets edit\|encrypt\|decrypt\|rotate\|check <staging\|prod>` (порядок — `infra/secrets/README.md`) |

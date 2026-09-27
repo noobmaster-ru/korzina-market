@@ -1,8 +1,6 @@
 {
   "extends": "@tema/config/tsconfig/react.json",
-  "compilerOptions": {
-    // react.json подключает vite/client, а vite у пакета нет: компоненты собирает приложение.
-    "types": []
-  },
-  "include": ["src", "test", "*.ts"]
+  // Браузерная часть: компоненты, их тесты и превью Storybook. Типы vite/client (импорт CSS,
+  // import.meta.env) — из react.json: vite у пакета есть ради стенда.
+  "include": ["src", "test", ".storybook/preview.tsx"]
 }

@@ -1,0 +1,860 @@
+/*
+ * Сгенерировано из packages/ui-tokens/src — не править руками: pnpm --filter @tema/ui-tokens gen.
+ * Токены PLAN §12 (слои — §5.1) для Tailwind 4. Приложение подключает их через вход пакета ui
+ * (он же добавляет @source на компоненты, свой @source в стилях приложения не нужен):
+ *   @import "tailwindcss";
+ *   @import "@tema/ui/tailwind.css";
+ * Стенд packages/ui — src/styles.css. Таблица «токен → переменная → утилита» — README пакета.
+ */
+
+@theme static {
+  /* Сброс стандартных палитр Tailwind: остаются только токены PLAN §12 */
+  --color-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --leading-*: initial;
+  --tracking-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+  --blur-*: initial;
+
+  /* §12.4: шкала Tailwind в CSS px — `w-358 h-60 px-16 gap-8`, дробные — `h-[51.33px]` */
+  --spacing: 1px;
+
+  /* §12.3: системный шрифт, 0 байт загрузки */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Segoe UI", sans-serif;
+
+  /* §12.1: цвета → bg-*, text-*, border-*, fill-*, stroke-*, ring-* */
+  --color-white: #ffffff;
+  --color-on-accent: #ffffff;
+  --color-tg-header: #8cff8c;
+  --color-brand-blue: #0a80fb;
+  --color-hero-decor: #2f92fe;
+  --color-brand-lime: #b0fc73;
+  --color-accent: #1684fe;
+  --color-accent-text: #096fe8;
+  --color-hero-counter-bg: #ffffff;
+  --color-hero-counter-fg: #2a90fd;
+  --color-important-bg: #202a36;
+  --color-important-fg: #fef06b;
+  --color-surface: #ffffff;
+  --color-surface-soft: #fcfdfd;
+  --color-price-card-bg: #f7f8f9;
+  --color-backdrop: rgba(15, 23, 42, 0.45);
+  --color-skeleton: #dce1e8;
+  --color-placeholder: #dce1e8;
+  --color-iconbox: #e5f0fd;
+  --color-iconbox-neutral: #eff1f5;
+  --color-segment-track: #e6edf5;
+  --color-segment-border: #d8dfe8;
+  --color-segment-thumb: #ffffff;
+  --color-chip-tg-bg: #dcf0fb;
+  --color-chip-tg-fg: #1687bd;
+  --color-chip-bg: #e8eef4;
+  --color-chip-fg: #707d8c;
+  --color-divider: #eaecf0;
+  --color-bevel-line: #eef1f6;
+  --color-border-photo: #eff2f6;
+  --color-border-gallery: #f3f7fb;
+  --color-sheet-handle: #a7b2be;
+  --color-heart-btn-bg: rgba(255, 255, 255, 0.9);
+  --color-dots-pill-bg: rgba(0, 0, 0, 0.07);
+  --color-dots-pill-border: rgba(255, 255, 255, 0.35);
+  --color-dots-inactive: rgba(255, 255, 255, 0.7);
+  --color-dots-active: #ffffff;
+  --color-text-strong: #182232;
+  --color-text-primary: #202a36;
+  --color-text-tile: #111827;
+  --color-text-body: #2b3440;
+  --color-text-muted-strong: #52606f;
+  --color-text-muted: #7d8997;
+  --color-text-muted-2: #74808f;
+  --color-text-subtle: #8a949b;
+  --color-text-placeholder: #aab2bb;
+  --color-icon-nav: #353e4c;
+  --color-icon-muted: #9aa5aa;
+  --color-icon-search: #a2acb0;
+  --color-icon-chevron: #98a3af;
+  --color-favorite: #fe4f78;
+  --color-success-bg: #def2ed;
+  --color-success-fg: #13835a;
+  --color-btn-neutral-bg: #e3eaf3;
+  --color-btn-neutral-fg: #778391;
+  --color-note-border: #e7eaef;
+  --color-note-fg: #526173;
+  --color-text-label: #778493;
+  --color-text-value: #263244;
+  --color-text-per-period: #798594;
+  --color-divider-settings: rgba(20, 40, 80, 0.08);
+  --color-divider-sheet: #e3e5ea;
+  --color-faq-card-bg: #fcfdfd;
+  --color-text-answer: #657284;
+  --color-text-filter-title: #1e2a38;
+  --color-text-filter-sub: #798693;
+  --color-choice-chip-fg: #1f2c3a;
+  --color-sheet-subtitle: #8793a0;
+  --color-heart-icon: #1d2a38;
+  --color-discount-lime-fg: #1f2b37;
+  --color-discount-red-fg: #ffffff;
+  --color-price-fg: #192433;
+  --color-price-old: rgba(82, 96, 111, 0.7);
+  --color-radio-off: #aab2bb;
+  --color-radio-on: #1684ff;
+  --color-subscribe-title: #172131;
+  --color-subscribe-text: #303946;
+  --color-hot-card-bg: #fdfdfe;
+  --color-fav-glass-bg: rgba(255, 255, 255, 0.72);
+  --color-chip-inactive-bg: #edf0f4;
+  --color-chip-inactive-fg: #697687;
+  --color-text-state-desc: #627082;
+  --color-icon-button-42: #233044;
+
+  /* §12.1: градиенты со всеми слоями (блик сверху) → bg-<имя> */
+  --gradient-primary:
+    radial-gradient(32% 75% at 26.5% 11%, rgba(255, 255, 255, 0.52), transparent),
+    radial-gradient(19% 172% at 30% 46%, rgba(255, 255, 255, 0.29), transparent),
+    linear-gradient(90deg, #3aa2fd, #2a8ff9 50%, #157df8);
+  --gradient-nav-active: linear-gradient(145deg, #3e9cfe, #1476f3);
+  --gradient-badge: linear-gradient(145deg, #389eff, #0e6ef3);
+  --gradient-hot:
+    radial-gradient(22% 50% at 28% 17%, rgba(255, 255, 255, 0.62), transparent),
+    linear-gradient(135deg, #fdd649, #fd7636 50%, #ed4a51);
+  --gradient-notice: linear-gradient(145deg, #fffad2, #fef4b6 35%, #ffea84);
+  --gradient-page: linear-gradient(180deg, #f8fafe, #f3f6fb 30%, #f1f4fa 45%, #eef2f8 70%, #edf1f7);
+  --gradient-surface-tint: linear-gradient(135deg, #feffff, #f0f8fe);
+  --gradient-surface-button: linear-gradient(135deg, #f9fbfd, #edf2f9);
+  --gradient-contact-row: linear-gradient(135deg, #f6f8fd, #edf2f9);
+  --gradient-tab-inactive: linear-gradient(145deg, #fffffe, #e2f0fd);
+  --gradient-label-chip: linear-gradient(90deg, #fdfefd, #f1f4fa);
+  --gradient-sheet: linear-gradient(180deg, #f5f5f6, #eceeef 45%, #e5e8ec);
+  --gradient-nav: linear-gradient(180deg, rgba(253, 253, 254, 0.95), rgba(246, 248, 253, 0.95));
+  --gradient-favorite-btn-active: linear-gradient(180deg, #fefcfc, #fed6df);
+  --gradient-note: linear-gradient(180deg, #f2f4f7, #f7f9fb);
+  --gradient-subscription-card: linear-gradient(160deg, #fefefe, #ecf5fe);
+  --gradient-filter-card: linear-gradient(165deg, #fdfeff, #f0f4f9);
+  --gradient-button-primary: linear-gradient(145deg, #2593fe, #1179f8);
+  --gradient-choice-chip: linear-gradient(90deg, #fafcfe, #eff4fb);
+  --gradient-avatar-placeholder: linear-gradient(180deg, #f1f1f4, #edeef1);
+  --gradient-discount-lime:
+    radial-gradient(22% 50% at 28% 17%, rgba(255, 255, 255, 0.85), transparent),
+    linear-gradient(135deg, #fcf57a, #cff471 50%, #a1f369);
+  --gradient-discount-red:
+    radial-gradient(22% 50% at 28% 17%, rgba(255, 255, 255, 0.62), transparent),
+    linear-gradient(135deg, #fe7558, #f2524c 50%, #e63041);
+  --gradient-cta: linear-gradient(145deg, #2693fe, #1179f8);
+  --gradient-hot-card: linear-gradient(180deg, #f7f6f3, #fdfdfe 27px);
+  --gradient-hot-badge-lg: linear-gradient(90deg, #fed13b, #fe3f21);
+  --gradient-info-plaque: linear-gradient(90deg, #e8eef6, #e3ebf5);
+  --gradient-shimmer: linear-gradient(90deg, #dce1e8, #e6eaf0 50%, #dce1e8);
+
+  /* §12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel */
+  --shadow-card: 0 15px 30px rgba(20, 40, 80, 0.08);
+  --shadow-input: 0 15px 30px -6px rgba(20, 40, 80, 0.09);
+  --shadow-control: 0 10px 16px rgba(20, 40, 80, 0.07);
+  --shadow-nav: 0 20px 50px rgba(20, 40, 80, 0.08);
+  --shadow-photo: 0 18px 36px rgba(20, 40, 80, 0.1);
+  --shadow-glow-tab: 0 15px 27px rgba(10, 128, 251, 0.27);
+  --shadow-glow-nav: 0 11px 22px rgba(10, 128, 251, 0.3);
+  --shadow-glow-badge: 0 2px 6px rgba(10, 128, 251, 0.35);
+  --shadow-glow-cta: 0 8px 20px rgba(23, 128, 250, 0.3);
+  --shadow-glow-favorite: 0 10px 24px rgba(254, 79, 120, 0.2);
+  --inset-shadow-bevel: inset 0 -1px 0 var(--color-bevel-line);
+
+  /* §12.1: размытия → backdrop-blur-* */
+  --blur-backdrop: 8px;
+  --blur-fav-glass: 8px;
+
+  /* §12.4: радиусы → rounded-*; точные значения вне шкалы — по имени */
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+  --radius-24: 24px;
+  --radius-26: 26px;
+  --radius-30: 30px;
+  --radius-32: 32px;
+  --radius-pill: 9999px;
+  --radius-round: 50%;
+  --radius-faq-card: 20px;
+  --radius-choice-chip: 19px;
+  --radius-button-primary: 17px;
+  --radius-note-card: 17px;
+  --radius-supplier-avatar: 12px;
+  --radius-plaque: 15px;
+  --radius-hero-collapsed: 23px;
+
+  /* §5.1: слои → z-* */
+  --z-overlay: 1;
+  --z-gallery: 1;
+  --z-sticky: 30;
+  --z-nav: 40;
+  --z-backdrop: 50;
+  --z-sheet: 60;
+  --z-toast: 70;
+
+  /* §12.7: motion → ease-standard, duration-press, animate-shimmer */
+  --ease-standard: ease;
+  --transition-duration-press: 120ms;
+  --animate-shimmer: shimmer 1500ms linear infinite;
+
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* §12.1: градиенты — только фон, все слои */
+
+@utility bg-primary {
+  background-image: var(--gradient-primary);
+}
+
+@utility bg-nav-active {
+  background-image: var(--gradient-nav-active);
+}
+
+@utility bg-badge {
+  background-image: var(--gradient-badge);
+}
+
+@utility bg-hot {
+  background-image: var(--gradient-hot);
+}
+
+@utility bg-notice {
+  background-image: var(--gradient-notice);
+}
+
+@utility bg-page {
+  background-image: var(--gradient-page);
+}
+
+@utility bg-surface-tint {
+  background-image: var(--gradient-surface-tint);
+}
+
+@utility bg-surface-button {
+  background-image: var(--gradient-surface-button);
+}
+
+@utility bg-contact-row {
+  background-image: var(--gradient-contact-row);
+}
+
+@utility bg-tab-inactive {
+  background-image: var(--gradient-tab-inactive);
+}
+
+@utility bg-label-chip {
+  background-image: var(--gradient-label-chip);
+}
+
+@utility bg-sheet {
+  background-image: var(--gradient-sheet);
+}
+
+@utility bg-nav {
+  background-image: var(--gradient-nav);
+}
+
+@utility bg-favorite-btn-active {
+  background-image: var(--gradient-favorite-btn-active);
+}
+
+@utility bg-note {
+  background-image: var(--gradient-note);
+}
+
+@utility bg-subscription-card {
+  background-image: var(--gradient-subscription-card);
+}
+
+@utility bg-filter-card {
+  background-image: var(--gradient-filter-card);
+}
+
+@utility bg-button-primary {
+  background-image: var(--gradient-button-primary);
+}
+
+@utility bg-choice-chip {
+  background-image: var(--gradient-choice-chip);
+}
+
+@utility bg-avatar-placeholder {
+  background-image: var(--gradient-avatar-placeholder);
+}
+
+@utility bg-discount-lime {
+  background-image: var(--gradient-discount-lime);
+}
+
+@utility bg-discount-red {
+  background-image: var(--gradient-discount-red);
+}
+
+@utility bg-cta {
+  background-image: var(--gradient-cta);
+}
+
+@utility bg-hot-card {
+  background-image: var(--gradient-hot-card);
+}
+
+@utility bg-hot-badge-lg {
+  background-image: var(--gradient-hot-badge-lg);
+}
+
+@utility bg-info-plaque {
+  background-image: var(--gradient-info-plaque);
+}
+
+@utility bg-shimmer {
+  background-image: var(--gradient-shimmer);
+}
+
+/* §12.1: рецепты — фон, рамка, inset-ободки, кольцо, свечение, цвет и тень текста */
+
+@utility recipe-primary {
+  background-image: var(--gradient-primary);
+  color: var(--color-on-accent);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.5),0_-1px_0_#3c93ec] shadow-glow-tab;
+}
+
+@utility recipe-nav-active {
+  background-image: var(--gradient-nav-active);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.42),0_-1px_0_#166fe4] shadow-glow-nav;
+}
+
+@utility recipe-badge {
+  background-image: var(--gradient-badge);
+  color: var(--color-white);
+  @apply inset-shadow-[0_0_0_1px_#c2ddfd,0_2px_0_rgba(255,255,255,0.43)] shadow-glow-badge;
+}
+
+@utility recipe-hot {
+  background-image: var(--gradient-hot);
+  background-origin: border-box;
+  border: 1px solid #fdd096;
+  color: var(--color-white);
+  text-shadow: 0 1px 0 rgba(120, 45, 25, 0.2);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.62),0_-1px_0_rgba(40,50,70,0.1)];
+}
+
+@utility recipe-button-primary {
+  background-image: var(--gradient-button-primary);
+  background-origin: border-box;
+  border: 1px solid #bbdafe;
+  color: var(--color-white);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.38)] shadow-glow-tab;
+}
+
+@utility recipe-cta {
+  background-image: var(--gradient-cta);
+  background-origin: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  color: var(--color-white);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.35)] shadow-glow-cta;
+}
+
+@utility recipe-discount-lime {
+  background-image: var(--gradient-discount-lime);
+  background-origin: border-box;
+  border: 1px solid #dffc92;
+  color: var(--color-discount-lime-fg);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.62),0_-1px_0_rgba(40,50,70,0.1)];
+}
+
+@utility recipe-discount-red {
+  background-image: var(--gradient-discount-red);
+  background-origin: border-box;
+  border: 1px solid #fab5b4;
+  color: var(--color-discount-red-fg);
+  text-shadow: 0 1px 0 rgba(120, 45, 25, 0.2);
+  @apply inset-shadow-[0_1px_0_rgba(255,255,255,0.62),0_-1px_0_rgba(40,50,70,0.1)];
+}
+
+@utility recipe-favorite-btn-active {
+  background-image: var(--gradient-favorite-btn-active);
+  background-origin: border-box;
+  border: 1px solid #ffffff;
+  color: var(--color-favorite);
+  @apply ring-4 ring-[rgba(254,79,120,0.14)] shadow-glow-favorite;
+}
+
+@utility recipe-choice-chip {
+  background-image: var(--gradient-choice-chip);
+  background-origin: border-box;
+  border: 1px solid #fdfefe;
+  color: var(--color-choice-chip-fg);
+}
+
+@utility recipe-hot-badge-lg {
+  background-image: var(--gradient-hot-badge-lg);
+  color: var(--color-white);
+}
+
+/* §12.2: фаска — рамка 1px белая + линия inset снизу; тень отдельно: `bevel shadow-card` */
+
+@utility bevel {
+  border: 1px solid var(--color-white);
+  background-origin: border-box;
+  @apply inset-shadow-bevel;
+}
+
+/* §12.3: стили текста (цвет — отдельно, text-*) */
+
+@utility type-display {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+@utility type-title-xl {
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 24px;
+}
+
+@utility type-title-lg {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+@utility type-list-lg {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 25px;
+}
+
+@utility type-title-md {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+@utility type-title-sm {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+@utility type-contact-title {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-price-lg {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-price {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-input {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+@utility type-body {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.19;
+}
+
+@utility type-contact-value {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-product-name {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+@utility type-row-title {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-tab {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-button-2l {
+  font-size: 14.7px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-tile {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+@utility type-card-title-sm {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-label-caps {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+@utility type-overline {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-row-subtitle {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+@utility type-counter {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-hot {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-caption-sm {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+@utility type-caption-caps {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@utility type-micro {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-micro-caps {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+@utility type-nav-badge {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+@utility type-rate {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-title-page {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-page-subtitle {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 19px;
+}
+
+@utility type-caption-label {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-per-period {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-status {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-row-label {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 16px;
+}
+
+@utility type-row-value {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 16px;
+}
+
+@utility type-btn-sm {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-note {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+@utility type-faq-q {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 18px;
+}
+
+@utility type-faq-a {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+@utility type-filter-chip-label {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-filter-sub {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 15px;
+}
+
+@utility type-btn-primary {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-supplier-name {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 18px;
+}
+
+@utility type-supplier-desc {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 17px;
+}
+
+@utility type-supplier-page-desc {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 21px;
+}
+
+@utility type-back-pill {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-choice-chip {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 16px;
+}
+
+@utility type-sheet-subtitle {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-radio-label {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-discount {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@utility type-price-old {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration-line: line-through;
+  text-decoration-thickness: 2px;
+}
+
+@utility type-subscribe-title {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 23px;
+}
+
+@utility type-subscribe-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+@utility type-cta {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-section-title {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-price-sm {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@utility type-state-title {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 23px;
+}
+
+@utility type-state-desc {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+@utility type-plaque {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+@utility type-chip-sm {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* §12.3: отступы до cap-height не зависят от платформы (iOS 18.2+, Chrome 133+) */
+
+@utility trim-cap {
+  text-box: trim-both cap alphabetic;
+}
+
+/* §5.1: слои */
+
+@utility z-overlay {
+  z-index: var(--z-overlay);
+}
+
+@utility z-gallery {
+  z-index: var(--z-gallery);
+}
+
+@utility z-sticky {
+  z-index: var(--z-sticky);
+}
+
+@utility z-nav {
+  z-index: var(--z-nav);
+}
+
+@utility z-backdrop {
+  z-index: var(--z-backdrop);
+}
+
+@utility z-sheet {
+  z-index: var(--z-sheet);
+}
+
+@utility z-toast {
+  z-index: var(--z-toast);
+}
+
+/* §12.7: pressed — scale(.97) + brightness(.96), 120 мс; при reduced motion без scale */
+
+@utility pressable {
+  transition-property: scale, filter;
+  transition-duration: var(--transition-duration-press);
+  transition-timing-function: var(--ease-standard);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+    filter: brightness(0.96);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      scale: none;
+    }
+  }
+}
+
+/* §12.1, §12.7: скелетон с шиммером; при reduced motion — статичный */
+
+@utility skeleton {
+  background-color: var(--color-skeleton);
+  background-image: var(--gradient-shimmer);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+  }
+}

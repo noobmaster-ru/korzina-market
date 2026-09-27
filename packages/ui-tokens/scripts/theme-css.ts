@@ -1,0 +1,319 @@
+// Сборка src/theme.css из токенов src/*.ts. Чистая функция без ввода-вывода: её вызывают
+// scripts/generate-css.ts (запись файла) и test/theme-css.test.ts (файл актуален).
+//
+// Вывод сразу в формате Biome (hex в нижнем регистре, длинные списки значений — по строке
+// на слой), чтобы `biome check` проходил без --write, а сгенерированный файл не расходился
+// с отформатированным.
+
+import {
+  allTypeStyles,
+  bevel,
+  blurs,
+  capTrim,
+  colors,
+  easing,
+  exactRadii,
+  fontFamily,
+  type GradientToken,
+  gradientLayers,
+  gradients,
+  press,
+  type Recipe,
+  radii,
+  radiusPill,
+  radiusRound,
+  recipes,
+  shadows,
+  shimmer,
+  spacingUnit,
+  type TypeStyle,
+  zIndex,
+} from '../src/index.ts';
+
+const LINE_WIDTH = 100;
+
+/** Пространства имён Tailwind, которые сбрасываем: остаются только токены §12. */
+const RESET_NAMESPACES = [
+  'color',
+  'shadow',
+  'inset-shadow',
+  'drop-shadow',
+  'text-shadow',
+  'radius',
+  'text',
+  'font',
+  'leading',
+  'tracking',
+  'ease',
+  'animate',
+  'blur',
+] as const;
+
+/** Hex в нижнем регистре — так их печатает форматтер Biome. */
+function css(value: string): string {
+  return value.replace(/#[0-9a-f]{3,8}\b/gi, (hex) => hex.toLowerCase());
+}
+
+/** Делит значение по запятым верхнего уровня (вне скобок). */
+function splitTopLevel(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '(') depth++;
+    else if (char === ')') depth--;
+    else if (char === ',' && depth === 0) {
+      parts.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start).trim());
+  return parts;
+}
+
+/** Объявление с отступом; длинный список через запятую — по элементу на строку, как в Biome. */
+function decl(indent: string, property: string, value: string): string {
+  const formatted = css(value);
+  const line = `${indent}${property}: ${formatted};`;
+  const parts = splitTopLevel(formatted);
+  if (line.length <= LINE_WIDTH || parts.length < 2) {
+    return line;
+  }
+  const inner = `${indent}  `;
+  return [
+    `${indent}${property}:`,
+    ...parts.map((part, i) => `${inner}${part}${i === parts.length - 1 ? ';' : ','}`),
+  ].join('\n');
+}
+
+/** Значение для произвольной утилиты Tailwind: пробелы → `_`, без пробелов после запятых. */
+function arbitrary(value: string): string {
+  return css(value).replace(/,\s+/g, ',').replace(/\s+/g, '_');
+}
+
+/** Блок `header { … }`; закрывающая скобка — с отступом заголовка. */
+function block(header: string, body: readonly string[]): string {
+  const indent = /^\s*/.exec(header)?.[0] ?? '';
+  return [`${header} {`, ...body, `${indent}}`].join('\n');
+}
+
+function comment(indent: string, text: string): string {
+  return `${indent}/* ${text} */`;
+}
+
+function px(value: number): string {
+  return `${value}px`;
+}
+
+function themeBlock(): string {
+  const i = '  ';
+  const lines: string[] = [];
+  const section = (title: string) => {
+    if (lines.length > 0) lines.push('');
+    lines.push(comment(i, title));
+  };
+
+  section('Сброс стандартных палитр Tailwind: остаются только токены PLAN §12');
+  for (const namespace of RESET_NAMESPACES) {
+    lines.push(`${i}--${namespace}-*: initial;`);
+  }
+
+  section('§12.4: шкала Tailwind в CSS px — `w-358 h-60 px-16 gap-8`, дробные — `h-[51.33px]`');
+  lines.push(decl(i, '--spacing', spacingUnit));
+
+  section('§12.3: системный шрифт, 0 байт загрузки');
+  lines.push(decl(i, '--font-sans', fontFamily.sans.join(', ')));
+
+  section('§12.1: цвета → bg-*, text-*, border-*, fill-*, stroke-*, ring-*');
+  for (const [name, value] of Object.entries(colors)) {
+    lines.push(decl(i, `--color-${name}`, value));
+  }
+
+  section('§12.1: градиенты со всеми слоями (блик сверху) → bg-<имя>');
+  for (const [name, token] of Object.entries(gradients) as [string, GradientToken][]) {
+    lines.push(decl(i, `--gradient-${name}`, gradientLayers(token).join(', ')));
+  }
+
+  section('§12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel');
+  for (const [name, value] of Object.entries(shadows)) {
+    lines.push(decl(i, `--shadow-${name}`, value));
+  }
+  lines.push(
+    decl(
+      i,
+      '--inset-shadow-bevel',
+      `inset 0 ${px(bevel.insetLine.offsetY)} 0 var(--color-${bevel.insetLine.color})`,
+    ),
+  );
+
+  section('§12.1: размытия → backdrop-blur-*');
+  for (const [name, value] of Object.entries(blurs)) {
+    lines.push(decl(i, `--blur-${name}`, px(value)));
+  }
+
+  section('§12.4: радиусы → rounded-*; точные значения вне шкалы — по имени');
+  for (const [name, token] of Object.entries(radii)) {
+    lines.push(decl(i, `--radius-${name}`, px(token.value)));
+  }
+  lines.push(decl(i, '--radius-pill', radiusPill));
+  lines.push(decl(i, '--radius-round', radiusRound));
+  for (const [name, value] of Object.entries(exactRadii)) {
+    lines.push(decl(i, `--radius-${name}`, px(value)));
+  }
+
+  section('§5.1: слои → z-*');
+  for (const [name, value] of Object.entries(zIndex)) {
+    lines.push(decl(i, `--z-${name}`, String(value)));
+  }
+
+  section('§12.7: motion → ease-standard, duration-press, animate-shimmer');
+  lines.push(decl(i, '--ease-standard', easing.standard));
+  lines.push(decl(i, '--transition-duration-press', `${press.durationMs}ms`));
+  lines.push(
+    decl(i, '--animate-shimmer', `shimmer ${shimmer.durationMs}ms ${shimmer.timing} infinite`),
+  );
+  lines.push('');
+  lines.push(
+    block(`${i}@keyframes shimmer`, [
+      block(`${i}${i}from`, [`${i}${i}${i}background-position: 150% 0;`]),
+      block(`${i}${i}to`, [`${i}${i}${i}background-position: -50% 0;`]),
+    ]),
+  );
+
+  return block('@theme static', lines);
+}
+
+function baseLayer(): string {
+  return block('@layer base', [block('  html', ['    -webkit-font-smoothing: antialiased;'])]);
+}
+
+function utility(name: string, body: readonly string[]): string {
+  return block(`@utility ${name}`, body);
+}
+
+/** Утилиты градиентов: `bg-<имя>` (имена не пересекаются с цветами — проверяет тест). */
+function gradientUtilities(): string[] {
+  return Object.keys(gradients).map((name) =>
+    utility(`bg-${name}`, [`  background-image: var(--gradient-${name});`]),
+  );
+}
+
+function recipeUtility(name: string, recipe: Recipe): string {
+  const body = [`  background-image: var(--gradient-${recipe.gradient});`];
+  if (recipe.border) {
+    body.push('  background-origin: border-box;');
+    body.push(decl('  ', 'border', `1px solid ${recipe.border}`));
+  }
+  if (recipe.color) {
+    body.push(`  color: var(--color-${recipe.color});`);
+  }
+  if (recipe.textShadow) {
+    body.push(decl('  ', 'text-shadow', recipe.textShadow));
+  }
+  const apply: string[] = [];
+  if (recipe.inset) {
+    apply.push(`inset-shadow-[${recipe.inset.map(arbitrary).join(',')}]`);
+  }
+  if (recipe.ring) {
+    apply.push(`ring-${recipe.ring.width}`, `ring-[${arbitrary(recipe.ring.color)}]`);
+  }
+  if (recipe.shadow) {
+    apply.push(`shadow-${recipe.shadow}`);
+  }
+  if (apply.length > 0) {
+    body.push(`  @apply ${apply.join(' ')};`);
+  }
+  return utility(`recipe-${name}`, body);
+}
+
+function bevelUtility(): string {
+  return utility('bevel', [
+    decl('  ', 'border', `${px(bevel.border.width)} solid var(--color-${bevel.border.color})`),
+    '  background-origin: border-box;',
+    '  @apply inset-shadow-bevel;',
+  ]);
+}
+
+function typeUtility(name: string, style: TypeStyle): string {
+  const body = [
+    `  font-size: ${px(style.size)};`,
+    `  font-weight: ${style.weight};`,
+    `  line-height: ${style.lineHeight};`,
+  ];
+  if (style.letterSpacing) body.push(`  letter-spacing: ${style.letterSpacing};`);
+  if (style.uppercase) body.push('  text-transform: uppercase;');
+  if (style.lineThrough) {
+    body.push('  text-decoration-line: line-through;');
+    body.push(`  text-decoration-thickness: ${px(style.lineThrough.thickness)};`);
+  }
+  return utility(`type-${name}`, body);
+}
+
+function zUtilities(): string[] {
+  return Object.keys(zIndex).map((name) => utility(`z-${name}`, [`  z-index: var(--z-${name});`]));
+}
+
+function pressableUtility(): string {
+  const active = '&:active:not(:disabled, [aria-disabled="true"])';
+  return utility('pressable', [
+    '  transition-property: scale, filter;',
+    '  transition-duration: var(--transition-duration-press);',
+    '  transition-timing-function: var(--ease-standard);',
+    block(`  ${active}`, [
+      `    scale: ${press.scale};`,
+      `    filter: brightness(${press.brightness});`,
+    ]),
+    block('  @media (prefers-reduced-motion: reduce)', [
+      block(`    ${active}`, ['      scale: none;']),
+    ]),
+  ]);
+}
+
+function skeletonUtility(): string {
+  return utility('skeleton', [
+    '  background-color: var(--color-skeleton);',
+    '  background-image: var(--gradient-shimmer);',
+    '  background-size: 200% 100%;',
+    '  animation: var(--animate-shimmer);',
+    block('  @media (prefers-reduced-motion: reduce)', [
+      '    animation: none;',
+      '    background-image: none;',
+    ]),
+  ]);
+}
+
+const HEADER = `/*
+ * Сгенерировано из packages/ui-tokens/src — не править руками: pnpm --filter @tema/ui-tokens gen.
+ * Токены PLAN §12 (слои — §5.1) для Tailwind 4. Приложение подключает их через вход пакета ui
+ * (он же добавляет @source на компоненты, свой @source в стилях приложения не нужен):
+ *   @import "tailwindcss";
+ *   @import "@tema/ui/tailwind.css";
+ * Стенд packages/ui — src/styles.css. Таблица «токен → переменная → утилита» — README пакета.
+ */`;
+
+/** Полный текст src/theme.css. */
+export function renderThemeCss(): string {
+  const parts: string[] = [
+    HEADER,
+    themeBlock(),
+    baseLayer(),
+    '/* §12.1: градиенты — только фон, все слои */',
+    ...gradientUtilities(),
+    '/* §12.1: рецепты — фон, рамка, inset-ободки, кольцо, свечение, цвет и тень текста */',
+    ...Object.entries(recipes).map(([name, recipe]) => recipeUtility(name, recipe)),
+    '/* §12.2: фаска — рамка 1px белая + линия inset снизу; тень отдельно: `bevel shadow-card` */',
+    bevelUtility(),
+    '/* §12.3: стили текста (цвет — отдельно, text-*) */',
+    ...Object.entries(allTypeStyles).map(([name, style]) => typeUtility(name, style)),
+    '/* §12.3: отступы до cap-height не зависят от платформы (iOS 18.2+, Chrome 133+) */',
+    utility('trim-cap', [`  text-box: ${capTrim};`]),
+    '/* §5.1: слои */',
+    ...zUtilities(),
+    '/* §12.7: pressed — scale(.97) + brightness(.96), 120 мс; при reduced motion без scale */',
+    pressableUtility(),
+    '/* §12.1, §12.7: скелетон с шиммером; при reduced motion — статичный */',
+    skeletonUtility(),
+  ];
+  return `${parts.join('\n\n')}\n`;
+}
