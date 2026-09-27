@@ -1,13 +1,25 @@
 import { type BootstrapResponse, bootstrapRoute, parseAuthorization } from '@tema/contracts';
+import { accessDto, loadAccess } from '../access.ts';
 import type { RouteModule } from '../app.ts';
+import { sharedCatalogCache } from '../catalog/cache.ts';
+import { loadFavoritesSummary } from '../catalog/favorites-summary.ts';
+import { requestSettings } from '../catalog/settings.ts';
+import { cachedCatalogSnapshot } from '../catalog/snapshot.ts';
 import { ApiError } from '../errors.ts';
+import { loadFx } from '../fx.ts';
+import { loadPaywall } from '../paywall.ts';
 import { upsertUserByIdentity } from '../users.ts';
 
 /**
  * GET /api/v1/bootstrap (§6.1): `Authorization: tma <initDataRaw>` → проверка HMAC →
- * upsert пользователя → новая сессия. Всё, что нужно клиенту на старте, — одним ответом.
+ * upsert пользователя → новая сессия. Всё, что нужно клиенту на старте, — одним ответом:
+ * доступ (§8.1), избранное (наборы id и счётчики), плитки и дерево категорий с версией,
+ * курс KZT (§8.5), данные шторки оплаты (§8.2, решение 11).
+ * Плитки и дерево — из общего кэша каталога по версии (§6.4, src/catalog/cache.ts): их же
+ * отдаёт `GET /v1/tiles`.
  */
 export const bootstrapRoutes: RouteModule = (app, ctx) => {
+  const cache = sharedCatalogCache(ctx, app.log);
   app.route({
     ...ctx.route(bootstrapRoute),
     handler: async (request, reply): Promise<BootstrapResponse> => {
@@ -26,10 +38,20 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
       }
 
       const user = await upsertUserByIdentity(ctx.db, verified.identity);
-      const session = await ctx.sessions.create({
-        userId: user.id,
-        platform: user.identity.platform,
-      });
+      const [session, access, catalog, fx, payments] = await Promise.all([
+        ctx.sessions.create({ userId: user.id, platform: user.identity.platform }),
+        loadAccess(ctx.db, user.id, ctx.now()),
+        requestSettings(ctx.db, request).then((settings) =>
+          cachedCatalogSnapshot(cache, ctx.db, ctx.imgproxy, settings.catalogVersion),
+        ),
+        loadFx(ctx.db),
+        loadPaywall(ctx.db, user.id),
+      ]);
+      if (access === null) {
+        // Пользователя удалили между upsert и чтением — клиент просто повторит bootstrap.
+        throw new Error('bootstrap: пользователь исчез после upsert');
+      }
+      const favorites = await loadFavoritesSummary(ctx.db, user.id, access.hasAccess);
       if (user.created) {
         request.log.info({ userId: user.id }, 'bootstrap: новый пользователь');
       }
@@ -51,6 +73,11 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
         },
         bot_started: user.identity.botStartedAt !== null,
         allows_write_to_pm: user.identity.allowsWriteToPm,
+        access: accessDto(access),
+        favorites,
+        catalog,
+        fx,
+        payments,
       };
     },
   });

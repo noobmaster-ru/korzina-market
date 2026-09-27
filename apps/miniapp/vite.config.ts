@@ -22,10 +22,16 @@ function port(value: string | undefined): number | undefined {
   return value ? Number.parseInt(value, 10) : undefined;
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // Настройки dev-сервера — в корневом .env (как у остальных приложений) или в .env.local
   // рядом; VITE_DEV_INIT_DATA Vite сам берёт из apps/miniapp/.env.local.
-  const env = { ...loadEnv(mode, repoRoot, 'MINIAPP_'), ...loadEnv(mode, appDir, 'MINIAPP_') };
+  // Только для `vite` (serve): loadEnv, встретив NODE_ENV в файле (в корневом .env для dev —
+  // development), подменяет режим сборки через VITE_USER_NODE_ENV, и `vite build` собрал бы
+  // dev-бандл с моком Telegram (его ловит forbidInBundle).
+  const env =
+    command === 'serve'
+      ? { ...loadEnv(mode, repoRoot, 'MINIAPP_'), ...loadEnv(mode, appDir, 'MINIAPP_') }
+      : {};
   const wsClientPort = port(env.MINIAPP_DEV_WS_CLIENT_PORT);
 
   return {

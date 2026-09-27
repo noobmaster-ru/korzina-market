@@ -17,7 +17,15 @@ declare module 'fastify' {
   }
 }
 
-type RouteHook = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+export type RouteHook = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+
+/** Хуки аутентификации и доступа, из которых собирается маршрут по контракту. */
+export interface RouteHooks {
+  /** Bearer-сессия Mini App (`auth: 'session'`). */
+  readonly session: RouteHook;
+  /** Проверка доступа и 402 (`requiresAccess`, §6.2): `createAccessHook` из access.ts. */
+  readonly access?: RouteHook;
+}
 
 /**
  * `Authorization: Bearer <token>` → сессия из Valkey с продлением TTL → `request.user` (§6.1 п. 3).
@@ -48,21 +56,30 @@ export function requireUser(request: FastifyRequest): AuthUser {
 /**
  * Опции маршрута Fastify из контракта: метод, полный путь (`/api/…`, Caddy префикс не срезает,
  * §4), zod-схемы и аутентификация по полю `auth`. Маршрут `init_data` (bootstrap) проверяет
- * заголовок сам, `none` — публичный.
+ * заголовок сам, `none` — публичный. `requiresAccess` — после сессии хук доступа (402).
+ * Маршруты админки (`auth: 'admin'`) здесь не собираются: у них своя сессия и роли (§11),
+ * их регистрирует src/admin/routes.ts.
  */
 export function routeFromContract<S extends RouteSchema>(
   contract: RouteContract<S>,
-  sessionHook: RouteHook,
+  hooks: RouteHooks,
 ) {
-  if (contract.requiresAccess) {
-    // Проверка доступа и ответ 402 появятся вместе с доступом (этапы 1.4 и 4.3). До этого
-    // платный маршрут отдал бы данные всем — поэтому не регистрируем (правило paywall 1, §6.2).
-    throw new Error(`${contract.method} ${contract.path}: проверка доступа ещё не реализована`);
+  const name = `${contract.method} ${contract.path}`;
+  if (contract.auth === 'admin') {
+    // Без хука админки маршрут был бы публичным.
+    throw new Error(`${name}: маршрут админки собирается в src/admin/routes.ts, не здесь`);
   }
+  if (contract.requiresAccess && hooks.access === undefined) {
+    // Без проверки доступа платный маршрут отдал бы данные всем (правило paywall 1, §6.2).
+    throw new Error(`${name}: requiresAccess без хука проверки доступа`);
+  }
+  const onRequest: RouteHook[] = [];
+  if (contract.auth === 'session') onRequest.push(hooks.session);
+  if (contract.requiresAccess && hooks.access !== undefined) onRequest.push(hooks.access);
   return {
     method: contract.method,
     url: contract.path,
     schema: contract.schema,
-    onRequest: contract.auth === 'session' ? [sessionHook] : [],
+    onRequest,
   };
 }

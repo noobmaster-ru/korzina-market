@@ -42,6 +42,8 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 | `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
 | `IMGPROXY_KEY`, `IMGPROXY_SALT` | подпись URL картинок; свои для каждого окружения | `openssl rand -hex 64` |
 | `TIMEWEB_DNS_TOKEN` | токен API Timeweb Cloud **только с правами на DNS** (раздел «API и Terraform»): Caddy выпускает сертификаты через DNS-01 (`infra/caddy/Caddyfile.prod`) | панель Timeweb Cloud |
+| `ADMIN_TOTP_KEY` | ключ шифрования TOTP-секретов админов (§11). Задать **до** создания первого админа: без него вход отвечает 500, при смене — `admin:create --reset` | `openssl rand -hex 32` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | ключ S3 с чтением и записью бакета `tema-<env>-images`: api подписывает загрузки Uppy, worker обрабатывает фото (§10, §11) | панель S3 провайдера |
 
 Обязательные при `PG_WAL_ARCHIVE=on` (так в `infra/deploy/<env>.env` по умолчанию). `docker compose config` без них проходит, но postgres не стартует: точка входа образа отказывается запускаться без архива WAL (`infra/backup/README.md`). Деплой после этого проверяет запись в архив (`tema-walg-check`).
 

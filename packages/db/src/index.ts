@@ -3,10 +3,26 @@ export { DEV_TELEGRAM_USER, seedDevUser } from './dev-user.ts';
 export {
   ACCESS_STATES,
   type AccessState,
+  ADMIN_ROLES,
+  type AdminRole,
+  CATALOG_SOURCES,
+  type CatalogSource,
+  CONTACT_TYPES,
+  type ContactType,
   CURRENCIES,
   type Currency,
+  DUPLICATE_POLICIES,
+  type DuplicatePolicy,
+  FX_SOURCES,
+  type FxSource,
+  IMAGE_STATUSES,
+  type ImageStatus,
   PLATFORMS,
   type Platform,
+  PRODUCT_STATUSES,
+  type ProductStatus,
+  TILE_TARGET_TYPES,
+  type TileTargetType,
 } from './enums.ts';
 export {
   DEFAULT_DATABASE_URL,
@@ -16,6 +32,9 @@ export {
 } from './env.ts';
 export { describeDbError, redactConnectionSecrets } from './errors.ts';
 export type * from './generated/db.ts';
+export { type FxFetchJob, type ImagesProcessJob, JOB_QUEUES, type JobQueue } from './jobs.ts';
+export type { FaqAnswerBlock } from './json.ts';
 export { createMigrator, MigrationError, migrateToLatest, migrationProvider } from './migrate.ts';
 export { migrations } from './migrations/index.ts';
+export { type CatalogSeedResult, seedCatalog } from './seeds/catalog.ts';
 export type * from './types.ts';

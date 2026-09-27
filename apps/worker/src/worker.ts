@@ -1,4 +1,6 @@
+import { createDb } from '@tema/db';
 import { PgBoss } from 'pg-boss';
+import type { WorkerConfig } from './config.ts';
 import { startHealthFile } from './health-file.ts';
 import { registerJobs } from './jobs.ts';
 import type { Logger } from './logger.ts';
@@ -14,12 +16,11 @@ export const PGBOSS_SCHEMA = 'pgboss';
 export const SHUTDOWN_TIMEOUT_MS = 8_000;
 
 export interface StartWorkerOptions {
-  databaseUrl: string;
+  /** Окружение worker: DATABASE_URL, HEALTH_FILE (файл-пульс Docker HEALTHCHECK) и настройки задач. */
+  config: WorkerConfig;
   logger: Logger;
   /** Для тестов: одноразовая схема вместо `pgboss`. */
   schema?: string;
-  /** Файл-пульс Docker HEALTHCHECK (HEALTH_FILE); `undefined` — не писать. */
-  healthFile?: string | undefined;
   /** Для тестов: период обновления файла-пульса, мс. */
   healthFileIntervalMs?: number;
 }
@@ -33,16 +34,21 @@ export interface RunningWorker {
 }
 
 export async function startWorker({
-  databaseUrl,
+  config,
   logger,
   schema = PGBOSS_SCHEMA,
-  healthFile,
   healthFileIntervalMs,
 }: StartWorkerOptions): Promise<RunningWorker> {
   const boss = new PgBoss({
-    connectionString: databaseUrl,
+    connectionString: config.databaseUrl,
     schema,
     application_name: 'tema-worker',
+  });
+  // Kysely для обработчиков задач (таблицы приложения). Пул отдельный от pg-boss: у того свой.
+  const db = createDb({
+    connectionString: config.databaseUrl,
+    applicationName: 'tema-worker',
+    onPoolError: (err) => logger.error({ err }, 'postgres: ошибка простаивающего соединения'),
   });
 
   // Без обработчика 'error' EventEmitter бросит исключение и уронит процесс.
@@ -53,10 +59,11 @@ export async function startWorker({
 
   try {
     await boss.start();
-    await registerJobs(boss, { logger });
+    await registerJobs(boss, { logger, db, config });
   } catch (err) {
-    // Закрываем пул, иначе открытые соединения удержат процесс.
+    // Закрываем пулы, иначе открытые соединения удержат процесс.
     await boss.stop({ graceful: false }).catch(() => {});
+    await db.destroy().catch(() => {});
     throw err;
   }
 
@@ -68,7 +75,7 @@ export async function startWorker({
   });
   const isHealthy = (): boolean => running;
   const health = startHealthFile({
-    path: healthFile,
+    path: config.healthFile,
     isHealthy,
     logger,
     ...(healthFileIntervalMs === undefined ? {} : { intervalMs: healthFileIntervalMs }),
@@ -80,7 +87,9 @@ export async function startWorker({
     stop: async () => {
       running = false;
       await health.stop();
+      // Сначала pg-boss дожидается активных задач, потом закрываем их пул БД.
       await boss.stop({ graceful: true, timeout: SHUTDOWN_TIMEOUT_MS });
+      await db.destroy();
     },
   };
 }

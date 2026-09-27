@@ -53,17 +53,33 @@ x-env-images: &env-images
   IMG_SOURCE_PREFIX: s3://${S3_BUCKET:?}/
   IMGCACHE_URL: http://imgcache:80
 
+# S3 с оригиналами фото (§13.1): worker читает загрузки админки (uploads/) и пишет обработанные
+# оригиналы (images/, задача images.process §10), API подписывает загрузки Uppy (§11).
+# Ключ — чтение и запись этого бакета, в infra/secrets/<env>.env. Пока ключей нет, worker
+# не обрабатывает фото (задачи ждут в очереди), а не падает.
+x-env-s3: &env-s3
+  S3_ENDPOINT: ${S3_ENDPOINT:?}
+  S3_REGION: ${S3_REGION:?}
+  S3_BUCKET: ${S3_BUCKET:?}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+
 x-api: &api
   <<: *node-hardening
   image: ${REGISTRY:?}/api:${TAG:?}
   environment:
-    <<: [*env-core, *env-telegram, *env-images]
+    <<: [*env-core, *env-telegram, *env-images, *env-s3]
     API_HOST: 0.0.0.0
     API_PORT: '3000'
     INIT_DATA_MAX_AGE_S: ${INIT_DATA_MAX_AGE_S:-86400}
     SESSION_TTL_S: ${SESSION_TTL_S:-86400}
     # Fastify trustProxy — только адрес Caddy (§6.2)
     TRUST_PROXY: ${CADDY_IP:-172.30.0.10}
+    # Admin API (§11): origin админки для проверки Origin (CSRF), второй рубеж IP allowlist,
+    # ключ шифрования TOTP-секретов (sops). Без ADMIN_TOTP_KEY вход в админку отвечает 500.
+    ADMIN_ORIGINS: https://admin.${APP_DOMAIN:?}
+    ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
+    ADMIN_TOTP_KEY: ${ADMIN_TOTP_KEY:-}
   depends_on:
     postgres:
       condition: service_healthy
@@ -89,6 +105,10 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?}
       # Токен API Timeweb только на DNS: Caddy выпускает сертификаты через DNS-01 (Caddyfile.prod)
       TIMEWEB_DNS_TOKEN: ${TIMEWEB_DNS_TOKEN:?}
+      # Админка (Caddyfile.prod, сайт admin.): origin бакета для CSP connect-src (Uppy грузит
+      # прямо в S3) и опциональный IP allowlist.
+      S3_UPLOAD_ORIGIN: ${S3_UPLOAD_ORIGIN:?}
+      ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
       ASSETS_RETENTION_DAYS: ${ASSETS_RETENTION_DAYS:-30}
     volumes:
       - caddy_data:/data
@@ -154,7 +174,7 @@ services:
     <<: *node-hardening
     image: ${REGISTRY:?}/worker:${TAG:?}
     environment:
-      <<: [*env-core, *env-telegram, *env-images]
+      <<: [*env-core, *env-telegram, *env-images, *env-s3]
     depends_on:
       postgres:
         condition: service_healthy

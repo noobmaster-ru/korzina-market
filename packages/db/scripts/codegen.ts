@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { Cli, GenericExpressionNode, IdentifierNode } from 'kysely-codegen';
+import { ArrayExpressionNode, Cli, GenericExpressionNode, IdentifierNode } from 'kysely-codegen';
 import { createTestDatabase } from '../src/testing.ts';
 
 // Генерирует src/generated/db.ts (коммитится). Схему берём не из dev-БД, а из одноразовой БД,
@@ -12,6 +12,15 @@ const outFile = fileURLToPath(new URL('../src/generated/db.ts', import.meta.url)
 // Колонка с DEFAULT: необязательна при вставке.
 function generated(typeName: string): GenericExpressionNode {
   return new GenericExpressionNode('Generated', [new IdentifierNode(typeName)]);
+}
+
+// Колонку нельзя передать ни во вставке, ни в обновлении.
+function readOnly(typeName: string): GenericExpressionNode {
+  return new GenericExpressionNode('ColumnType', [
+    new IdentifierNode(typeName),
+    new IdentifierNode('never'),
+    new IdentifierNode('never'),
+  ]);
 }
 
 await using testDb = await createTestDatabase();
@@ -29,8 +38,17 @@ await new Cli().generate({
   // union-типы подставляем сами из src/enums.ts.
   customImports: {
     AccessState: '../enums.ts#AccessState',
+    AdminRole: '../enums.ts#AdminRole',
+    CatalogSource: '../enums.ts#CatalogSource',
+    ContactType: '../enums.ts#ContactType',
     Currency: '../enums.ts#Currency',
+    DuplicatePolicy: '../enums.ts#DuplicatePolicy',
+    FaqAnswerBlock: '../json.ts#FaqAnswerBlock',
+    FxSource: '../enums.ts#FxSource',
+    ImageStatus: '../enums.ts#ImageStatus',
     Platform: '../enums.ts#Platform',
+    ProductStatus: '../enums.ts#ProductStatus',
+    TileTargetType: '../enums.ts#TileTargetType',
   },
   // Узлы AST надёжнее строк: не зависят от парсера типов. Строковые override-ы kysely-codegen
   // разбирает через JS API компилятора; его даёт TS 6, подложенный kysely-codegen через
@@ -40,6 +58,27 @@ await new Cli().generate({
       'users.access_state': generated('AccessState'),
       'users.currency': generated('Currency'),
       'user_identities.platform': new IdentifierNode('Platform'),
+      // Этап 1 (PLAN §9).
+      'tiles.target_type': new IdentifierNode('TileTargetType'),
+      'suppliers.source': generated('CatalogSource'),
+      'supplier_contacts.type': new IdentifierNode('ContactType'),
+      'products.status': generated('ProductStatus'),
+      'products.source': generated('CatalogSource'),
+      // tsvector-колонки только для чтения: search_tsv — generated, supplier_tsv ведут триггеры.
+      'products.search_tsv': readOnly('string'),
+      'products.supplier_tsv': readOnly('string'),
+      'product_images.status': generated('ImageStatus'),
+      // jsonb-массив пишется только строкой JSON.stringify (см. src/json.ts).
+      'faq_items.answer_blocks': new GenericExpressionNode('Generated', [
+        new GenericExpressionNode('ColumnType', [
+          new ArrayExpressionNode(new IdentifierNode('FaqAnswerBlock')),
+          new IdentifierNode('string'),
+          new IdentifierNode('string'),
+        ]),
+      ]),
+      'app_settings.duplicate_policy': generated('DuplicatePolicy'),
+      'fx_rates.source': new IdentifierNode('FxSource'),
+      'admin_users.role': new IdentifierNode('AdminRole'),
     },
   },
 });

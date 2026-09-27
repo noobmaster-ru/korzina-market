@@ -3,10 +3,12 @@ import { once } from 'node:events';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { JOB_QUEUES } from '@tema/db';
 import { testDatabaseUrlFromEnv } from '@tema/db/env';
 import { PgBoss } from 'pg-boss';
 import pino from 'pino';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { WorkerConfig } from '../src/config.ts';
 import { startWorker } from '../src/worker.ts';
 
 // Интеграционный тест: нужен Postgres из infra/compose.yaml (pnpm infra:up). Сервер —
@@ -15,6 +17,10 @@ const databaseUrl = testDatabaseUrlFromEnv();
 // Одноразовая схема, чтобы параллельные прогоны не мешали друг другу.
 const schema = `pgboss_test_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 const logger = pino({ level: 'silent' });
+
+function workerConfig(healthFile?: string): WorkerConfig {
+  return { databaseUrl, logLevel: 'silent', healthFile, images: undefined };
+}
 
 /** Удаляет схему через отдельный экземпляр pg-boss: у worker нет прямой зависимости от pg. */
 async function dropSchema(): Promise<void> {
@@ -38,11 +44,14 @@ describe('startWorker', () => {
   afterAll(dropSchema, 30_000);
 
   it('ставит pg-boss в свою схему и при остановке дожидается активной задачи', async () => {
-    const worker = await startWorker({ databaseUrl, logger, schema });
+    const worker = await startWorker({ config: workerConfig(), logger, schema });
     const { boss } = worker;
 
     expect(await boss.isInstalled()).toBe(true);
     expect(await boss.schemaVersion()).toBeGreaterThan(0);
+    // Очереди этапа 1 созданы при старте: API может ставить задачи до появления обработчиков.
+    const queues = await boss.getQueues([JOB_QUEUES.imagesProcess, JOB_QUEUES.fxFetch]);
+    expect(queues.map((queue) => queue.name).sort()).toEqual(['fx.fetch', 'images.process']);
 
     // Задача «в работе» в момент остановки: graceful stop должен её дождаться.
     await boss.createQueue('test.slow');
@@ -73,10 +82,9 @@ describe('startWorker', () => {
       );
     try {
       const worker = await startWorker({
-        databaseUrl,
+        config: workerConfig(healthFile),
         logger,
         schema,
-        healthFile,
         healthFileIntervalMs: 50,
       });
       expect(worker.isHealthy()).toBe(true);

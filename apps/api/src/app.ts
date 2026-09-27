@@ -1,6 +1,7 @@
 import type { RouteContract, RouteSchema } from '@tema/contracts';
 import type { Database } from '@tema/db';
 import type { PlatformAuth } from '@tema/platform';
+import type { ImgproxySigner } from '@tema/storage';
 import Fastify, {
   type FastifyInstance,
   type RawReplyDefaultExpression,
@@ -12,7 +13,11 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import { createAccessHook } from './access.ts';
+import type { AdminDeps } from './admin/context.ts';
+import { adminRoutes } from './admin/routes.ts';
 import { createSessionHook, routeFromContract } from './auth.ts';
+import { catalogRoutes } from './catalog/routes.ts';
 import { installErrorHandlers } from './errors.ts';
 import type { Logger } from './logger.ts';
 import { bootstrapRoutes } from './routes/bootstrap.ts';
@@ -34,12 +39,16 @@ export interface AppDeps {
   /** Проверка launch-данных платформы (Telegram — initData, §6.1). */
   readonly platformAuth: PlatformAuth;
   readonly logger: Logger;
+  /** Подпись URL картинок imgproxy (§5.4): `createImgproxySigner` из @tema/storage. */
+  readonly imgproxy: ImgproxySigner;
   readonly sessionTtlSeconds: number;
   /** Адреса Caddy, которым доверяем X-Forwarded-For (§6.2, §13.1). Пусто — никому. */
   readonly trustProxy?: readonly string[];
   /** Верхняя граница проверки одной зависимости в /api/health, мс. */
   readonly healthTimeoutMs?: number;
   readonly now?: () => Date;
+  /** Admin API (§11): собирает `createAdminDeps` в main.ts. Нет — маршруты админки не регистрируются. */
+  readonly admin?: AdminDeps;
 }
 
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
@@ -48,7 +57,15 @@ export interface RouteContext {
   readonly valkey: Valkey;
   readonly platformAuth: PlatformAuth;
   readonly sessions: SessionStore;
+  readonly imgproxy: ImgproxySigner;
+  readonly admin: AdminDeps | null;
   readonly healthTimeoutMs: number;
+  /** Текущее время: тесты подменяют через `AppDeps.now`. */
+  readonly now: () => Date;
+  /**
+   * Опции маршрута Mini App: Bearer-сессия и, для `requiresAccess`, проверка доступа с 402
+   * (§6.2). Маршруты админки (`auth: 'admin'`) — не через него: см. src/admin/routes.ts.
+   */
   readonly route: <S extends RouteSchema>(
     contract: RouteContract<S>,
   ) => ReturnType<typeof routeFromContract<S>>;
@@ -61,7 +78,11 @@ export interface BuildAppOptions {
   readonly extraRoutes?: readonly RouteModule[];
 }
 
-const ROUTES: readonly RouteModule[] = [healthRoutes, bootstrapRoutes];
+/**
+ * Точки регистрации маршрутов. Каталог Mini App (этап 1.4) и админка (этап 1.6) — отдельные
+ * модули, чтобы их можно было наполнять независимо, не трогая этот файл.
+ */
+const ROUTES: readonly RouteModule[] = [healthRoutes, bootstrapRoutes, catalogRoutes, adminRoutes];
 
 // Caddy проверяет /api/health с таймаутом 2 с (infra/caddy/Caddyfile.prod): укладываемся с запасом.
 const DEFAULT_HEALTH_TIMEOUT_MS = 1_000;
@@ -80,6 +101,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorateRequest('user', null);
+  app.decorateRequest('access', null);
   installErrorHandlers(app);
 
   const sessions = createSessionStore({
@@ -87,14 +109,21 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     ttlSeconds: deps.sessionTtlSeconds,
     now: deps.now,
   });
-  const sessionHook = createSessionHook(sessions);
+  const now = deps.now ?? (() => new Date());
+  const hooks = {
+    session: createSessionHook(sessions),
+    access: createAccessHook({ db: deps.db, now }),
+  };
   const ctx: RouteContext = {
     db: deps.db,
     valkey: deps.valkey,
     platformAuth: deps.platformAuth,
     sessions,
+    imgproxy: deps.imgproxy,
+    admin: deps.admin ?? null,
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
-    route: (contract) => routeFromContract(contract, sessionHook),
+    now,
+    route: (contract) => routeFromContract(contract, hooks),
   };
 
   for (const register of [...ROUTES, ...(options.extraRoutes ?? [])]) {

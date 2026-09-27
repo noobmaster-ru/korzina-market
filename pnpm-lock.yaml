@@ -352,6 +352,9 @@ importers:
       '@tma.js/init-data-node':
         specifier: 'catalog:'
         version: 2.0.8(typescript@7.0.2)
+      aws4fetch:
+        specifier: ^1.0.20
+        version: 1.0.20
       fastify:
         specifier: 'catalog:'
         version: 5.12.5
@@ -370,6 +373,9 @@ importers:
       pg:
         specifier: 'catalog:'
         version: 8.23.0
+      pg-boss:
+        specifier: 'catalog:'
+        version: 12.34.0
       pino:
         specifier: 'catalog:'
         version: 10.3.1
@@ -507,6 +513,9 @@ importers:
       '@tema/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      aws4fetch:
+        specifier: ^1.0.20
+        version: 1.0.20
       fast-xml-parser:
         specifier: ^5.11.1
         version: 5.11.1

@@ -1,5 +1,6 @@
-# Caddy для dev: один origin, как в проде (PLAN §4). Прод-конфиг — этап 0.8.
-# URL: https://app.localhost:8443 (http://app.localhost:8080 редиректит на него).
+# Caddy для dev: один origin, как в проде (PLAN §4). Прод-конфиг — infra/caddy/Caddyfile.prod.
+# URL: https://app.localhost:8443 (http://app.localhost:8080 редиректит на него),
+#      https://admin.localhost:8443 — админка (Vite apps/admin на :5174, §11).
 # Порты выше 1024 — без root; в compose опубликованы только на 127.0.0.1.
 {
 	http_port 8080
@@ -18,6 +19,11 @@ app.localhost {
 	# Локальный CA Caddy; корневой сертификат живёт в томе caddydata и не меняется между рестартами.
 	tls internal
 
+	# Admin API — только на admin.localhost, как в проде (Caddyfile.prod).
+	handle /api/admin/* {
+		respond 404
+	}
+
 	# API и редиректор оплаты — Fastify на хосте. Префикс не срезаем: API сам слушает /api и /pay.
 	@api path /api /api/* /pay /pay/*
 	handle @api {
@@ -31,6 +37,31 @@ app.localhost {
 	# Остальное — Vite dev server на хосте. WebSocket HMR Caddy проксирует сам (Upgrade).
 	handle {
 		reverse_proxy {$VITE_UPSTREAM:host.docker.internal:5173}
+	}
+}
+
+# Админка (§11): свой origin, как admin.<domain> в проде, — cookie сессии admin API
+# (Secure; SameSite=Strict; Path=/api/admin) живёт только здесь. CSP в dev нет (его задаёт
+# Caddyfile.prod; Vite dev вставляет свои инлайн-скрипты).
+admin.localhost {
+	tls internal
+
+	# Admin API — Fastify на хосте. Остальной /api отсюда не нужен.
+	handle /api/admin/* {
+		reverse_proxy {$API_UPSTREAM:host.docker.internal:3000}
+	}
+	handle /api/* {
+		respond 404
+	}
+
+	# Превью фото — подписанные URL /img/… того же origin.
+	handle /img/* {
+		reverse_proxy imgcache:80
+	}
+
+	# Остальное — Vite dev server админки на хосте (pnpm --filter @tema/admin dev), с HMR.
+	handle {
+		reverse_proxy {$ADMIN_VITE_UPSTREAM:host.docker.internal:5174}
 	}
 }
 

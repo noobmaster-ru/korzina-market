@@ -1,5 +1,8 @@
 import { createDb } from '@tema/db';
+import { createImgproxySigner } from '@tema/storage';
 import { createTelegramAuth } from '@tema/telegram';
+import { PgBoss } from 'pg-boss';
+import { createAdminDeps } from './admin/deps.ts';
 import { type App, buildApp } from './app.ts';
 import { type ApiConfig, loadConfig } from './config.ts';
 import { createLogger } from './logger.ts';
@@ -22,22 +25,38 @@ const db = createDb({
   onPoolError: (err) => logger.error({ err }, 'postgres: ошибка простаивающего соединения'),
 });
 const valkey = createValkey(config.valkeyUrl, { logger });
+const imgproxy = createImgproxySigner(config.imgproxy);
 const platformAuth = createTelegramAuth({
   botToken: config.botToken,
   maxAgeSeconds: config.initDataMaxAgeSeconds,
 });
 
+// pg-boss только как продюсер: CatalogWriter ставит images.process в своей транзакции (§10).
+// Очереди и расписания создаёт worker, поэтому supervise и schedule здесь выключены.
+const boss = new PgBoss({
+  connectionString: config.databaseUrl,
+  schema: 'pgboss',
+  application_name: 'tema-api',
+  supervise: false,
+  schedule: false,
+});
+boss.on('error', (err) => logger.error({ err }, 'pg-boss: ошибка'));
+
 async function closeDeps(): Promise<void> {
-  await Promise.allSettled([closeValkey(valkey), db.destroy()]);
+  await Promise.allSettled([boss.stop({ graceful: true }), closeValkey(valkey), db.destroy()]);
 }
 
 let app: App;
 try {
+  await boss.start();
+  const admin = createAdminDeps({ db, boss, logger });
   app = await buildApp({
+    admin,
     db,
     valkey,
     platformAuth,
     logger,
+    imgproxy,
     sessionTtlSeconds: config.sessionTtlSeconds,
     trustProxy: config.trustProxy,
   });

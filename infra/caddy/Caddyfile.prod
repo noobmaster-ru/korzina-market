@@ -1,10 +1,11 @@
 # Caddy прода и staging (PLAN §4, §13.1). Одна структура, разные домены:
 #   {$APP_DOMAIN}        — лендинг, оферта, политика (статика apps/web/public);
 #   app.{$APP_DOMAIN}    — Mini App (SPA) + /api, /img, /pay — один origin;
-#   admin.{$APP_DOMAIN}  — админка (этап 1.6), пока заглушка;
+#   admin.{$APP_DOMAIN}  — админка (SPA apps/admin) + /api/admin/* — свой origin для cookie (§11);
 #   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
 # Встроен в образ caddy (infra/docker/Dockerfile) вместе со статикой и /etc/caddy/csp.caddy.
-# Переменные: APP_DOMAIN, ACME_EMAIL (infra/deploy/<env>.env), TIMEWEB_DNS_TOKEN (секрет sops).
+# Переменные: APP_DOMAIN, ACME_EMAIL, S3_UPLOAD_ORIGIN, ADMIN_IP_ALLOWLIST (infra/deploy/<env>.env),
+# TIMEWEB_DNS_TOKEN (секрет sops).
 {
 	email {$ACME_EMAIL}
 	# Сертификаты — только DNS-01 через API Timeweb DNS (модуль caddy-dns/timeweb, собран в
@@ -54,9 +55,9 @@
 	header -Server
 }
 
-# Запрет встраивания в iframe для всего, кроме Mini App (§13.1): лендинг и админка
-# (clickjacking). Mini App снимает X-Frame-Options у себя и ограничивает встраивание CSP.
-# Для админки на этапе 1.6 заменить на полный CSP (§13.1, чек-лист 7.2).
+# Запрет встраивания в iframe для лендинга (clickjacking). У админки — свой полный CSP с тем же
+# frame-ancestors 'none' (сайт admin ниже). Mini App снимает X-Frame-Options у себя и
+# ограничивает встраивание CSP (§13.1).
 (deny_framing) {
 	header {
 		X-Frame-Options "DENY"
@@ -120,6 +121,12 @@ app.{$APP_DOMAIN} {
 	header -X-Frame-Options
 	encode zstd gzip
 
+	# Admin API — только на admin.<domain> (§11): сессия админки — cookie того origin, а здесь
+	# путь закрыт, чтобы API админки не был доступен с origin Mini App.
+	handle /api/admin/* {
+		respond 404
+	}
+
 	# API и редиректор оплаты. Префикс не срезаем: API сам слушает /api и /pay.
 	@api path /api /api/* /pay /pay/*
 	handle @api {
@@ -157,12 +164,87 @@ app.{$APP_DOMAIN} {
 
 # ─── Админка ────────────────────────────────────────────────────────────────
 
+# SPA админки (apps/admin, §11) и её API на одном origin: cookie сессии `tema_admin`
+# (HttpOnly; Secure; SameSite=Strict; Path=/api/admin) ставит и читает admin API, скрипт
+# страницы её не видит. Остальной /api отсюда недоступен.
 admin.{$APP_DOMAIN} {
 	import security_headers
-	import deny_framing
 	import access_log
-	# Заглушка до этапа 1.6 (PLAN §11): TLS-сертификат выпускается уже сейчас.
-	respond "Service Unavailable" 503
+	# CSP админки (§13.1, §15). Отличия от Mini App:
+	# - style-src: nonce вместо хешей — antd 5 вставляет <style> во время работы (CSS-in-JS).
+	#   Nonce — случайный {http.request.uuid} этого запроса; тот же подставляет в index.html
+	#   директива templates ниже (meta csp-nonce, apps/admin/src/csp.ts);
+	# - connect-src: ещё и S3 — Uppy грузит фото прямо в бакет по presigned URL (§11).
+	#   S3_UPLOAD_ORIGIN — origin бакета, как в URL от POST /api/admin/v1/uploads/sign
+	#   (virtual-host: https://<бакет>.s3.twcstorage.ru). Не задан — загрузка фото заблокирована;
+	# - встраивание запрещено (frame-ancestors 'none' + X-Frame-Options), страница не индексируется.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {$S3_UPLOAD_ORIGIN}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		Cross-Origin-Opener-Policy "same-origin"
+	}
+	encode zstd gzip
+
+	# route — порядок как записан: сначала IP allowlist, потом маршруты.
+	route {
+		# Опционально — только с адресов из ADMIN_IP_ALLOWLIST (§11), через пробел, CIDR.
+		# Не задана или пустая — отовсюду. expression нужен для пустой: значение по умолчанию
+		# {$…:…} Caddy подставляет только для отсутствующей переменной, а compose передаёт
+		# `${VAR:-}` пустой строкой — `remote_ip` без адресов закрыл бы админку для всех.
+		@blocked {
+			expression `{env.ADMIN_IP_ALLOWLIST} != ""`
+			not remote_ip {$ADMIN_IP_ALLOWLIST:0.0.0.0/0 ::/0}
+		}
+		respond @blocked 404
+
+		# Admin API (§11). Префикс не срезаем: API слушает /api/admin/v1/*.
+		handle /api/admin/* {
+			import api_upstream
+		}
+
+		# Прочий API — только на app.<domain>.
+		handle /api/* {
+			respond 404
+		}
+
+		# Превью фото из admin API — подписанные URL /img/… того же origin (§5.4).
+		handle /img/* {
+			reverse_proxy imgcache:80
+		}
+
+		handle /robots.txt {
+			respond <<TXT
+				User-agent: *
+				Disallow: /
+				TXT 200
+		}
+
+		# Ассеты с хешем в имени — immutable на год. Нет файла — честный 404.
+		handle /assets/* {
+			root * /srv/admin
+			header {
+				Cache-Control "public, max-age=31536000, immutable"
+				match {
+					status 2xx
+				}
+			}
+			file_server
+		}
+
+		# SPA: index.html — no-cache; history-роутер — неизвестный путь → index.html.
+		# templates подставляет nonce CSP в index.html (ETag и Last-Modified он снимает —
+		# каждый ответ с новым nonce).
+		handle {
+			root * /srv/admin
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			templates {
+				mime text/html
+			}
+			file_server
+		}
+	}
 }
 
 # ─── Метрики ────────────────────────────────────────────────────────────────

@@ -4,10 +4,16 @@ import { BOT_TOKEN } from './helpers.ts';
 
 const DB_PASSWORD = 'db-secret-password';
 
+const IMGPROXY_KEY = 'ab'.repeat(32);
+const IMGPROXY_SALT = 'cd'.repeat(32);
+
 const BASE_ENV = {
   DATABASE_URL: `postgres://tema:${DB_PASSWORD}@localhost:5432/tema`,
   VALKEY_URL: 'redis://localhost:6379/0',
   BOT_TOKEN,
+  IMGPROXY_KEY,
+  IMGPROXY_SALT,
+  IMG_SOURCE_PREFIX: 's3://tema-staging-images/',
 };
 
 describe('loadConfig', () => {
@@ -23,7 +29,27 @@ describe('loadConfig', () => {
       initDataMaxAgeSeconds: 86_400,
       sessionTtlSeconds: 86_400,
       trustProxy: [],
+      imgproxy: {
+        key: IMGPROXY_KEY,
+        salt: IMGPROXY_SALT,
+        sourcePrefix: 's3://tema-staging-images/',
+      },
     });
+  });
+
+  it('imgproxy: ключ и соль — hex, источник — префикс URL со слешем в конце (§5.4)', () => {
+    expect(loadConfig({ ...BASE_ENV, IMG_SOURCE_PREFIX: 'local:///' }).imgproxy.sourcePrefix).toBe(
+      'local:///',
+    );
+    expect(() => loadConfig({ ...BASE_ENV, IMGPROXY_KEY: 'not-hex' })).toThrow(/IMGPROXY_KEY/);
+    expect(() => loadConfig({ ...BASE_ENV, IMGPROXY_SALT: '' })).toThrow(/IMGPROXY_SALT/);
+    expect(() => loadConfig({ ...BASE_ENV, IMG_SOURCE_PREFIX: 's3://bucket' })).toThrow(
+      /IMG_SOURCE_PREFIX/,
+    );
+    // Значение ключа в текст ошибки не попадает.
+    expect(() => loadConfig({ ...BASE_ENV, IMGPROXY_KEY: 'zz-secret-zz' })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('zz-secret-zz') }),
+    );
   });
 
   it('пустые строки из .env считаются незаданными', () => {

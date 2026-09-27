@@ -11,6 +11,8 @@ describe('loadConfig', () => {
       databaseUrl: DATABASE_URL,
       logLevel: 'debug',
       healthFile: '/tmp/tema-health',
+      images: undefined,
+      imagesDisabledReason: 'не задан S3_BUCKET',
     });
   });
 
@@ -19,6 +21,8 @@ describe('loadConfig', () => {
       databaseUrl: DATABASE_URL,
       logLevel: 'info',
       healthFile: undefined,
+      images: undefined,
+      imagesDisabledReason: 'не задан S3_BUCKET',
     });
   });
 
@@ -27,6 +31,8 @@ describe('loadConfig', () => {
       databaseUrl: DATABASE_URL,
       logLevel: 'info',
       healthFile: undefined,
+      images: undefined,
+      imagesDisabledReason: 'не задан S3_BUCKET',
     });
   });
 
@@ -54,5 +60,73 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DATABASE_URL: bad, LOG_LEVEL: 'nope' })).toThrow(
       expect.objectContaining({ message: expect.not.stringContaining('s3cret') }),
     );
+  });
+
+  describe('images.process: S3 и прогрев imgcache (§10)', () => {
+    const S3 = {
+      S3_BUCKET: 'tema-staging-images',
+      S3_ENDPOINT: 'https://s3.twcstorage.ru',
+      S3_REGION: 'ru-1',
+      S3_ACCESS_KEY_ID: 'AKIDEXAMPLE',
+      S3_SECRET_ACCESS_KEY: 's3-secret-VALUE',
+    };
+    const IMGPROXY = {
+      IMGCACHE_URL: 'http://imgcache:80',
+      IMGPROXY_KEY: 'aa11',
+      IMGPROXY_SALT: 'bb22',
+      IMG_SOURCE_PREFIX: 's3://tema-staging-images/',
+    };
+
+    it('S3 и imgcache заданы — обработка с прогревом', () => {
+      expect(loadConfig({ DATABASE_URL, ...S3, ...IMGPROXY }).images).toEqual({
+        s3: {
+          endpoint: 'https://s3.twcstorage.ru',
+          region: 'ru-1',
+          bucket: 'tema-staging-images',
+          accessKeyId: 'AKIDEXAMPLE',
+          secretAccessKey: 's3-secret-VALUE',
+          forcePathStyle: false,
+        },
+        warmup: {
+          imgcacheUrl: 'http://imgcache:80',
+          imgproxy: { key: 'aa11', salt: 'bb22', sourcePrefix: 's3://tema-staging-images/' },
+        },
+      });
+    });
+
+    it('без IMGCACHE_URL — обработка без прогрева; path-style по флагу', () => {
+      const images = loadConfig({ DATABASE_URL, ...S3, S3_FORCE_PATH_STYLE: 'true' }).images;
+      expect(images?.warmup).toBeUndefined();
+      expect(images?.s3.forcePathStyle).toBe(true);
+    });
+
+    it('без S3_BUCKET — обработка выключена, даже если заданы ключи S3 (dev .env)', () => {
+      const { S3_BUCKET: _, ...rest } = S3;
+      expect(loadConfig({ DATABASE_URL, ...rest, ...IMGPROXY }).images).toBeUndefined();
+    });
+
+    it('S3_BUCKET без ключей — обработка выключена с причиной (секретов ещё нет в sops)', () => {
+      const { S3_ACCESS_KEY_ID: _id, S3_SECRET_ACCESS_KEY: _secret, ...rest } = S3;
+      const config = loadConfig({ DATABASE_URL, ...rest });
+      expect(config.images).toBeUndefined();
+      expect(config.imagesDisabledReason).toMatch(/S3_ACCESS_KEY_ID/);
+    });
+
+    it('ошибки: S3_BUCKET без endpoint и региона, ключ без пары, IMGCACHE_URL без подписи', () => {
+      expect(() => loadConfig({ DATABASE_URL, S3_BUCKET: 'tema-staging-images' })).toThrow(
+        /S3_ENDPOINT[\s\S]*S3_REGION/,
+      );
+      const { S3_SECRET_ACCESS_KEY: _, ...onlyId } = S3;
+      expect(() => loadConfig({ DATABASE_URL, ...onlyId })).toThrow(/S3_SECRET_ACCESS_KEY/);
+      expect(() => loadConfig({ DATABASE_URL, ...S3, IMGCACHE_URL: 'http://imgcache' })).toThrow(
+        /IMGPROXY_KEY/,
+      );
+    });
+
+    it('секрет S3 не попадает в текст ошибки', () => {
+      expect(() => loadConfig({ DATABASE_URL, ...S3, S3_ENDPOINT: 'not-a-url' })).toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining('s3-secret-VALUE') }),
+      );
+    });
   });
 });

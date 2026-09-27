@@ -72,7 +72,9 @@ describe('trustProxy (§6.2, §13.1)', () => {
 });
 
 describe('routeFromContract', () => {
-  it('маршрут с requiresAccess не регистрируется, пока нет проверки доступа (paywall)', () => {
+  const session = async () => {};
+
+  it('маршрут с requiresAccess без хука доступа не регистрируется (paywall)', () => {
     const paid = defineRoute({
       method: 'GET',
       path: '/api/v1/__test/paid',
@@ -80,6 +82,20 @@ describe('routeFromContract', () => {
       requiresAccess: true,
       schema: { response: { 200: z.object({}), 402: errorResponseSchema } },
     });
-    expect(() => routeFromContract(paid, async () => {})).toThrow(/проверка доступа/);
+    expect(() => routeFromContract(paid, { session })).toThrow(/хука проверки доступа/);
+    const access = async () => {};
+    expect(routeFromContract(paid, { session, access }).onRequest).toEqual([session, access]);
+  });
+
+  it('маршрут админки через него не собирается: без своего хука он был бы публичным', () => {
+    const admin = defineRoute({
+      method: 'GET',
+      path: '/api/admin/v1/__test',
+      auth: 'admin',
+      adminRoles: ['admin'],
+      requiresAccess: false,
+      schema: { response: { 200: z.object({}) } },
+    });
+    expect(() => routeFromContract(admin, { session })).toThrow(/admin\/routes\.ts/);
   });
 });

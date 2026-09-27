@@ -3,14 +3,205 @@
  * Please do not edit it manually.
  */
 
-import type { AccessState, Currency, Platform } from "../enums.ts";
+import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, Platform, ProductStatus, TileTargetType } from "../enums.ts";
+import type { FaqAnswerBlock } from "../json.ts";
 import type { ColumnType } from "kysely";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
 
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
+export type Numeric = ColumnType<string, number | string, number | string>;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface AdminUsers {
+  created_at: Generated<Timestamp>;
+  email: string;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  last_login_at: Timestamp | null;
+  password_hash: string;
+  role: AdminRole;
+  totp_last_step: number | null;
+  totp_secret: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface AppSettings {
+  catalog_version: Generated<number>;
+  duplicate_policy: Generated<DuplicatePolicy>;
+  faq_delay_s: Generated<number>;
+  id: Generated<boolean>;
+  kzt_markup_percent: Generated<Numeric>;
+  rate_limit_per_min: Generated<number>;
+  search_rate_limit_per_min: Generated<number>;
+  stars_enabled: Generated<boolean>;
+  updated_at: Generated<Timestamp>;
+  yookassa_enabled_in_bot: Generated<boolean>;
+  yookassa_enabled_in_miniapp: Generated<boolean>;
+}
+
+export interface AuditLog {
+  action: string;
+  actor_id: string | null;
+  created_at: Generated<Timestamp>;
+  diff: Json | null;
+  entity: string;
+  entity_id: string | null;
+  id: Generated<string>;
+  ip: string | null;
+}
+
+export interface Categories {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  image_key: string | null;
+  is_active: Generated<boolean>;
+  parent_id: string | null;
+  sort_order: Generated<number>;
+  title: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface ContactReveals {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  supplier_id: string;
+  user_id: string;
+}
+
+export interface FaqItems {
+  answer_blocks: Generated<ColumnType<FaqAnswerBlock[], string, string>>;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  question: string;
+  sort_order: Generated<number>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface FavoriteProducts {
+  created_at: Generated<Timestamp>;
+  target_id: string;
+  user_id: string;
+}
+
+export interface FavoriteSuppliers {
+  created_at: Generated<Timestamp>;
+  target_id: string;
+  user_id: string;
+}
+
+export interface FxRates {
+  base: string;
+  date: string;
+  fetched_at: Generated<Timestamp>;
+  quote: string;
+  rate: Numeric;
+  source: FxSource;
+}
+
+export interface Plans {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  period_days: number;
+  period_label: string;
+  price_rub: number;
+  price_xtr: number;
+  title: string;
+  trial_days: number;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface ProductImages {
+  created_at: Generated<Timestamp>;
+  error: string | null;
+  height: number | null;
+  id: Generated<string>;
+  product_id: string;
+  s3_key: string | null;
+  sort_order: Generated<number>;
+  status: Generated<ImageStatus>;
+  thumbhash: Buffer | null;
+  updated_at: Generated<Timestamp>;
+  upload_key: string | null;
+  width: number | null;
+}
+
+export interface Products {
+  category_id: string;
+  created_at: Generated<Timestamp>;
+  description: string | null;
+  external_ref: string | null;
+  id: Generated<string>;
+  is_hot: Generated<boolean>;
+  old_price_rub: number | null;
+  price_rub: number;
+  published_at: Timestamp | null;
+  search_tsv: ColumnType<string, never, never>;
+  source: Generated<CatalogSource>;
+  status: Generated<ProductStatus>;
+  supplier_id: string;
+  supplier_tsv: ColumnType<string, never, never>;
+  title: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface SupplierCategories {
+  category_id: string;
+  supplier_id: string;
+}
+
+export interface SupplierContacts {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  sort_order: Generated<number>;
+  supplier_id: string;
+  type: ContactType;
+  updated_at: Generated<Timestamp>;
+  value: string;
+}
+
+export interface Suppliers {
+  avatar_h: number | null;
+  avatar_key: string | null;
+  avatar_thumbhash: Buffer | null;
+  avatar_w: number | null;
+  created_at: Generated<Timestamp>;
+  description: string | null;
+  external_ref: string | null;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  name: string;
+  sort_order: Generated<number>;
+  source: Generated<CatalogSource>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface Tiles {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  image_key: string | null;
+  sort_order: Generated<number>;
+  target_id: string | null;
+  target_type: TileTargetType;
+  title: string;
+  updated_at: Generated<Timestamp>;
+}
 
 export interface UserIdentities {
   allows_write_to_pm: Generated<boolean>;
@@ -43,6 +234,22 @@ export interface Users {
 }
 
 export interface DB {
+  admin_users: AdminUsers;
+  app_settings: AppSettings;
+  audit_log: AuditLog;
+  categories: Categories;
+  contact_reveals: ContactReveals;
+  faq_items: FaqItems;
+  favorite_products: FavoriteProducts;
+  favorite_suppliers: FavoriteSuppliers;
+  fx_rates: FxRates;
+  plans: Plans;
+  product_images: ProductImages;
+  products: Products;
+  supplier_categories: SupplierCategories;
+  supplier_contacts: SupplierContacts;
+  suppliers: Suppliers;
+  tiles: Tiles;
   user_identities: UserIdentities;
   users: Users;
 }

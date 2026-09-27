@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <!-- Админку не индексируем (заголовок X-Robots-Tag ставит и Caddy) -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <!--
+      Nonce для style-src из CSP (infra/caddy/Caddyfile.prod): antd вставляет стили тегами <style>
+      во время работы (CSS-in-JS), хешами их не разрешить. Caddy (директива templates) подставляет
+      сюда тот же случайный {http.request.uuid}, что и в заголовок CSP этого ответа; src/csp.ts
+      читает его и отдаёт antd (ConfigProvider csp). В dev (Vite, без CSP) строка остаётся как есть
+      и не проходит проверку формата — nonce не используется.
+    -->
+    <meta name="csp-nonce" content="{{placeholder `http.request.uuid`}}" />
+    <!-- Без запроса /favicon.ico: иконку пришлёт заказчик вместе с бренд-ассетами (§19 п. 25) -->
+    <link rel="icon" href="data:," />
+    <title>{BRAND} — админка</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

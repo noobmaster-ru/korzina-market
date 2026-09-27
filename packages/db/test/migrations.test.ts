@@ -63,13 +63,67 @@ describe('миграции на одноразовой БД', () => {
     return rows[0]?.exists ?? false;
   }
 
+  /** Функции, расширения и FTS-конфигурация, которые создают миграции (кроме таблиц). */
+  async function schemaObjects(): Promise<string[]> {
+    const { rows } = await sql<{ name: string }>`
+      SELECT 'function:' || proname AS name FROM pg_proc
+        WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
+          AND proname IN (
+            'set_updated_at', 'categories_check_tree', 'supplier_categories_check_root',
+            'products_before_write', 'suppliers_sync_product_tsv', 'audit_log_append_only',
+            'bump_catalog_version'
+          )
+      UNION ALL
+      SELECT 'extension:' || extname FROM pg_extension WHERE extname IN ('unaccent', 'pg_trgm')
+      UNION ALL
+      SELECT 'ts_config:' || cfgname FROM pg_ts_config WHERE cfgname = 'ru'
+      ORDER BY 1
+    `.execute(testDb.db);
+    return rows.map((row) => row.name);
+  }
+
+  // Таблицы после всех миграций: этап 0 (users) и этап 1.1 (каталог, настройки, админка).
+  const ALL_TABLES = [
+    'admin_users',
+    'app_settings',
+    'audit_log',
+    'categories',
+    'contact_reveals',
+    'faq_items',
+    'favorite_products',
+    'favorite_suppliers',
+    'fx_rates',
+    'plans',
+    'product_images',
+    'products',
+    'supplier_categories',
+    'supplier_contacts',
+    'suppliers',
+    'tiles',
+    'user_identities',
+    'users',
+  ];
+  const ALL_OBJECTS = [
+    'extension:pg_trgm',
+    'extension:unaccent',
+    'function:audit_log_append_only',
+    'function:bump_catalog_version',
+    'function:categories_check_tree',
+    'function:products_before_write',
+    'function:set_updated_at',
+    'function:supplier_categories_check_root',
+    'function:suppliers_sync_product_tsv',
+    'ts_config:ru',
+  ];
+
   it('up → down → up', async () => {
     const all = Object.keys(migrations).sort();
 
     const up = await migrateToLatest(testDb.db);
     expect(up.map((result) => result.migrationName)).toEqual(all);
-    expect(await userTables()).toEqual(['user_identities', 'users']);
+    expect(await userTables()).toEqual(ALL_TABLES);
     expect(await functionExists('set_updated_at')).toBe(true);
+    expect(await schemaObjects()).toEqual(ALL_OBJECTS);
 
     // Повторный запуск — no-op.
     expect(await migrateToLatest(testDb.db)).toEqual([]);
@@ -79,10 +133,28 @@ describe('миграции на одноразовой БД', () => {
     expect(down.results?.every((result) => result.status === 'Success')).toBe(true);
     expect(await userTables()).toEqual([]);
     expect(await functionExists('set_updated_at')).toBe(false);
+    // down убирает всё, что создал up: функции, расширения, конфигурацию `ru`.
+    expect(await schemaObjects()).toEqual([]);
 
     const again = await migrateToLatest(testDb.db);
     expect(again.map((result) => result.migrationName)).toEqual(all);
+    expect(await userTables()).toEqual(ALL_TABLES);
+    expect(await schemaObjects()).toEqual(ALL_OBJECTS);
+  });
+
+  it('каждая миграция откатывается отдельно: down последней и снова up', async () => {
+    const migrator = createMigrator(testDb.db);
+    const all = Object.keys(migrations).sort();
+    // Убедимся, что всё применено (после предыдущего теста так и есть).
+    await migrateToLatest(testDb.db);
+    for (let i = all.length - 1; i > 0; i -= 1) {
+      const step = await migrator.migrateDown();
+      expect(step.error, all[i]).toBeUndefined();
+      expect(step.results?.map((result) => result.migrationName)).toEqual([all[i]]);
+    }
     expect(await userTables()).toEqual(['user_identities', 'users']);
+    const rerun = await migrateToLatest(testDb.db);
+    expect(rerun.map((result) => result.migrationName)).toEqual(all.slice(1));
   });
 });
 

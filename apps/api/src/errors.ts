@@ -38,7 +38,9 @@ function statusOf(error: unknown): number | undefined {
  */
 export function toErrorResponse(error: unknown): MappedError {
   if (error instanceof ApiError) {
-    return mapped(error.code, error.message);
+    // Ошибки валидации CatalogWriter несут поля формы (`fields`) — админке они нужны для подсветки.
+    const fields = (error as { fields?: Readonly<Record<string, string>> }).fields;
+    return { status: error.statusCode, body: errorBody(error.code, error.message, fields) };
   }
   if (hasZodFastifySchemaValidationErrors(error)) {
     return mapped('bad_request', 'Запрос не соответствует схеме');

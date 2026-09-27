@@ -28,6 +28,21 @@ const REDACT_PATHS = [
   '*.botToken',
   '*.email',
   '*.*.token',
+  // Админка (§11, §15): cookie сессии в ответе, пароль, код TOTP и секреты входа.
+  'res.headers["set-cookie"]',
+  'headers["set-cookie"]',
+  'cookie',
+  'password',
+  'password_hash',
+  'totp',
+  'totp_secret',
+  'totpSecret',
+  '*.cookie',
+  '*.password',
+  '*.password_hash',
+  '*.totp',
+  '*.totp_secret',
+  '*.totpSecret',
 ];
 
 // Параметры запроса с секретами: `t` — одноразовый токен редиректора оплаты `/pay/checkout?t=`

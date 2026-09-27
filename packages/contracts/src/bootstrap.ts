@@ -1,7 +1,17 @@
 import { z } from 'zod';
 import { sessionTokenSchema } from './auth.ts';
-import { currencySchema, isoDateTimeSchema, platformSchema } from './common.ts';
+import { catalogSchema } from './catalog.ts';
+import {
+  accessStateSchema,
+  currencySchema,
+  isoDateSchema,
+  isoDateTimeSchema,
+  platformSchema,
+  uuidSchema,
+} from './common.ts';
 import { errorResponseSchema } from './errors.ts';
+import { favoriteCountsSchema } from './favorites.ts';
+import { paywallSchema } from './paywall.ts';
 import { defineRoute } from './route.ts';
 
 export const sessionSchema = z.object({
@@ -30,23 +40,62 @@ export const bootstrapUserSchema = z.object({
 });
 
 /**
- * Ответ `GET /api/v1/bootstrap` (§6.1 п. 2). Сейчас — только то, что есть в таблицах этапа 0
- * (`users`, `user_identities`):
+ * Доступ (§8.1), считается `resolveAccess` из @tema/domain. На этапе 1 источник — только
+ * триал (`users.trial_*`), подписки добавит этап 5. `until: null` — доступа нет.
+ */
+export const accessSchema = z.object({
+  state: accessStateSchema,
+  until: isoDateTimeSchema.nullable(),
+  /** Триал был начат (первый /start, [решение 7]); `null` — не начинался. */
+  trial: z
+    .object({
+      started_at: isoDateTimeSchema,
+      ends_at: isoDateTimeSchema,
+    })
+    .nullable(),
+});
+export type AccessDto = z.infer<typeof accessSchema>;
+
+/**
+ * Счётчики и наборы id избранного (§6.1 п. 2): клиент сам отмечает сердца в общих
+ * кэшированных списках. Без доступа `supplier_ids` пуст и `suppliers = 0` (правило paywall 1).
+ */
+export const favoritesSummarySchema = favoriteCountsSchema.extend({
+  product_ids: z.array(uuidSchema),
+  supplier_ids: z.array(uuidSchema),
+});
+export type FavoritesSummary = z.infer<typeof favoritesSummarySchema>;
+
+/**
+ * Курс для «1 ₽ = 5,94 ₸» [9296] (§8.5): ₸ за 1 ₽ с наценкой `kzt_markup_percent` уже
+ * применённой. Фронт умножает сам и округляет тенге до целых (`kopecksToKzt` из @tema/domain).
+ * `null` — курс ещё ни разу не получен (переключатель KZT тогда недоступен [уточнить]).
+ */
+export const fxSchema = z.object({
+  kzt_per_rub: z.number().positive(),
+  /** Дата курса по источнику (ЦБ РФ; фолбэк — Нацбанк РК). */
+  date: isoDateSchema,
+});
+export type FxDto = z.infer<typeof fxSchema>;
+
+/**
+ * Ответ `GET /api/v1/bootstrap` (§6.1 п. 2) — всё для старта одним RTT:
  * - `bot_started` = `user_identities.bot_started_at IS NOT NULL`;
- * - `allows_write_to_pm` = `user_identities.allows_write_to_pm`.
- *
- * Поля §6.1, которые появятся позже, вместе со своими таблицами:
- * - `access` {state, until, trial} — этап 4.3 (`access_until`, `access.recompute`; для оплаты — этап 5);
- * - `favorites` {products, suppliers, total, product_ids, supplier_ids} — этапы 1.1 и 1.4;
- * - плитки и дерево категорий с версией — этап 1.4;
- * - курс KZT — этап 1.5 (`fx_rates`, `kzt_markup`);
- * - флаги оплаты — `app_settings` (этап 1.1), используются с этапа 5.
+ * - `allows_write_to_pm` = `user_identities.allows_write_to_pm`;
+ * - `access` — §8.1; `favorites` — §6.1 п. 2; `catalog` — плитки и дерево категорий с
+ *   версией (§6.4); `fx` — §8.5; `payments` — данные шторки оплаты [решение 11]: тариф,
+ *   включённые способы (§8.2), нужна ли форма email.
  */
 export const bootstrapResponseSchema = z.object({
   session: sessionSchema,
   user: bootstrapUserSchema,
   bot_started: z.boolean(),
   allows_write_to_pm: z.boolean(),
+  access: accessSchema,
+  favorites: favoritesSummarySchema,
+  catalog: catalogSchema,
+  fx: fxSchema.nullable(),
+  payments: paywallSchema,
 });
 
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>;

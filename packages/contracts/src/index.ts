@@ -1,7 +1,178 @@
-// Контракты API на zod 4 (PLAN §6, §16). На проводе snake_case, как в §6.1/§6.2.
+// Контракты API на zod 4 (PLAN §6, §11, §16). На проводе snake_case, как в §6.1/§6.2.
+// Mini App: bootstrap, каталог, поставщики, избранное. Админка: модуль admin/* (пути /api/admin/v1).
+import * as adminAuth from './admin/auth.ts';
+import * as adminCatalog from './admin/catalog.ts';
+import * as adminProducts from './admin/products.ts';
+import * as adminSettings from './admin/settings.ts';
+import * as adminSuppliers from './admin/suppliers.ts';
+import * as adminUploads from './admin/uploads.ts';
+import * as adminUsers from './admin/users.ts';
 import { bootstrapRoute } from './bootstrap.ts';
+import {
+  categoryProductsRoute,
+  categoryRoute,
+  faqRoute,
+  hotProductsRoute,
+  productRoute,
+  promoProductsRoute,
+  searchRoute,
+  tilesRoute,
+} from './catalog.ts';
+import {
+  addFavoriteProductRoute,
+  addFavoriteSupplierRoute,
+  favoriteProductsRoute,
+  favoriteSuppliersRoute,
+  meSettingsRoute,
+  removeFavoriteProductRoute,
+  removeFavoriteSupplierRoute,
+} from './favorites.ts';
 import { healthRoute } from './health.ts';
+import type { RouteContract } from './route.ts';
+import {
+  supplierContactsRoute,
+  supplierProductsRoute,
+  supplierRoute,
+  suppliersRoute,
+} from './suppliers.ts';
 
+export {
+  ADMIN_SESSION_COOKIE,
+  type AdminMe,
+  type AdminSessionResponse,
+  adminLoginBodySchema,
+  adminLoginRoute,
+  adminLogoutRoute,
+  adminMeRoute,
+  adminMeSchema,
+  adminSessionResponseSchema,
+} from './admin/auth.ts';
+export {
+  type AdminCategory,
+  type AdminFaqItem,
+  type AdminTile,
+  adminCategoryCreateRoute,
+  adminCategoryCreateSchema,
+  adminCategoryDeleteRoute,
+  adminCategoryGetRoute,
+  adminCategoryImageDeleteRoute,
+  adminCategoryImageRoute,
+  adminCategoryListQuerySchema,
+  adminCategoryListRoute,
+  adminCategoryReorderRoute,
+  adminCategoryReorderSchema,
+  adminCategorySchema,
+  adminCategoryUpdateRoute,
+  adminCategoryUpdateSchema,
+  adminFaqCreateRoute,
+  adminFaqDeleteRoute,
+  adminFaqGetRoute,
+  adminFaqItemCreateSchema,
+  adminFaqItemSchema,
+  adminFaqItemUpdateSchema,
+  adminFaqListQuerySchema,
+  adminFaqListRoute,
+  adminFaqReorderRoute,
+  adminFaqUpdateRoute,
+  adminTileCreateRoute,
+  adminTileCreateSchema,
+  adminTileDeleteRoute,
+  adminTileGetRoute,
+  adminTileImageDeleteRoute,
+  adminTileImageRoute,
+  adminTileListQuerySchema,
+  adminTileListRoute,
+  adminTileReorderRoute,
+  adminTileSchema,
+  adminTileUpdateRoute,
+  adminTileUpdateSchema,
+} from './admin/catalog.ts';
+export {
+  ADMIN_ONLY,
+  ADMIN_PAGE_SIZE_DEFAULT,
+  ADMIN_PAGE_SIZE_MAX,
+  adminErrorResponses,
+  adminListQuerySchema,
+  adminListResponseSchema,
+  adminPageWindow,
+  adminSearchSchema,
+  attachUploadBodySchema,
+  CATALOG_ROLES,
+  type ContactWarning,
+  contactWarningSchema,
+  imageProcessingResponseSchema,
+  queryBooleanSchema,
+  reorderBodySchema,
+  uploadKeySchema,
+} from './admin/common.ts';
+export {
+  type AdminProduct,
+  type AdminProductImage,
+  adminProductCreateRoute,
+  adminProductCreateSchema,
+  adminProductDeleteRoute,
+  adminProductGetRoute,
+  adminProductImageAddRoute,
+  adminProductImageDeleteRoute,
+  adminProductImageReorderRoute,
+  adminProductImageSchema,
+  adminProductListQuerySchema,
+  adminProductListRoute,
+  adminProductSchema,
+  adminProductUpdateRoute,
+  adminProductUpdateSchema,
+  productImageParamsSchema,
+  productStatusSchema,
+} from './admin/products.ts';
+export {
+  type AdminPlan,
+  type AdminSettings,
+  adminPlanGetRoute,
+  adminPlanListQuerySchema,
+  adminPlanListRoute,
+  adminPlanSchema,
+  adminPlanUpdateRoute,
+  adminPlanUpdateSchema,
+  adminSettingsGetRoute,
+  adminSettingsSchema,
+  adminSettingsUpdateRoute,
+  adminSettingsUpdateSchema,
+} from './admin/settings.ts';
+export {
+  type AdminSupplier,
+  adminSupplierAvatarDeleteRoute,
+  adminSupplierAvatarRoute,
+  adminSupplierContactInputSchema,
+  adminSupplierContactSchema,
+  adminSupplierCreateRoute,
+  adminSupplierCreateSchema,
+  adminSupplierDeleteRoute,
+  adminSupplierGetRoute,
+  adminSupplierListQuerySchema,
+  adminSupplierListRoute,
+  adminSupplierReorderRoute,
+  adminSupplierSchema,
+  adminSupplierUpdateRoute,
+  adminSupplierUpdateSchema,
+} from './admin/suppliers.ts';
+export {
+  adminUploadSignRoute,
+  type UploadSignBody,
+  type UploadSignResponse,
+  uploadSignBodySchema,
+  uploadSignResponseSchema,
+} from './admin/uploads.ts';
+export {
+  type AdminAuditEntry,
+  type AdminUser,
+  adminAuditEntrySchema,
+  adminAuditListQuerySchema,
+  adminAuditListRoute,
+  adminUserGetRoute,
+  adminUserListQuerySchema,
+  adminUserListRoute,
+  adminUserSchema,
+} from './admin/users.ts';
 export {
   bearerAuthorization,
   type ParsedAuthorization,
@@ -10,19 +181,71 @@ export {
   tmaAuthorization,
 } from './auth.ts';
 export {
+  type AccessDto,
+  accessSchema,
   type BootstrapResponse,
   bootstrapResponseSchema,
   bootstrapRoute,
   bootstrapUserSchema,
+  type FavoritesSummary,
+  type FxDto,
+  favoritesSummarySchema,
+  fxSchema,
   identitySchema,
   sessionSchema,
 } from './bootstrap.ts';
 export {
+  type CatalogDto,
+  type CategoryNodeDto,
+  type CategoryResponse,
+  catalogSchema,
+  categoryNodeSchema,
+  categoryProductsRoute,
+  categoryResponseSchema,
+  categoryRoute,
+  type FaqAnswerBlockDto,
+  type FaqResponse,
+  faqAnswerBlockSchema,
+  faqItemSchema,
+  faqResponseSchema,
+  faqRoute,
+  hotProductsRoute,
+  type ProductCardDto,
+  type ProductDetailDto,
+  type ProductPage,
+  productCardSchema,
+  productDetailSchema,
+  productListQuerySchema,
+  productPageSchema,
+  productRoute,
+  promoProductsRoute,
+  SEARCH_QUERY_MAX_LENGTH,
+  SEARCH_QUERY_MIN_LENGTH,
+  searchQuerySchema,
+  searchRoute,
+  subcategorySchema,
+  type TileDto,
+  type TilesResponse,
+  tileSchema,
+  tilesResponseSchema,
+  tilesRoute,
+  tileTargetSchema,
+} from './catalog.ts';
+export {
+  type AccessStateName,
+  accessStateSchema,
   type Currency,
   currencySchema,
+  idParamsSchema,
+  isoDateSchema,
   isoDateTimeSchema,
+  kopecksSchema,
+  type OkResponse,
+  okResponseSchema,
+  optionalQuery,
   type PlatformName,
   platformSchema,
+  uuidSchema,
 } from './common.ts';
 export {
   ERROR_CODES,
@@ -32,7 +255,25 @@ export {
   errorBody,
   errorCodeSchema,
   errorResponseSchema,
+  sessionErrorResponses,
 } from './errors.ts';
+export {
+  addFavoriteProductRoute,
+  addFavoriteSupplierRoute,
+  FAVORITES_QUERY_MAX_LENGTH,
+  type FavoriteCounts,
+  favoriteCountsSchema,
+  favoriteProductsQuerySchema,
+  favoriteProductsRoute,
+  favoriteSuppliersQuerySchema,
+  favoriteSuppliersRoute,
+  type MeSettingsResponse,
+  meSettingsBodySchema,
+  meSettingsResponseSchema,
+  meSettingsRoute,
+  removeFavoriteProductRoute,
+  removeFavoriteSupplierRoute,
+} from './favorites.ts';
 export {
   type HealthResponse,
   healthCheckStatusSchema,
@@ -40,16 +281,109 @@ export {
   healthRoute,
 } from './health.ts';
 export {
+  type ImageSourcesDto,
+  imageDensitySetSchema,
+  imageSourcesSchema,
+  imageUrlSchema,
+  type PhotoDto,
+  photoSchema,
+} from './images.ts';
+export {
+  type CursorValue,
+  cursorSchema,
+  decodeCursor,
+  encodeCursor,
+  PAGE_SIZE_MAX,
+  PRODUCT_SORTS,
+  type ProductSort,
+  pageLimitSchema,
+  pageQuerySchema,
+  pageSchema,
+  productSortSchema,
+} from './pagination.ts';
+export {
+  PAYMENT_METHODS,
+  type PaymentMethod,
+  type PaymentRequiredResponse,
+  type Paywall,
+  type PlanDto,
+  paymentMethodSchema,
+  paymentRequiredResponseSchema,
+  paywallSchema,
+  planSchema,
+} from './paywall.ts';
+export {
   ACCESS_CACHE_CONTROL,
+  ADMIN_PATH_PREFIX,
+  type AdminRoleName,
+  adminRoleSchema,
   defineRoute,
   type HttpMethod,
   type RouteAuth,
   type RouteContract,
   type RouteSchema,
 } from './route.ts';
+export {
+  type ContactDto,
+  type ContactTypeName,
+  contactSchema,
+  contactTypeSchema,
+  SUPPLIER_FILTER_MAX_CATEGORIES,
+  type SupplierContactsResponse,
+  type SupplierDto,
+  type SupplierPage,
+  supplierCategoriesQuerySchema,
+  supplierContactsResponseSchema,
+  supplierContactsRoute,
+  supplierListQuerySchema,
+  supplierPageSchema,
+  supplierProductsRoute,
+  supplierRoute,
+  supplierSchema,
+  suppliersRoute,
+} from './suppliers.ts';
 
-/** Все маршруты — для контрактного теста paywall (§18.8) и генерации OpenAPI. */
+/**
+ * Маршруты Mini App (§6.2) — для контрактного теста paywall (§18.8), генерации OpenAPI и
+ * проверки, что API зарегистрировал каждый из них.
+ */
 export const routes = {
   health: healthRoute,
   bootstrap: bootstrapRoute,
+  meSettings: meSettingsRoute,
+  tiles: tilesRoute,
+  category: categoryRoute,
+  categoryProducts: categoryProductsRoute,
+  promoProducts: promoProductsRoute,
+  hotProducts: hotProductsRoute,
+  product: productRoute,
+  search: searchRoute,
+  faq: faqRoute,
+  supplierContacts: supplierContactsRoute,
+  suppliers: suppliersRoute,
+  supplier: supplierRoute,
+  supplierProducts: supplierProductsRoute,
+  favoriteProducts: favoriteProductsRoute,
+  addFavoriteProduct: addFavoriteProductRoute,
+  removeFavoriteProduct: removeFavoriteProductRoute,
+  favoriteSuppliers: favoriteSuppliersRoute,
+  addFavoriteSupplier: addFavoriteSupplierRoute,
+  removeFavoriteSupplier: removeFavoriteSupplierRoute,
 } as const;
+
+function routesOf(module: Record<string, unknown>): Record<string, RouteContract> {
+  return Object.fromEntries(
+    Object.entries(module).filter(([name]) => name.endsWith('Route')),
+  ) as Record<string, RouteContract>;
+}
+
+/** Маршруты админки (§11, `/api/admin/v1/*`): имя экспорта → контракт. */
+export const adminRoutes: Readonly<Record<string, RouteContract>> = Object.freeze({
+  ...routesOf(adminAuth),
+  ...routesOf(adminCatalog),
+  ...routesOf(adminSuppliers),
+  ...routesOf(adminProducts),
+  ...routesOf(adminUploads),
+  ...routesOf(adminSettings),
+  ...routesOf(adminUsers),
+});

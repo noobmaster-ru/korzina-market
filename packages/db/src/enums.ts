@@ -18,3 +18,44 @@ export type Currency = (typeof CURRENCIES)[number];
  */
 export const ACCESS_STATES = ['inactive', 'trial', 'paid', 'past_due'] as const;
 export type AccessState = (typeof ACCESS_STATES)[number];
+
+// ─── Этап 1: каталог, настройки, админка (PLAN §9) ─────────────────────────
+
+/** Куда ведёт плитка главной и каталога (§9 `tiles`, скрин 9294/9297). */
+export const TILE_TARGET_TYPES = ['category', 'promo', 'suppliers'] as const;
+export type TileTargetType = (typeof TILE_TARGET_TYPES)[number];
+
+/**
+ * Тип контакта поставщика (§9 `supplier_contacts`, §19 п. 37): telegram [скрин 9303];
+ * website, vk, whatsapp, other — названы в FAQ 9307; max — задел [решение 10].
+ */
+export const CONTACT_TYPES = ['telegram', 'website', 'vk', 'whatsapp', 'max', 'other'] as const;
+export type ContactType = (typeof CONTACT_TYPES)[number];
+
+/** Статус товара (§9 `products`): в выдаче только published. */
+export const PRODUCT_STATUSES = ['draft', 'published', 'archived'] as const;
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
+/** Откуда пришла запись каталога (§9): админка или будущий импорт [решение 1]. */
+export const CATALOG_SOURCES = ['manual', 'import'] as const;
+export type CatalogSource = (typeof CATALOG_SOURCES)[number];
+
+/**
+ * Состояние фото товара. Строка создаётся при привязке загрузки (`pending`, есть `upload_key`),
+ * `images.process` (§10) заполняет `s3_key`, размеры и ThumbHash и ставит `ready`.
+ * В ответы API попадают только `ready`. Колонки нет в §9 — техническая, не продуктовая.
+ */
+export const IMAGE_STATUSES = ['pending', 'ready', 'failed'] as const;
+export type ImageStatus = (typeof IMAGE_STATUSES)[number];
+
+/** Роли админки (§11). */
+export const ADMIN_ROLES = ['admin', 'moderator'] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+/** Дубль оплаты (§8.3 п. 8, §19 п. 9): возврат (по умолчанию) или +период. */
+export const DUPLICATE_POLICIES = ['refund', 'extend'] as const;
+export type DuplicatePolicy = (typeof DUPLICATE_POLICIES)[number];
+
+/** Источник курса (§8.5): ЦБ РФ, фолбэк — Нацбанк РК. */
+export const FX_SOURCES = ['cbr', 'nbk'] as const;
+export type FxSource = (typeof FX_SOURCES)[number];

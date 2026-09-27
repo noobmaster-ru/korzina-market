@@ -1,5 +1,7 @@
 import type { Migration } from 'kysely/migration';
 import * as m20260926120000 from './20260926120000_users_and_identities.ts';
+import * as m20260927100000 from './20260927100000_catalog.ts';
+import * as m20260927100100 from './20260927100100_settings_and_admin.ts';
 
 /**
  * Явный реестр миграций. Прод-бандл Vite не видит папку на диске, поэтому и kysely-ctl,
@@ -13,4 +15,6 @@ import * as m20260926120000 from './20260926120000_users_and_identities.ts';
  */
 export const migrations: Readonly<Record<string, Migration>> = {
   '20260926120000_users_and_identities': m20260926120000,
+  '20260927100000_catalog': m20260927100000,
+  '20260927100100_settings_and_admin': m20260927100100,
 };

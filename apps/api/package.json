@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "dev:init-data": "node --env-file-if-exists=../../.env scripts/dev-init-data.ts",
+    "admin:create": "node --env-file-if-exists=../../.env scripts/admin-create.ts",
     "build": "vite build",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
@@ -21,12 +22,14 @@
     "@tema/storage": "workspace:*",
     "@tema/telegram": "workspace:*",
     "@tma.js/init-data-node": "catalog:",
+    "aws4fetch": "^1.0.20",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "^7.0.0",
     "iovalkey": "^0.4.0",
     "kysely": "catalog:",
     "otpauth": "^9.5.2",
     "pg": "catalog:",
+    "pg-boss": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"
   },

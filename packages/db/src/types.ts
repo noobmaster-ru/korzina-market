@@ -1,5 +1,21 @@
 import type { Insertable, Selectable, Updateable } from 'kysely';
-import type { UserIdentities, Users } from './generated/db.ts';
+import type {
+  AdminUsers,
+  AppSettings,
+  AuditLog,
+  Categories,
+  ContactReveals,
+  FaqItems,
+  FxRates,
+  Plans,
+  ProductImages,
+  Products,
+  SupplierContacts,
+  Suppliers,
+  Tiles,
+  UserIdentities,
+  Users,
+} from './generated/db.ts';
 
 // Строки таблиц для кода приложений; сами интерфейсы таблиц — в src/generated/db.ts.
 export type User = Selectable<Users>;
@@ -9,3 +25,50 @@ export type UserUpdate = Updateable<Users>;
 export type UserIdentity = Selectable<UserIdentities>;
 export type NewUserIdentity = Insertable<UserIdentities>;
 export type UserIdentityUpdate = Updateable<UserIdentities>;
+
+// ─── Этап 1: каталог (PLAN §9) ────────────────────────────────────────────
+export type Category = Selectable<Categories>;
+export type NewCategory = Insertable<Categories>;
+export type CategoryUpdate = Updateable<Categories>;
+
+export type Tile = Selectable<Tiles>;
+export type NewTile = Insertable<Tiles>;
+export type TileUpdate = Updateable<Tiles>;
+
+export type Supplier = Selectable<Suppliers>;
+export type NewSupplier = Insertable<Suppliers>;
+export type SupplierUpdate = Updateable<Suppliers>;
+
+export type SupplierContact = Selectable<SupplierContacts>;
+export type NewSupplierContact = Insertable<SupplierContacts>;
+
+export type Product = Selectable<Products>;
+export type NewProduct = Insertable<Products>;
+export type ProductUpdate = Updateable<Products>;
+
+export type ProductImage = Selectable<ProductImages>;
+export type NewProductImage = Insertable<ProductImages>;
+export type ProductImageUpdate = Updateable<ProductImages>;
+
+export type FaqItem = Selectable<FaqItems>;
+export type NewFaqItem = Insertable<FaqItems>;
+export type FaqItemUpdate = Updateable<FaqItems>;
+
+export type ContactReveal = Selectable<ContactReveals>;
+
+// ─── Этап 1: настройки, тариф, курс, админка ──────────────────────────────
+export type Plan = Selectable<Plans>;
+export type PlanUpdate = Updateable<Plans>;
+
+export type Settings = Selectable<AppSettings>;
+export type SettingsUpdate = Updateable<AppSettings>;
+
+export type FxRate = Selectable<FxRates>;
+export type NewFxRate = Insertable<FxRates>;
+
+export type AdminUser = Selectable<AdminUsers>;
+export type NewAdminUser = Insertable<AdminUsers>;
+export type AdminUserUpdate = Updateable<AdminUsers>;
+
+export type AuditLogEntry = Selectable<AuditLog>;
+export type NewAuditLogEntry = Insertable<AuditLog>;

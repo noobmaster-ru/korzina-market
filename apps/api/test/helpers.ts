@@ -1,7 +1,15 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { defineRoute, errorResponseSchema, platformSchema } from '@tema/contracts';
+import {
+  accessStateSchema,
+  defineRoute,
+  errorResponseSchema,
+  paymentRequiredResponseSchema,
+  platformSchema,
+  sessionErrorResponses,
+} from '@tema/contracts';
 import type { Database } from '@tema/db';
 import { createTestDatabase, type TestDatabase } from '@tema/db/testing';
+import { createImgproxySigner, type ImgproxyConfig } from '@tema/storage';
 import { createTelegramAuth, type InitDataToSign, signInitData } from '@tema/telegram';
 import { Redis } from 'iovalkey';
 import { z } from 'zod';
@@ -15,6 +23,13 @@ export const BOT_TOKEN = '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ';
 export const OTHER_BOT_TOKEN = '7012345679:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 
 export const TEST_VALKEY_URL = process.env.TEST_VALKEY_URL || 'redis://localhost:6379/1';
+
+/** Dev-ключ и соль imgproxy (infra/imgproxy/dev.env, заведомо НЕсекретные). */
+export const TEST_IMGPROXY: ImgproxyConfig = {
+  key: '74656d612d6465762d696d6770726f78792d6b65792d4e4f542d534543524554',
+  salt: '74656d612d6465762d696d6770726f78792d73616c742d4e4f542d534543524554',
+  sourcePrefix: 'local:///',
+};
 
 export interface LogCapture {
   readonly logger: Logger;
@@ -87,6 +102,24 @@ export const whoamiRoute = defineRoute({
   },
 });
 
+/** Платный маршрут: за хуком доступа (§6.2, правила paywall 1, 3, 5). */
+export const paidRoute = defineRoute({
+  method: 'GET',
+  path: '/api/v1/__test/paid',
+  auth: 'session',
+  requiresAccess: true,
+  schema: {
+    response: {
+      200: z.object({ state: accessStateSchema, until: z.iso.datetime() }),
+      ...sessionErrorResponses,
+      402: paymentRequiredResponseSchema,
+    },
+  },
+});
+
+/** Сколько раз вызван обработчик платного маршрута: без доступа — ни разу. */
+export const paidHandlerCalls = { count: 0 };
+
 export const ipRoute = defineRoute({
   method: 'GET',
   path: '/api/v1/__test/ip',
@@ -112,6 +145,15 @@ export const testRoutes: RouteModule = (app, ctx) => {
     handler: async (request) => {
       const user = requireUser(request);
       return { user_id: user.id, platform: user.platform };
+    },
+  });
+  app.route({
+    ...ctx.route(paidRoute),
+    handler: async (request) => {
+      paidHandlerCalls.count += 1;
+      const access = request.access;
+      if (access?.until == null) throw new Error('хук доступа не заполнил request.access');
+      return { state: access.state, until: access.until.toISOString() };
     },
   });
   app.route({ ...ctx.route(ipRoute), handler: async (request) => ({ ip: request.ip }) });
@@ -153,6 +195,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
         maxAgeSeconds: options.initDataMaxAgeSeconds ?? 3600,
       }),
       logger: logs.logger,
+      imgproxy: createImgproxySigner(TEST_IMGPROXY),
       sessionTtlSeconds: options.sessionTtlSeconds ?? 600,
       trustProxy: options.trustProxy,
       ...options.deps,

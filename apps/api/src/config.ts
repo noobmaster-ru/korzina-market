@@ -52,6 +52,7 @@ const trustProxySchema = z
   });
 
 const databaseUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
+const hexSchema = z.string().regex(/^(?:[0-9a-fA-F]{2})+$/, 'ожидается hex-строка');
 const logLevelSchema = optionalEnv(z.enum(LOG_LEVELS).default('info'));
 
 const apiEnvSchema = z.object({
@@ -67,6 +68,12 @@ const apiEnvSchema = z.object({
   // Скользящий TTL сессии в Valkey, по умолчанию 24 ч (§6.1).
   SESSION_TTL_S: positiveInt(86_400),
   TRUST_PROXY: optionalEnv(trustProxySchema),
+  // Подпись URL картинок imgproxy (§5.4): ключ и соль — hex, источник — local:/// или s3://<bucket>/.
+  IMGPROXY_KEY: hexSchema,
+  IMGPROXY_SALT: hexSchema,
+  IMG_SOURCE_PREFIX: z
+    .string()
+    .regex(/^[a-z][a-z0-9+.-]*:\/\/.*\/$/, 'ожидается local:/// или s3://<bucket>/'),
 });
 
 export interface ApiConfig {
@@ -80,6 +87,8 @@ export interface ApiConfig {
   readonly sessionTtlSeconds: number;
   /** Пустой список — прокси не доверяем (dev без Caddy). */
   readonly trustProxy: readonly string[];
+  /** Подпись URL imgproxy (§5.4): `createImgproxySigner` из @tema/storage. */
+  readonly imgproxy: { readonly key: string; readonly salt: string; readonly sourcePrefix: string };
 }
 
 /**
@@ -107,6 +116,11 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     initDataMaxAgeSeconds: data.INIT_DATA_MAX_AGE_S,
     sessionTtlSeconds: data.SESSION_TTL_S,
     trustProxy: data.TRUST_PROXY,
+    imgproxy: {
+      key: data.IMGPROXY_KEY,
+      salt: data.IMGPROXY_SALT,
+      sourcePrefix: data.IMG_SOURCE_PREFIX,
+    },
   };
 }
 

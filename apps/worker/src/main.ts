@@ -15,11 +15,7 @@ const logger = createLogger(config.logLevel);
 
 let worker: RunningWorker;
 try {
-  worker = await startWorker({
-    databaseUrl: config.databaseUrl,
-    logger,
-    healthFile: config.healthFile,
-  });
+  worker = await startWorker({ config, logger });
 } catch (err) {
   logger.fatal({ err }, 'worker: не удалось запустить pg-boss');
   process.exit(1);

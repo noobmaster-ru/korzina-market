@@ -98,19 +98,23 @@ ENV HEALTH_FILE=/tmp/tema-health
 HEALTHCHECK --interval=15s --timeout=3s --start-period=90s --start-interval=1s --retries=3 \
   CMD test -f "$HEALTH_FILE" && [ $(( $(date +%s) - $(stat -c %Y "$HEALTH_FILE") )) -lt 60 ]
 
-# ─── Статика: Mini App + лендинг ─────────────────────────────────────────────
+# ─── Статика: Mini App + админка + лендинг ──────────────────────────────────
 # miniapp: vite build → apps/miniapp/dist + dist/csp-hashes.json (sha256 инлайн-скриптов
 # и стилей). Из хешей собирается заголовок CSP §13.1 — в конфиг Caddy он попадает файлом
 # /etc/caddy/csp.caddy, поэтому хеши всегда соответствуют index.html в этом же образе.
+# admin: vite build → apps/admin/dist (§11). CSP админки — в Caddyfile.prod (nonce стилей
+# подставляет директива templates в index.html), хешей не нужно.
 FROM deps AS web-build
 RUN --mount=type=cache,id=tema-pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "@tema/miniapp..."
+    pnpm install --frozen-lockfile --store-dir /pnpm/store \
+      --filter "@tema/miniapp..." --filter "@tema/admin..."
 COPY . .
-RUN pnpm --filter @tema/miniapp build
+RUN pnpm --filter @tema/miniapp --filter @tema/admin build
 RUN mkdir -p /out \
  && node infra/docker/caddy/gen-csp.mjs apps/miniapp/dist/csp-hashes.json > /out/csp.caddy \
  && rm apps/miniapp/dist/csp-hashes.json \
  && cp -R apps/miniapp/dist /out/app \
+ && cp -R apps/admin/dist /out/admin \
  && cp -R apps/web/public /out/web
 
 # ─── Caddy с модулем DNS Timeweb ────────────────────────────────────────────
@@ -135,11 +139,15 @@ RUN (setcap -r /usr/bin/caddy 2>/dev/null || true) \
 COPY infra/caddy/Caddyfile.prod /etc/caddy/Caddyfile
 COPY --from=web-build /out/csp.caddy /etc/caddy/csp.caddy
 COPY --from=web-build /out/app /srv/app
+COPY --from=web-build /out/admin /srv/admin
 COPY --from=web-build /out/web /srv/web
 COPY --chmod=755 infra/docker/caddy/entrypoint.sh /usr/local/bin/tema-caddy-entrypoint
-# Проверка конфига при сборке: образ с битым Caddyfile не попадёт в registry.
+# Проверка конфига при сборке: образ с битым Caddyfile не попадёт в registry. Второе условие —
+# index.html админки несёт шаблон nonce для templates: без него CSP заблокирует стили antd.
 RUN APP_DOMAIN=example.invalid ACME_EMAIL=ops@example.invalid TIMEWEB_DNS_TOKEN=validate-only \
-    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+    S3_UPLOAD_ORIGIN=https://bucket.s3.example.invalid \
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+ && grep -q 'name="csp-nonce" content="{{placeholder' /srv/admin/index.html
 USER tema
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --start-interval=1s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1
