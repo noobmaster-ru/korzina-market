@@ -61,6 +61,17 @@ function statusOf(error: Error): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
+/**
+ * Presigned URL бакета → тот же путь и запрос на прокси загрузок (`config.uploadProxyBase`).
+ * Подпись SigV4 сделана для хоста бакета: Caddy админки передаёт в S3 именно его в Host, а путь
+ * и query (с подписью) — без изменений. Без прокси URL остаётся как есть.
+ */
+export function viaUploadProxy(signedUrl: string, proxyBase: string | null): string {
+  if (proxyBase === null) return signedUrl;
+  const url = new URL(signedUrl);
+  return `${proxyBase}${url.pathname}${url.search}`;
+}
+
 /** UUIDv7 (RFC 9562): время в первых 48 битах — ключи загрузок сортируются по времени. */
 export function uuidv7(now: Date): string {
   const bytes = randomBytes(16);
@@ -150,7 +161,11 @@ export const adminUploadRoutes: AdminRouteModule = (app, ctx) => {
           break;
       }
       const signed = await uploads.presign(presign);
-      return { url: signed.url, key, headers: { ...signed.headers } };
+      return {
+        url: viaUploadProxy(signed.url, ctx.config.uploadProxyBase),
+        key,
+        headers: { ...signed.headers },
+      };
     },
   });
 };

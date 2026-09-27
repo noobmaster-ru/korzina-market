@@ -576,7 +576,7 @@ function ProductImages({ id }: { id: string }) {
         <ImageUploader
           multiple
           height={240}
-          note="JPEG, PNG, WebP или AVIF, до 20 МБ"
+          note="JPEG, PNG, WebP или AVIF, до 20 МБ; размер и кадрирование — автоматически. HEIC с iPhone сначала сохраните как JPEG."
           onUploaded={async (uploadKey) => {
             await run({
               method: 'post',

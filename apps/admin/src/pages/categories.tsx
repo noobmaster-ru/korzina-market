@@ -344,7 +344,7 @@ function CategoryImage({ id }: { id: string }) {
   return (
     <SingleImageCard
       title="Миниатюра подкатегории"
-      hint="Квадрат, показывается 64×64 в списке подкатегорий. Без картинки — заглушка."
+      hint="Подойдёт любое фото JPEG, PNG, WebP или AVIF до 20 МБ — обрежем и уменьшим сами. В списке подкатегорий показывается квадратом 64×64. Без картинки — заглушка."
       preview={<ImagePreview sources={category.image} width={64} height={64} />}
       hasImage={category.image !== null}
       processing={media.processing}

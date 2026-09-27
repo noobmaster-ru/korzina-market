@@ -261,7 +261,7 @@ function TileImage({ id }: { id: string }) {
   return (
     <SingleImageCard
       title="Картинка плитки"
-      hint="Пропорции 5:6 (на главной — 118,7×142). Без картинки — заглушка до бренд-ассетов."
+      hint="Подойдёт любое фото JPEG, PNG, WebP или AVIF до 20 МБ — обрежем и уменьшим сами. На плитке — пропорции 5:6 (на главной 118,7×142). Без картинки — заглушка до бренд-ассетов."
       preview={<ImagePreview sources={tile.image} width={100} height={120} />}
       hasImage={tile.image !== null}
       processing={media.processing}

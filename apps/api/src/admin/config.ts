@@ -89,6 +89,11 @@ const adminEnvSchema = z
         .regex(/^[0-9a-fA-F]{64}$/, 'ожидается 32 байта в hex (openssl rand -hex 32)')
         .optional(),
     ),
+    // Загрузки через свой origin (§11): база вида https://admin.<domain>/s3. Задана — URL из
+    // uploads/sign указывают на неё, а Caddy админки пересылает запрос в бакет (Caddyfile.prod,
+    // `handle_path /s3/*`). Нужна потому, что из части российских сетей S3 Timeweb напрямую
+    // недоступен (проверено 27.09.2026). Пусто — браузер грузит прямо в S3.
+    ADMIN_UPLOAD_PROXY_BASE: optionalEnv(z.url({ protocol: /^https?$/ }).optional()),
     // S3 для подписи загрузок Uppy (§11) — те же переменные, что у worker (images.process).
     S3_BUCKET: optionalEnv(
       z
@@ -157,6 +162,8 @@ export interface AdminConfig {
   readonly totpKey: Buffer | null;
   /** S3 для подписи загрузок; `null` — не настроен (`uploads/sign` отвечает 500). */
   readonly s3: S3Config | null;
+  /** База прокси загрузок (`https://admin.<domain>/s3`, без `/` в конце); `null` — прямо в S3. */
+  readonly uploadProxyBase: string | null;
 }
 
 /** Значения по умолчанию — для тестов и dev без переменных. */
@@ -197,5 +204,9 @@ export function loadAdminConfig(env: Env = process.env): AdminConfig {
     },
     totpKey: data.ADMIN_TOTP_KEY === undefined ? null : Buffer.from(data.ADMIN_TOTP_KEY, 'hex'),
     s3,
+    uploadProxyBase:
+      data.ADMIN_UPLOAD_PROXY_BASE === undefined
+        ? null
+        : data.ADMIN_UPLOAD_PROXY_BASE.replace(/\/+$/, ''),
   };
 }

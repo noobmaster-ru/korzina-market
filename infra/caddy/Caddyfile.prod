@@ -4,7 +4,7 @@
 #   admin.{$APP_DOMAIN}  — админка (SPA apps/admin) + /api/admin/* — свой origin для cookie (§11);
 #   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
 # Встроен в образ caddy (infra/docker/Dockerfile) вместе со статикой и /etc/caddy/csp.caddy.
-# Переменные: APP_DOMAIN, ACME_EMAIL, S3_UPLOAD_ORIGIN, ADMIN_IP_ALLOWLIST (infra/deploy/<env>.env),
+# Переменные: APP_DOMAIN, ACME_EMAIL, S3_UPLOAD_ORIGIN, S3_UPLOAD_HOST, ADMIN_IP_ALLOWLIST (infra/deploy/<env>.env),
 # TIMEWEB_DNS_TOKEN (секрет sops).
 {
 	email {$ACME_EMAIL}
@@ -200,6 +200,22 @@ admin.{$APP_DOMAIN} {
 			not remote_ip {$ADMIN_IP_ALLOWLIST:0.0.0.0/0 ::/0}
 		}
 		respond @blocked 404
+
+		# Загрузки фото через свой origin (§11). URL из POST /api/admin/v1/uploads/sign указывают
+		# на /s3/uploads/… (ADMIN_UPLOAD_PROXY_BASE у api): из части российских сетей S3 Timeweb
+		# напрямую недоступен (27.09.2026), а сервер до него достаёт. Подпись SigV4 сделана для
+		# хоста бакета — его и передаём в Host; путь и query с подписью идут без изменений.
+		# Пропускаем только префикс исходных загрузок, тело — не больше лимита загрузки (32 МиБ).
+		handle_path /s3/* {
+			@notUploads not path /uploads/*
+			respond @notUploads 404
+			request_body {
+				max_size 33MB
+			}
+			reverse_proxy https://{$S3_UPLOAD_HOST} {
+				header_up Host {$S3_UPLOAD_HOST}
+			}
+		}
 
 		# Admin API (§11). Префикс не срезаем: API слушает /api/admin/v1/*.
 		handle /api/admin/* {

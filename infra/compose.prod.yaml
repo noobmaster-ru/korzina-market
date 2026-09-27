@@ -82,6 +82,8 @@ x-api: &api
     # выдал бы второй фактор. Смена ключа после создания админов — `admin:create --reset`
     # каждому (infra/secrets/README.md).
     ADMIN_ORIGINS: https://admin.${APP_DOMAIN:?}
+    # Загрузки фото идут через admin.<domain>/s3 (из части сетей S3 напрямую недоступен, §11).
+    ADMIN_UPLOAD_PROXY_BASE: https://admin.${APP_DOMAIN:?}/s3
     ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
     ADMIN_TOTP_KEY: ${ADMIN_TOTP_KEY:?ADMIN_TOTP_KEY не задан — infra/secrets/README.md}
   depends_on:
@@ -112,6 +114,8 @@ services:
       # Админка (Caddyfile.prod, сайт admin.): origin бакета для CSP connect-src (Uppy грузит
       # прямо в S3) и опциональный IP allowlist.
       S3_UPLOAD_ORIGIN: ${S3_UPLOAD_ORIGIN:?}
+      # Хост бакета для прокси загрузок админки (/s3/* → бакет, Caddyfile.prod).
+      S3_UPLOAD_HOST: ${S3_UPLOAD_HOST:?}
       ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
       ASSETS_RETENTION_DAYS: ${ASSETS_RETENTION_DAYS:-30}
     volumes:

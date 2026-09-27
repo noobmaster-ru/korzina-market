@@ -6,6 +6,7 @@ import {
   UPLOAD_MAX_PARTS,
   uploadExtension,
   uuidv7,
+  viaUploadProxy,
 } from '../../src/admin/uploads.ts';
 import { type AdminTestContext, createAdminTestContext, json, type TestAdmin } from './helpers.ts';
 
@@ -290,5 +291,21 @@ describe('uuidv7 и расширения', () => {
     expect(uploadExtension('upload.heic')).toBeNull();
     expect(uploadExtension('noext')).toBeNull();
     expect(uploadExtension('evil.jpg/../x')).toBeNull();
+  });
+});
+
+describe('viaUploadProxy', () => {
+  it('без прокси URL не меняется', () => {
+    const url = 'https://bucket.s3.example.ru/uploads/a.jpg?X-Amz-Signature=abc';
+    expect(viaUploadProxy(url, null)).toBe(url);
+  });
+
+  it('путь и query с подписью переносятся на origin админки', () => {
+    expect(
+      viaUploadProxy(
+        'https://bucket.s3.example.ru/uploads/a.jpg?uploadId=1&partNumber=2&X-Amz-Signature=abc',
+        'https://admin.example.ru/s3',
+      ),
+    ).toBe('https://admin.example.ru/s3/uploads/a.jpg?uploadId=1&partNumber=2&X-Amz-Signature=abc');
   });
 });

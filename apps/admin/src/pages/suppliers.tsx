@@ -522,7 +522,7 @@ function SupplierAvatar({ id }: { id: string }) {
   return (
     <SingleImageCard
       title="Аватар"
-      hint="В списке — квадрат 68×68 с кадрированием, на странице поставщика — высота 68, ширина по пропорциям. Без аватара — иконка магазина."
+      hint="Подойдёт любое фото JPEG, PNG, WebP или AVIF до 20 МБ — обрежем и уменьшим сами. В списке поставщиков — квадрат 68×68, на странице поставщика — высота 68 с исходными пропорциями. Без аватара — иконка магазина."
       preview={<ImagePreview sources={avatar} width={width} height={AVATAR_HEIGHT} fit="contain" />}
       hasImage={avatar !== null}
       processing={media.processing}
