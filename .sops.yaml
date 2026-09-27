@@ -12,11 +12,13 @@
 # scripts/secrets.sh rotate <env> — файл перешифруется под новых получателей.
 
 creation_rules:
-  # Staging 147.45.159.210: /etc/tema/age.key (заведён 27.09.2026).
+  # Staging 5.42.107.126: /etc/tema/age.key (заведён 26.09.2026). С 27.09.2026 staging живёт здесь:
+  # адреса 185.39.206.253 и 147.45.159.210 не открывались из российских сетей.
   - path_regex: infra/secrets/staging\.env$
     age: >-
-      age1z44c2hvsdjedn8pvjeenv0xrlqdae8cqc6cjde85htmxrkrlsgvs43en6e
-  # Прод 5.42.107.126: /etc/tema/age.key (заведён 26.09.2026).
+      age19tnuh69lnz6auxdgc8r0g5d5dfw4x76t7e98rfqkhqh0fx5g9das0xkl4q
+  # [уточнить] Прод — отдельный сервер 8 vCPU / 16 ГБ (§13.1), ещё не заказан. Ключ — после
+  # prepare-server.sh на нём (infra/secrets/README.md).
   - path_regex: infra/secrets/prod\.env$
     age: >-
-      age19tnuh69lnz6auxdgc8r0g5d5dfw4x76t7e98rfqkhqh0fx5g9das0xkl4q
+      age1replacewithprodvpspublickey
