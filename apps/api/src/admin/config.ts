@@ -72,11 +72,17 @@ const adminEnvSchema = z
     ADMIN_ORIGINS: optionalEnv(listSchema(isOrigin, 'origin вида https://admin.<domain>')),
     // Опциональный IP allowlist (§11): IP или CIDR через пробел или запятую. Пусто — выключен.
     ADMIN_IP_ALLOWLIST: optionalEnv(listSchema(isCidr, 'IP или подсети CIDR (без /0)')),
-    // Защита входа от перебора [уточнить]: попыток на email (обнуляется верным входом) и на IP за окно.
+    // Защита входа от перебора [уточнить] (login-limiter.ts): попыток на email с одного IP
+    // (обнуляется верным входом) и на IP за окно — сверх них 429.
     ADMIN_LOGIN_MAX_ATTEMPTS_EMAIL: positiveInt(5, 1000),
     ADMIN_LOGIN_MAX_ATTEMPTS_IP: positiveInt(20, 100_000),
     ADMIN_LOGIN_WINDOW_S: positiveInt(15 * 60, 86_400),
-    // Ключ шифрования секретов TOTP в БД (AES-256-GCM), 32 байта hex. Необязателен [уточнить].
+    // Неудач на один email со всех адресов за окно, после которых — запись в журнал и
+    // предупреждение в лог (алерт §13.4). Вход не блокируется [уточнить порог].
+    ADMIN_LOGIN_ALERT_FAILURES_EMAIL: positiveInt(20, 100_000),
+    // Ключ шифрования секретов TOTP в БД (AES-256-GCM), 32 байта hex. В dev необязателен (секрет
+    // хранится открытым текстом), на staging и проде обязателен: его требует
+    // infra/compose.prod.yaml (`${ADMIN_TOTP_KEY:?}`), admin:create без него там не запускается.
     ADMIN_TOTP_KEY: optionalEnv(
       z
         .string()
@@ -125,10 +131,15 @@ const adminEnvSchema = z
   });
 
 export interface AdminLoginLimits {
-  /** Попыток на один email за окно (верный вход обнуляет счётчик); следующая — 429. */
+  /**
+   * Попыток на один email с одного IP за окно (верный вход обнуляет счётчик); следующая — 429.
+   * С другого адреса этот email входит: иначе знающий email блокировал бы админа извне.
+   */
   readonly maxAttemptsPerEmail: number;
   /** Попыток с одного IP за окно (перебор разных email с одного адреса). */
   readonly maxAttemptsPerIp: number;
+  /** Неудач на один email со всех адресов за окно до записи в журнал; вход не блокируется. */
+  readonly alertFailuresPerEmail: number;
   readonly windowSeconds: number;
 }
 
@@ -181,6 +192,7 @@ export function loadAdminConfig(env: Env = process.env): AdminConfig {
     login: {
       maxAttemptsPerEmail: data.ADMIN_LOGIN_MAX_ATTEMPTS_EMAIL,
       maxAttemptsPerIp: data.ADMIN_LOGIN_MAX_ATTEMPTS_IP,
+      alertFailuresPerEmail: data.ADMIN_LOGIN_ALERT_FAILURES_EMAIL,
       windowSeconds: data.ADMIN_LOGIN_WINDOW_S,
     },
     totpKey: data.ADMIN_TOTP_KEY === undefined ? null : Buffer.from(data.ADMIN_TOTP_KEY, 'hex'),

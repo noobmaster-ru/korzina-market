@@ -153,7 +153,7 @@ describe('seedCatalog: состав и порядок', () => {
       'Можно ли оформить возврат?',
       'Кто принимает оплату за заказ?',
       'Почему поставщик не отвечает сразу?',
-      'Безопасно ли заказывать через БАЗУ?',
+      'Безопасно ли заказывать через {BRAND_ACC}?',
     ]);
     expect(rows.map((row) => row.sort_order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(rows.every((row) => row.is_active)).toBe(true);
@@ -308,7 +308,7 @@ describe('seedCatalog: идемпотентность', () => {
           kzt_markup_percent: '0.00',
           duplicate_policy: 'refund',
           faq_delay_s: 660,
-          stars_enabled: true,
+          stars_enabled: false,
         },
       ]);
 
@@ -340,11 +340,31 @@ describe('контент сидов 1 в 1 с TEXTS.md', () => {
       TEXTS.indexOf('### FAQ приложения'),
       TEXTS.indexOf('### Тексты, которых нет у конкурента'),
     );
+    // В сидах бренд конкурента заменён плейсхолдерами (TEXTS.md «Плейсхолдеры», §19 п. 25):
+    // для сверки с текстами конкурента подставляем его формы обратно.
+    const competitor = (text: string) =>
+      text
+        .replaceAll('{BRAND_PREP}', 'БАЗЕ')
+        .replaceAll('{BRAND_ACC}', 'БАЗУ')
+        .replaceAll('{BRAND}', 'БАЗА');
     const texts = (block: FaqAnswerBlock) =>
       block.type === 'paragraph' ? [block.text] : block.items;
     for (const item of SEED_FAQ) {
-      expect(section).toContain(`**${item.question}**`);
-      for (const text of item.answer_blocks.flatMap(texts)) expect(section).toContain(text);
+      expect(section).toContain(`**${competitor(item.question)}**`);
+      for (const text of item.answer_blocks.flatMap(texts)) {
+        expect(section).toContain(competitor(text));
+      }
     }
+  });
+
+  it('бренда конкурента в сидах нет — только плейсхолдеры {BRAND…} из TEXTS.md', () => {
+    const json = JSON.stringify(SEED_FAQ);
+    expect(json).not.toMatch(/БАЗ[АЕУЫ]|BAZA/);
+    // Каждый плейсхолдер бренда описан в таблице «Плейсхолдеры».
+    const start = TEXTS.indexOf('## Плейсхолдеры');
+    const table = TEXTS.slice(start, TEXTS.indexOf('\n## ', start));
+    const used = new Set(json.match(/\{BRAND[A-Z_]*\}/g));
+    expect([...used].sort()).toEqual(['{BRAND_ACC}', '{BRAND_PREP}', '{BRAND}']);
+    for (const placeholder of used) expect(table).toContain(`| \`${placeholder}\` |`);
   });
 });

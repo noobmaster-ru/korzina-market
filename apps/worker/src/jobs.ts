@@ -17,7 +17,8 @@ export interface JobDeps {
  * Каждая задача — свой модуль в ./jobs/ со своей функцией регистрации: так задачи наполняются
  * независимо, не трогая этот файл. Имена очередей и формы данных — `JOB_QUEUES` в @tema/db
  * (их же использует API, когда ставит задачу).
- * - этап 1: `images.process` (1.2), `fx.fetch` (1.5);
+ * - этап 1: `images.process` (1.2) с очередью недоставленных `images.process.dead`,
+ *   `fx.fetch` (1.5);
  * - этап 4: `access.recompute` (4.3), `channel.invite` и `channel.kick` (4.5),
  *   `outbox.dispatch` и `bot.faq` (4.6);
  * - этап 5: `yookassa.process_event`, `yookassa.reconcile_pending`, `yookassa.reconcile_daily` (5.2),

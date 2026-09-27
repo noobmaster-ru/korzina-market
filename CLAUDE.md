@@ -49,10 +49,10 @@
 | Линт / формат | `pnpm lint` / `pnpm format` |
 | Типы | `pnpm typecheck` |
 | Тесты | `pnpm test` (нужна dev-инфра: тесты создают одноразовые БД на `TEST_DATABASE_URL`) |
-| Сборка | `pnpm build` (api/bot/worker → `apps/*/dist/main.js`, miniapp → `apps/miniapp/dist` + `csp-hashes.json`) |
+| Сборка | `pnpm build` (api/bot/worker → `apps/*/dist/main.js`, miniapp → `apps/miniapp/dist` + `csp-hashes.json`, admin → `apps/admin/dist`) |
 | Всё сразу | `pnpm check` |
 | Админка (dev) | `pnpm --filter @tema/admin dev` → https://admin.localhost:8443 (нужны `pnpm infra:up` и `pnpm --filter @tema/api dev`) |
-| Создать администратора | `pnpm --filter @tema/api admin:create -- --email <email> --role admin\|moderator [--generate-password] [--reset]`; на сервере — `deploy.sh compose run --rm --no-deps -it migrate node dist/admin-create.js …` |
+| Создать администратора | `pnpm --filter @tema/api admin:create -- --email <email> --role admin\|moderator [--generate-password] [--reset]`; на сервере — только в работающем api-1: `deploy.sh compose exec api-1 node dist/admin-create.js …` (не `compose run`: его вывод уходит в лог контейнера и Loki; ранбук — `infra/deploy/README.md`, «Админка») |
 | Сиды каталога (плитки, категории, FAQ, тариф, настройки) | dev — `pnpm db:seed`; сервер, разово — `deploy.sh compose run --rm --no-deps migrate node dist/seed.js` |
 | Контрактный тест paywall (§18.8) | `pnpm --filter @tema/api exec vitest run test/paywall.test.ts` |
 | E2E (Playwright) | появится на этапе 3 |
@@ -91,21 +91,21 @@
 - **Готово, когда:** бот через ретранслятор отвечает на `/start`; Mini App открывается в Telegram с хедером `#8CFF8C`; bootstrap возвращает пользователя; в логах NL нет токена.
 
 ### Этап 1. Каталог: данные, API, админка (PLAN §6, §9, §11)
-- [ ] 1.1 Миграции каталога: `categories`, `tiles`, `suppliers`, `supplier_categories`, `supplier_contacts`, `products` (`old_price_rub`, `is_hot`, `search_tsv`, `supplier_tsv`), `product_images`, `favorite_*`, `faq_items`, `app_settings`, `fx_rates`, `audit_log`, `admin_users`.
+- [x] 1.1 Миграции каталога: `categories`, `tiles`, `suppliers`, `supplier_categories`, `supplier_contacts`, `products` (`old_price_rub`, `is_hot`, `search_tsv`, `supplier_tsv`), `product_images`, `favorite_*`, `faq_items`, `app_settings`, `fx_rates`, `audit_log`, `admin_users`.
 - [ ] 1.2 `CatalogWriter` + `images.process`: sharp, ThumbHash, S3 РФ, пресеты imgproxy из §5.4, nginx-кэш и его прогрев.
-- [ ] 1.3 Поиск (§6.3): FTS `ru` + pg_trgm. `supplier_tsv` участвует только при наличии доступа.
-- [ ] 1.4 API каталога (§6.2):
+- [x] 1.3 Поиск (§6.3): FTS `ru` + pg_trgm. `supplier_tsv` участвует только при наличии доступа.
+- [x] 1.4 API каталога (§6.2):
   - tiles, categories, products (`sort=new|price_asc|price_desc`, cursor), promo, hot, product (`supplier {id,name}`), search, favorites (+ наборы id в bootstrap), faq;
   - suppliers с фильтром по категориям — только с доступом;
   - ответ 402 с данными для шторки оплаты;
   - кэш с версией (без пользовательских полей в общем кэше); rate limit по `users.id`.
-- [ ] 1.5 `fx.fetch`: курс ЦБ по KZT, `kzt_markup` (§8.5).
+- [x] 1.5 `fx.fetch`: курс ЦБ по KZT, `kzt_markup` (§8.5).
 - [ ] 1.6 Админка Refine:
   - вход argon2 + TOTP, роли, аудит;
   - CRUD категорий и плиток, поставщиков (аватар, описание, категории, контакты), товаров (цена и старая цена, Hot, фото через Uppy);
   - FAQ приложения, настройки (`app_settings`, тариф, `price_xtr = 299`).
-- [ ] 1.7 Сиды из TEXTS.md: плитки, FAQ приложения, тексты.
-- [ ] 1.8 Контрактный тест paywall (§18.8).
+- [x] 1.7 Сиды из TEXTS.md: плитки, FAQ приложения, тексты.
+- [x] 1.8 Контрактный тест paywall (§18.8).
 - **Готово, когда:** модератор заводит поставщика и товар с фото, API отдаёт их в пресетах, тест paywall зелёный.
 
 ### Этап 2. Дизайн-система (PLAN §12)

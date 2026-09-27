@@ -10,9 +10,9 @@ import {
   Form,
   Input,
   Radio,
+  Select,
   Space,
   Tag,
-  TreeSelect,
   Typography,
 } from 'antd';
 import { useMemo } from 'react';
@@ -23,28 +23,43 @@ import { useMediaRecord } from '../api/use-media-record.ts';
 import { ImagePreview } from '../components/ImagePreview.tsx';
 import { SingleImageCard } from '../components/SingleImageCard.tsx';
 import { SortableList, useOptimisticOrder } from '../components/SortableList.tsx';
-import { type CategoryNode, categoryTreeOptions } from '../lib/categories.ts';
+import { type CategoryNode, rootCategoryOptions } from '../lib/categories.ts';
 import { TILE_TARGET_LABEL } from '../lib/labels.ts';
 import { orderBody } from '../lib/reorder.ts';
 
-// Плитки (§9, §11): один упорядоченный набор на главную и каталог. Цель — категория, «Акции»
-// (`promo`) или «Поставщики» (`suppliers`). Картинка — пресет `tile` (5:6, §5.4); до
+// Плитки (§9, §11): один упорядоченный набор на главную и каталог. Цель — корневая категория
+// (плитка открывает экран с подкатегориями [9298], CatalogWriter принимает только корневую),
+// «Акции» (`promo`) или «Поставщики» (`suppliers`). Картинка — пресет `tile` (5:6, §5.4); до
 // бренд-ассетов заказчика — заглушка (§19 п. 25).
+
+/** Цель плитки-категории в дереве; `child` — если плитка ведёт на подкатегорию (так быть не должно). */
+function findTarget(
+  targetId: string | null | undefined,
+  tree: readonly CategoryNode[],
+): { root: CategoryNode; child?: CategoryNode['children'][number] } | undefined {
+  for (const root of tree) {
+    if (root.id === targetId) {
+      return { root };
+    }
+    const child = root.children.find((item) => item.id === targetId);
+    if (child) {
+      return { root, child };
+    }
+  }
+  return undefined;
+}
 
 function targetText(tile: AdminTile, tree: readonly CategoryNode[]): string {
   if (tile.target_type !== 'category') {
     return TILE_TARGET_LABEL[tile.target_type];
   }
-  for (const root of tree) {
-    if (root.id === tile.target_id) {
-      return `Категория «${root.title}»`;
-    }
-    const child = root.children.find((item) => item.id === tile.target_id);
-    if (child) {
-      return `Категория «${root.title} / ${child.title}»`;
-    }
+  const target = findTarget(tile.target_id, tree);
+  if (!target) {
+    return 'Категория (не найдена)';
   }
-  return 'Категория (не найдена)';
+  return target.child
+    ? `Категория «${target.root.title} / ${target.child.title}»`
+    : `Категория «${target.root.title}»`;
 }
 
 export function TileList() {
@@ -88,6 +103,9 @@ export function TileList() {
                   <Typography.Text type="secondary">{targetText(tile, tree)}</Typography.Text>
                 </Flex>
                 {tile.image ? null : <Tag>без картинки</Tag>}
+                {tile.target_type === 'category' && findTarget(tile.target_id, tree)?.child ? (
+                  <Tag color="warning">нужна корневая категория</Tag>
+                ) : null}
               </Space>
               <Space size={4}>
                 <Button
@@ -130,8 +148,22 @@ function normalizeTarget(values: TileFormValues): TileFormValues {
 
 function TileFields() {
   const { tree } = useCategoryTree();
-  const treeData = useMemo(() => categoryTreeOptions(tree), [tree]);
   const targetType = Form.useWatch<TileFormValues['target_type'] | undefined>('target_type');
+  const targetId = Form.useWatch<string | null | undefined>('target_id');
+  const options = useMemo(() => {
+    const roots: { value: string; label: string; disabled?: boolean }[] = rootCategoryOptions(tree);
+    // Плитка, которая уже ведёт на подкатегорию (категорию перенесли под другую), — показываем
+    // её цель, но выбрать заново можно только корневую.
+    const target = findTarget(targetId, tree);
+    if (target?.child) {
+      roots.push({
+        value: target.child.id,
+        label: `${target.root.title} / ${target.child.title} — подкатегория, выберите корневую`,
+        disabled: true,
+      });
+    }
+    return roots;
+  }, [tree, targetId]);
   return (
     <>
       <Form.Item
@@ -154,23 +186,28 @@ function TileFields() {
         <Form.Item
           name="target_id"
           label="Категория"
-          rules={[{ required: true, message: 'Выберите категорию' }]}
+          rules={[
+            { required: true, message: 'Выберите категорию' },
+            {
+              validator: (_, value: string | null | undefined) =>
+                findTarget(value, tree)?.child
+                  ? Promise.reject(new Error('Выберите корневую категорию'))
+                  : Promise.resolve(),
+            },
+          ]}
+          extra="Только корневая: плитка открывает экран категории с подкатегориями."
         >
-          <TreeSelect
-            treeData={treeData}
-            showSearch
-            treeNodeFilterProp="title"
-            treeDefaultExpandAll
-            placeholder="Категория"
-          />
+          <Select options={options} showSearch optionFilterProp="label" placeholder="Категория" />
         </Form.Item>
       ) : null}
     </>
   );
 }
 
+// Отправка — через formProps.onFinish: у Refine он с `.catch`, и отказ сохранения (уведомление
+// и ошибки полей уже показаны) не уходит в unhandledrejection, в отличие от onFinish из useForm.
 export function TileCreate() {
-  const { formProps, saveButtonProps, onFinish } = useForm<AdminTile, HttpError, TileFormValues>({
+  const { formProps, saveButtonProps } = useForm<AdminTile, HttpError, TileFormValues>({
     redirect: 'edit',
   });
   return (
@@ -179,7 +216,7 @@ export function TileCreate() {
         {...formProps}
         layout="vertical"
         initialValues={{ target_type: 'category' }}
-        onFinish={(values) => onFinish(normalizeTarget(values))}
+        onFinish={(values) => formProps.onFinish?.(normalizeTarget(values))}
       >
         <TileFields />
       </Form>
@@ -188,11 +225,9 @@ export function TileCreate() {
 }
 
 export function TileEdit() {
-  const { formProps, saveButtonProps, onFinish, id } = useForm<
-    AdminTile,
-    HttpError,
-    TileFormValues
-  >({ redirect: false });
+  const { formProps, saveButtonProps, id } = useForm<AdminTile, HttpError, TileFormValues>({
+    redirect: false,
+  });
   const tileId = id === undefined ? undefined : String(id);
   return (
     <>
@@ -200,7 +235,7 @@ export function TileEdit() {
         <Form
           {...formProps}
           layout="vertical"
-          onFinish={(values) => onFinish(normalizeTarget(values))}
+          onFinish={(values) => formProps.onFinish?.(normalizeTarget(values))}
         >
           <TileFields />
         </Form>
@@ -216,6 +251,8 @@ function TileImage({ id }: { id: string }) {
     resource: 'tiles',
     id,
     imageOf: (tile) => tile.image?.webp.x2 ?? null,
+    revisionOf: (tile) => tile.updated_at,
+    pending: (tile) => tile.image_pending,
   });
   const tile = media.record;
   if (!tile) {
@@ -235,6 +272,8 @@ function TileImage({ id }: { id: string }) {
           method: 'put',
           url: adminPaths.tileImage(id),
           values: { upload_key: uploadKey },
+          // Ошибку показывает ImageUploader («загружено, но не привязано»).
+          notifyError: false,
         });
         media.awaitChange();
       }}

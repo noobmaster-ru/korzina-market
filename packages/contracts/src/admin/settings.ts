@@ -57,14 +57,19 @@ export const adminPlanSchema = z.object({
 });
 export type AdminPlan = z.infer<typeof adminPlanSchema>;
 
+/**
+ * Правка тарифа. Редактируются только поля из PLAN §11: `price_rub`, `price_xtr`, `trial_days`;
+ * `is_active` — только как защита (выключить действующий нельзя, включить второй — 409).
+ * `title`, `period_label` и `period_days` в админке только для чтения: их нет в §11, а период
+ * у Stars строго 30 дней (`subscription_period=2592000`, §8.1, §8.4) — поэтому 30 дней у обоих
+ * провайдеров (§19 п. 5, [уточнить]). Лишние поля тела отбрасываются, как `catalog_version`
+ * у настроек.
+ */
 export const adminPlanUpdateSchema = z
   .object({
-    title: z.string().trim().min(1).max(200),
-    period_label: z.string().trim().min(1).max(50),
     price_rub: kopecksSchema.min(1),
     price_xtr: z.int().min(1).max(100_000),
     trial_days: z.int().min(0).max(365),
-    period_days: z.int().min(1).max(366),
     is_active: z.boolean(),
   })
   .partial();

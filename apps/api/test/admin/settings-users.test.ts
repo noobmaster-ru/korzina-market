@@ -42,9 +42,10 @@ async function call<T>(
 describe('настройки', () => {
   it('значения по умолчанию из миграции', async () => {
     expect(await call<AdminSettings>('GET', 'settings')).toMatchObject({
-      yookassa_enabled_in_bot: true,
-      yookassa_enabled_in_miniapp: true,
-      stars_enabled: true,
+      // Флаги оплаты выключены до решения админа (§20; миграция settings_and_admin).
+      yookassa_enabled_in_bot: false,
+      yookassa_enabled_in_miniapp: false,
+      stars_enabled: false,
       kzt_markup_percent: 0,
       duplicate_policy: 'refund',
       rate_limit_per_min: 120,
@@ -56,11 +57,12 @@ describe('настройки', () => {
 
   it('правка: флаги, наценка numeric, журнал с диффом; действует сразу (шторка оплаты)', async () => {
     const updated = await call<AdminSettings>('PATCH', 'settings', {
-      stars_enabled: false,
+      yookassa_enabled_in_miniapp: true,
       kzt_markup_percent: 13.5,
       duplicate_policy: 'extend',
     });
     expect(updated).toMatchObject({
+      yookassa_enabled_in_miniapp: true,
       stars_enabled: false,
       kzt_markup_percent: 13.5,
       duplicate_policy: 'extend',
@@ -70,7 +72,7 @@ describe('настройки', () => {
       action: 'update',
       actor_id: admin.id,
       diff: {
-        stars_enabled: [true, false],
+        yookassa_enabled_in_miniapp: [false, true],
         kzt_markup_percent: [0, 13.5],
         duplicate_policy: ['refund', 'extend'],
       },
@@ -85,7 +87,10 @@ describe('настройки', () => {
     // Та же наценка — без записи в журнал.
     await call('PATCH', 'settings', { kzt_markup_percent: 13.5, stars_enabled: false });
     expect(await auditOf(t.db, { entity: 'app_settings', entityId: null })).toHaveLength(1);
-    await call('PATCH', 'settings', { stars_enabled: true, duplicate_policy: 'refund' });
+    await call('PATCH', 'settings', {
+      yookassa_enabled_in_miniapp: false,
+      duplicate_policy: 'refund',
+    });
   });
 
   it('неверные значения — 400 с полями', async () => {
@@ -100,6 +105,10 @@ describe('настройки', () => {
         fields: { kzt_markup_percent: expect.any(String), rate_limit_per_min: expect.any(String) },
       },
     });
+    // Тексты полей — по-русски (локаль zod в src/app.ts), их видит модератор в форме.
+    const { fields } = json<{ error: { fields: Record<string, string> } }>(response).error;
+    for (const message of Object.values(fields)) expect(message).toMatch(/[а-яё]/i);
+    expect(fields.rate_limit_per_min).toMatch(/^Слишком маленькое значение/);
   });
 
   it('catalog_version из тела игнорируется (только чтение)', async () => {
@@ -144,6 +153,22 @@ describe('тариф', () => {
     });
 
     expect(await call<AdminPlan>('GET', `plans/${plan.id}`)).toMatchObject({ price_rub: 59_900 });
+  });
+
+  it('период, название и подпись тарифа — только чтение: поля тела отбрасываются (§8.1, §11)', async () => {
+    const [plan] = (await call<{ items: AdminPlan[] }>('GET', 'plans')).items;
+    const before = await call<AdminPlan>('GET', `plans/${plan?.id}`);
+    const updated = await call<AdminPlan>('PATCH', `plans/${plan?.id}`, {
+      period_days: 7,
+      title: 'Другое',
+      period_label: '/нед',
+    });
+    expect(updated).toMatchObject({
+      period_days: before.period_days,
+      title: before.title,
+      period_label: before.period_label,
+    });
+    expect(updated.updated_at).toBe(before.updated_at);
   });
 
   it('выключить действующий тариф нельзя — 409 с полем is_active', async () => {

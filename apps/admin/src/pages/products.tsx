@@ -47,6 +47,7 @@ import {
   PRODUCT_STATUS_COLOR,
   PRODUCT_STATUS_LABEL,
 } from '../lib/labels.ts';
+import { SEARCH_MAX_LENGTH } from '../lib/limits.ts';
 import { formatRub, rubInputProps } from '../lib/money.ts';
 import { orderBody } from '../lib/reorder.ts';
 
@@ -125,7 +126,12 @@ export function ProductList() {
     <List>
       <Form {...searchFormProps} layout="inline" style={{ marginBottom: 16, rowGap: 8 }}>
         <Form.Item name="q">
-          <Input.Search allowClear placeholder="Название" onSearch={submit} />
+          <Input.Search
+            allowClear
+            placeholder="Название"
+            maxLength={SEARCH_MAX_LENGTH}
+            onSearch={submit}
+          />
         </Form.Item>
         <Form.Item name="supplier_id">
           <Select
@@ -398,13 +404,11 @@ function useWarnAboutContacts() {
   };
 }
 
+// Отправка — через formProps.onFinish: у Refine он с `.catch`, и отказ сохранения (уведомление
+// и ошибки полей уже показаны) не уходит в unhandledrejection, в отличие от onFinish из useForm.
 export function ProductCreate() {
   const warn = useWarnAboutContacts();
-  const { formProps, saveButtonProps, onFinish } = useForm<
-    AdminProduct,
-    HttpError,
-    ProductFormValues
-  >({
+  const { formProps, saveButtonProps } = useForm<AdminProduct, HttpError, ProductFormValues>({
     redirect: 'edit',
     onMutationSuccess: (response) => warn(response.data),
   });
@@ -414,7 +418,7 @@ export function ProductCreate() {
         {...formProps}
         layout="vertical"
         initialValues={{ status: 'draft', is_hot: false }}
-        onFinish={(values) => onFinish(normalizeProduct(values))}
+        onFinish={(values) => formProps.onFinish?.(normalizeProduct(values))}
       >
         <ProductFields />
       </Form>
@@ -427,7 +431,7 @@ export function ProductCreate() {
 
 export function ProductEdit() {
   const warn = useWarnAboutContacts();
-  const { formProps, saveButtonProps, onFinish, id, query } = useForm<
+  const { formProps, saveButtonProps, id, query } = useForm<
     AdminProduct,
     HttpError,
     ProductFormValues,
@@ -447,7 +451,7 @@ export function ProductEdit() {
         <Form
           {...formProps}
           layout="vertical"
-          onFinish={(values) => onFinish(normalizeProduct(values))}
+          onFinish={(values) => formProps.onFinish?.(normalizeProduct(values))}
         >
           <ProductFields supplierId={product?.supplier.id} />
         </Form>
@@ -507,7 +511,8 @@ function ProductImageTile({
             title="Удалить фото?"
             okText="Удалить"
             cancelText="Отмена"
-            onConfirm={() => onDelete()}
+            // Ошибку показало уведомление useAdminAction; иначе antd сделает её необработанной.
+            onConfirm={() => onDelete().catch(() => undefined)}
           >
             <Button
               type="text"
@@ -577,6 +582,8 @@ function ProductImages({ id }: { id: string }) {
               method: 'post',
               url: adminPaths.productImages(id),
               values: { upload_key: uploadKey },
+              // Ошибку показывает ImageUploader («загружено, но не привязано»).
+              notifyError: false,
             });
             await media.refetch();
           }}

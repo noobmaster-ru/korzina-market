@@ -8,3 +8,7 @@ POST https://tg-relay.example.ru/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw
 {"level":30,"msg":"checkout data saved","email":"ivan.petrov+shop@example.co.uk"}
 LOG:  connection authorized: user=tema database=tema application_name=psql
 {"level":30,"msg":"relay","headers":{"x-relay-key":"relay-secret-0123456789abcdef"},"password":"hunter2"}
+Создан: ops@example.ru (роль admin, id 019a1b2c-3d4e-7f00-8a9b-0c1d2e3f4a5b)
+Пароль (показывается один раз): Zx9-TestPass-123
+  otpauth://totp/admin.example.ru:ops%40example.ru?issuer=admin.example.ru&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ&algorithm=SHA1&digits=6&period=30
+  Секрет для ручного ввода: KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU

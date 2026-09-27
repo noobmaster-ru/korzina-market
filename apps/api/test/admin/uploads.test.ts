@@ -1,7 +1,12 @@
 import type { AdminProductImage, UploadSignResponse } from '@tema/contracts';
 import { createFakeS3, type FakeS3 } from '@tema/storage/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { uploadExtension, uuidv7 } from '../../src/admin/uploads.ts';
+import {
+  UPLOAD_MAX_BYTES,
+  UPLOAD_MAX_PARTS,
+  uploadExtension,
+  uuidv7,
+} from '../../src/admin/uploads.ts';
 import { type AdminTestContext, createAdminTestContext, json, type TestAdmin } from './helpers.ts';
 
 // Подпись загрузок Uppy (PLAN §11: presigned multipart в S3) против fake-S3 из @tema/storage:
@@ -174,6 +179,67 @@ describe('uploads/sign', () => {
       body: { operation: 'put_object', key: 'a.jpg' },
     });
     expect(anonymous.statusCode).toBe(401);
+  });
+
+  it(`multipart: номер части больше ${UPLOAD_MAX_PARTS} — 400, подписи нет`, async () => {
+    const created = await sign({ operation: 'create_multipart', key: 'big.jpg' });
+    const uploadId =
+      /<UploadId>([^<]+)<\/UploadId>/.exec(await (await send(created, 'POST')).text())?.[1] ?? '';
+    const response = await t.request('POST', SIGN, {
+      cookie,
+      body: {
+        operation: 'upload_part',
+        key: created.key,
+        upload_id: uploadId,
+        part_number: UPLOAD_MAX_PARTS + 1,
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(json(response)).toMatchObject({
+      error: { code: 'bad_request', fields: { part_number: expect.any(String) } },
+    });
+    expect(response.body).not.toContain('X-Amz-Signature');
+  });
+
+  it('multipart больше предела: complete не подписывается, загрузка отменяется на сервере', async () => {
+    const created = await sign({ operation: 'create_multipart', key: 'huge.png' });
+    const uploadId =
+      /<UploadId>([^<]+)<\/UploadId>/.exec(await (await send(created, 'POST')).text())?.[1] ?? '';
+    // Две части по половине предела с запасом: вместе больше UPLOAD_MAX_BYTES. Размер части
+    // S3 из подписи не видит — так и выглядит обход клиентского maxFileSize.
+    const half = Buffer.alloc(UPLOAD_MAX_BYTES / 2 + 1024, 1);
+    for (const partNumber of [1, 2]) {
+      const part = await sign({
+        operation: 'upload_part',
+        key: created.key,
+        upload_id: uploadId,
+        part_number: partNumber,
+      });
+      expect((await send(part, 'PUT', half)).status).toBe(200);
+    }
+
+    const complete = await t.request('POST', SIGN, {
+      cookie,
+      body: { operation: 'complete_multipart', key: created.key, upload_id: uploadId },
+    });
+    expect(complete.statusCode).toBe(400);
+    expect(json(complete)).toMatchObject({
+      error: { code: 'bad_request', fields: { upload_id: expect.any(String) } },
+    });
+    // Части удалены: загрузки больше нет, объект не собран.
+    const listed = await send(
+      await sign({ operation: 'list_parts', key: created.key, upload_id: uploadId }),
+      'GET',
+    );
+    expect(listed.status).toBe(404);
+    expect(s3.get(created.key)).toBeUndefined();
+
+    // Чужой или отменённый upload_id — тоже 400, а не 500.
+    const again = await t.request('POST', SIGN, {
+      cookie,
+      body: { operation: 'complete_multipart', key: created.key, upload_id: uploadId },
+    });
+    expect(again.statusCode).toBe(400);
   });
 
   it('подписанный URL не попадает в логи', async () => {

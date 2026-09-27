@@ -13,17 +13,25 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 import { createAccessHook } from './access.ts';
 import type { AdminDeps } from './admin/context.ts';
 import { adminRoutes } from './admin/routes.ts';
 import { createSessionHook, routeFromContract } from './auth.ts';
 import { catalogRoutes } from './catalog/routes.ts';
+import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
 import { installErrorHandlers } from './errors.ts';
 import type { Logger } from './logger.ts';
 import { bootstrapRoutes } from './routes/bootstrap.ts';
 import { healthRoutes } from './routes/health.ts';
 import { createSessionStore, type SessionStore } from './sessions.ts';
 import type { Valkey } from './valkey.ts';
+
+// Тексты ошибок zod — по-русски: admin API отдаёт их модератору в `fields` 400 (подсказки формы,
+// §11; src/admin/errors.ts, CatalogWriter `parseInput`). Настройка глобальная для процесса API,
+// экземпляр zod один с @tema/contracts. Ответы Mini App текстов zod не содержат (src/errors.ts:
+// только код и общее сообщение), бандл Mini App, worker и bot эту строку не выполняют.
+z.config(z.locales.ru());
 
 export type App = FastifyInstance<
   RawServerDefault,
@@ -35,13 +43,22 @@ export type App = FastifyInstance<
 
 export interface AppDeps {
   readonly db: Database;
+  /** Сессии, лимиты, счётчики входа — всё, что нельзя вытеснять ради кэша. */
   readonly valkey: Valkey;
+  /**
+   * Valkey для кэша ответов каталога (§6.4). Отдельный экземпляр с allkeys-lru: вытеснение
+   * при нехватке памяти трогает только кэш, а не сессии и лимиты в `valkey` (отклонение от
+   * одного Valkey §3/§13.1 — ревью безопасности этапа 1). Нет — кэш в `valkey`.
+   */
+  readonly cacheValkey?: Valkey;
   /** Проверка launch-данных платформы (Telegram — initData, §6.1). */
   readonly platformAuth: PlatformAuth;
   readonly logger: Logger;
   /** Подпись URL картинок imgproxy (§5.4): `createImgproxySigner` из @tema/storage. */
   readonly imgproxy: ImgproxySigner;
   readonly sessionTtlSeconds: number;
+  /** Лимит bootstrap в минуту на личность платформы (§6.4); нет — `BOOTSTRAP_RATE_LIMIT_PER_MIN`. */
+  readonly bootstrapRateLimitPerMin?: number;
   /** Адреса Caddy, которым доверяем X-Forwarded-For (§6.2, §13.1). Пусто — никому. */
   readonly trustProxy?: readonly string[];
   /** Верхняя граница проверки одной зависимости в /api/health, мс. */
@@ -55,11 +72,15 @@ export interface AppDeps {
 export interface RouteContext {
   readonly db: Database;
   readonly valkey: Valkey;
+  /** Valkey кэша каталога (`AppDeps.cacheValkey`, по умолчанию — `valkey`). */
+  readonly cacheValkey: Valkey;
   readonly platformAuth: PlatformAuth;
   readonly sessions: SessionStore;
   readonly imgproxy: ImgproxySigner;
   readonly admin: AdminDeps | null;
   readonly healthTimeoutMs: number;
+  /** Лимит bootstrap в минуту на личность платформы (src/routes/bootstrap.ts). */
+  readonly bootstrapRateLimitPerMin: number;
   /** Текущее время: тесты подменяют через `AppDeps.now`. */
   readonly now: () => Date;
   /**
@@ -84,6 +105,23 @@ export interface BuildAppOptions {
  */
 const ROUTES: readonly RouteModule[] = [healthRoutes, bootstrapRoutes, catalogRoutes, adminRoutes];
 
+/** Маршрут, который зарегистрировало приложение. */
+export interface RegisteredRoute {
+  readonly method: string;
+  readonly url: string;
+}
+
+const routeTables = new WeakMap<App, RegisteredRoute[]>();
+
+/**
+ * Все маршруты приложения в порядке регистрации, включая HEAD, который Fastify добавляет к
+ * GET. Для контрактного теста paywall (§18 п. 8): каждый маршрут Mini App должен быть в
+ * реестре `routes` @tema/contracts, иначе его не проверят без доступа.
+ */
+export function registeredRoutes(app: App): readonly RegisteredRoute[] {
+  return routeTables.get(app) ?? [];
+}
+
 // Caddy проверяет /api/health с таймаутом 2 с (infra/caddy/Caddyfile.prod): укладываемся с запасом.
 const DEFAULT_HEALTH_TIMEOUT_MS = 1_000;
 
@@ -97,6 +135,12 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     loggerInstance: deps.logger,
     trustProxy: trustProxy.length > 0 ? [...trustProxy] : false,
   }).withTypeProvider<ZodTypeProvider>();
+
+  const routeTable: RegisteredRoute[] = [];
+  routeTables.set(app, routeTable);
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) routeTable.push({ method, url: route.url });
+  });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -117,11 +161,13 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   const ctx: RouteContext = {
     db: deps.db,
     valkey: deps.valkey,
+    cacheValkey: deps.cacheValkey ?? deps.valkey,
     platformAuth: deps.platformAuth,
     sessions,
     imgproxy: deps.imgproxy,
     admin: deps.admin ?? null,
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
+    bootstrapRateLimitPerMin: deps.bootstrapRateLimitPerMin ?? BOOTSTRAP_RATE_LIMIT_PER_MIN,
     now,
     route: (contract) => routeFromContract(contract, hooks),
   };

@@ -110,6 +110,8 @@ export const bootstrapRoute = defineRoute({
       200: bootstrapResponseSchema,
       // unauthorized (нет заголовка), init_data_invalid, init_data_expired
       401: errorResponseSchema,
+      // rate_limited + Retry-After: лимит на проверенную личность платформы (§6.4).
+      429: errorResponseSchema,
       500: errorResponseSchema,
     },
   },

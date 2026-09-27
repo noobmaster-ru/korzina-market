@@ -4,6 +4,7 @@ import type { AdminAuditEntry, AdminUser } from '@tema/contracts';
 import { Col, Descriptions, Form, Input, Row, Space, Table, Tag, Typography } from 'antd';
 import { StagePlaceholder } from '../components/StagePlaceholder.tsx';
 import { ACCESS_STATE_COLOR, ACCESS_STATE_LABEL, formatDateTime } from '../lib/labels.ts';
+import { AUDIT_FILTER_MAX_LENGTH, SEARCH_MAX_LENGTH } from '../lib/limits.ts';
 
 // Пользователи (§11): поиск по Telegram id или username, статус доступа — только чтение.
 // Платежи и согласия — этап 5; ручные действия (продлить, вернуть платёж) — там же.
@@ -35,6 +36,7 @@ export function UserList() {
           <Input.Search
             allowClear
             placeholder="Telegram id или @username"
+            maxLength={SEARCH_MAX_LENGTH}
             style={{ width: 320 }}
             onSearch={() => searchFormProps.form?.submit()}
           />
@@ -161,12 +163,18 @@ export function AuditList() {
     <List>
       <Form {...searchFormProps} layout="inline" style={{ marginBottom: 16, rowGap: 8 }}>
         <Form.Item name="entity">
-          <Input allowClear placeholder="Сущность (products, suppliers…)" style={{ width: 260 }} />
+          <Input
+            allowClear
+            placeholder="Сущность (products, suppliers…)"
+            maxLength={AUDIT_FILTER_MAX_LENGTH}
+            style={{ width: 260 }}
+          />
         </Form.Item>
         <Form.Item name="entity_id">
           <Input.Search
             allowClear
             placeholder="id записи"
+            maxLength={AUDIT_FILTER_MAX_LENGTH}
             style={{ width: 320 }}
             onSearch={() => searchFormProps.form?.submit()}
           />

@@ -71,7 +71,7 @@ describe('миграции на одноразовой БД', () => {
           AND proname IN (
             'set_updated_at', 'categories_check_tree', 'supplier_categories_check_root',
             'products_before_write', 'suppliers_sync_product_tsv', 'audit_log_append_only',
-            'bump_catalog_version'
+            'bump_catalog_version', 'tiles_check_target_root'
           )
       UNION ALL
       SELECT 'extension:' || extname FROM pg_extension WHERE extname IN ('unaccent', 'pg_trgm')
@@ -113,6 +113,7 @@ describe('миграции на одноразовой БД', () => {
     'function:set_updated_at',
     'function:supplier_categories_check_root',
     'function:suppliers_sync_product_tsv',
+    'function:tiles_check_target_root',
     'ts_config:ru',
   ];
 

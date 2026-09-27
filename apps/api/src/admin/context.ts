@@ -7,8 +7,11 @@ import type { AdminConfig } from './config.ts';
 import type { AdminGuard } from './guard.ts';
 import type { AdminSessionStore } from './session.ts';
 
-/** Подпись запросов браузера к S3 (Uppy, §11): `createS3Client(…)` из `@tema/storage/s3`. */
-export type UploadSigner = Pick<S3Client, 'presign'>;
+/**
+ * Подпись запросов браузера к S3 (Uppy, §11) и проверка размера multipart перед сборкой:
+ * `createS3Client(…)` из `@tema/storage/s3`.
+ */
+export type UploadSigner = Pick<S3Client, 'presign' | 'listParts' | 'abortMultipartUpload'>;
 
 /**
  * Зависимости admin API, которых нет в общем контексте маршрутов (src/app.ts). Их собирает

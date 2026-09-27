@@ -1,4 +1,5 @@
 import { adminLoginRoute, adminLogoutRoute, adminMeRoute } from '@tema/contracts';
+import type { FastifyRequest } from 'fastify';
 import { writeAudit } from '../catalog/writer-support.ts';
 import { ApiError } from '../errors.ts';
 import type { AdminRouteModule } from './context.ts';
@@ -10,7 +11,8 @@ import { openTotpSecret, verifyTotp } from './totp.ts';
 
 // Вход в админку (PLAN §11): email + пароль (argon2) + TOTP. Любая ошибка — 401
 // `invalid_credentials` без уточнения причины; причина — только в `audit_log` (виден роли admin).
-// Перебор ограничивают счётчики в Valkey (login-limiter.ts) — 429 с Retry-After.
+// Перебор ограничивают счётчики в Valkey (login-limiter.ts): по паре (email, IP) и по IP —
+// 429 с Retry-After; неудачи по email со всех адресов — только журнал на пороге.
 // Пароль, код TOTP и cookie не логируются: тело запроса Fastify не пишет в лог, а поля
 // `password`, `totp` и заголовки cookie вырезает redaction логгера (src/logger.ts).
 
@@ -23,7 +25,13 @@ export const adminAuthRoutes: AdminRouteModule = (app, ctx) => {
   const { db, config, sessions, now } = ctx;
   const limiter = createLoginLimiter(ctx.valkey, config.login);
 
-  async function fail(adminId: string | null, ip: string, reason: LoginFailure): Promise<never> {
+  async function fail(
+    request: FastifyRequest,
+    email: string,
+    adminId: string | null,
+    ip: string,
+    reason: LoginFailure,
+  ): Promise<never> {
     await writeAudit(
       db,
       { adminId, ip },
@@ -34,6 +42,26 @@ export const adminAuthRoutes: AdminRouteModule = (app, ctx) => {
         diff: { reason },
       },
     );
+    if (await limiter.failed(email)) {
+      // Много неудач на один email с разных адресов: вход не блокируем (иначе админа можно
+      // отключить извне), а сообщаем — журнал и предупреждение в лог для алерта (§13.4).
+      // Email в лог не пишем: только id админа, если email его.
+      const failures = config.login.alertFailuresPerEmail;
+      await writeAudit(
+        db,
+        { adminId: null, ip },
+        {
+          action: 'login_failures_threshold',
+          entity: AUTH_AUDIT_ENTITY,
+          entityId: adminId,
+          diff: { failures, window_s: config.login.windowSeconds },
+        },
+      );
+      request.log.warn(
+        { adminId, failures, windowSeconds: config.login.windowSeconds },
+        'admin login: много неудачных входов на один email',
+      );
+    }
     throw new ApiError('invalid_credentials', 'Неверный email, пароль или код');
   }
 
@@ -67,9 +95,9 @@ export const adminAuthRoutes: AdminRouteModule = (app, ctx) => {
         admin?.password_hash ?? (await dummyPasswordHash()),
         password,
       );
-      if (admin === undefined) return fail(null, ip, 'unknown_email');
-      if (!passwordOk) return fail(admin.id, ip, 'password');
-      if (!admin.is_active) return fail(admin.id, ip, 'inactive');
+      if (admin === undefined) return fail(request, email, null, ip, 'unknown_email');
+      if (!passwordOk) return fail(request, email, admin.id, ip, 'password');
+      if (!admin.is_active) return fail(request, email, admin.id, ip, 'inactive');
 
       const at = now();
       const step = verifyTotp({
@@ -78,7 +106,7 @@ export const adminAuthRoutes: AdminRouteModule = (app, ctx) => {
         at,
         lastStep: admin.totp_last_step,
       });
-      if (step === null) return fail(admin.id, ip, 'totp');
+      if (step === null) return fail(request, email, admin.id, ip, 'totp');
 
       // Шаг TOTP «занимается» условным UPDATE: из двух параллельных входов с одним кодом
       // пройдёт один (RFC 6238 §5.2).
@@ -105,9 +133,9 @@ export const adminAuthRoutes: AdminRouteModule = (app, ctx) => {
         }
         return claimed;
       });
-      if (signedIn === undefined) return fail(admin.id, ip, 'totp_replay');
+      if (signedIn === undefined) return fail(request, email, admin.id, ip, 'totp_replay');
 
-      await limiter.succeeded(email);
+      await limiter.succeeded(email, ip);
       const { token } = await sessions.create(signedIn.id);
       reply.header('set-cookie', sessionCookie(token, config.sessionMaxAgeSeconds));
       reply.header('cache-control', 'no-store');

@@ -30,6 +30,8 @@ export const adminCategorySchema = z.object({
   title: z.string(),
   /** Пресет `thumb` (§5.4); `null` — плейсхолдер [9299]. */
   image: imageSourcesSchema.nullable(),
+  /** Загрузка картинки ждёт обработки (`image_upload_key`): индикатор «Обрабатывается». */
+  image_pending: z.boolean(),
   sort_order: z.int(),
   is_active: z.boolean(),
   /** Товаров в подкатегории (для корневой — во всех её подкатегориях): удалить можно только пустую. */
@@ -80,6 +82,8 @@ export const adminTileSchema = z.object({
   title: z.string(),
   /** Пресет `tile`; `null` — плейсхолдер до бренд-ассетов (§19 п. 25). */
   image: imageSourcesSchema.nullable(),
+  /** Загрузка картинки ждёт обработки (`image_upload_key`). */
+  image_pending: z.boolean(),
   target_type: tileTargetTypeSchema,
   /** Только для `category`. */
   target_id: uuidSchema.nullable(),

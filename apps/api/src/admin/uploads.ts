@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { adminUploadSignRoute, type UploadSignResponse } from '@tema/contracts';
+import {
+  adminUploadSignRoute,
+  UPLOAD_MAX_BYTES,
+  UPLOAD_MAX_PARTS,
+  type UploadSignResponse,
+} from '@tema/contracts';
 import type { S3PresignRequest } from '@tema/storage';
 import { ApiError } from '../errors.ts';
 import type { AdminRouteModule } from './context.ts';
@@ -14,6 +19,16 @@ import { AdminApiError } from './errors.ts';
 // картинки, а браузер обязан прислать ровно его (Uppy берёт заголовок из ответа подписи).
 // Содержимое (что это действительно картинка, размер, мегапиксели) проверяет `images.process`.
 // Подписанный URL (X-Amz-Signature) уходит только в тело ответа: тела Fastify не логирует.
+//
+// Размер на стороне S3 (ревью безопасности этапа 1): Content-Length в подпись пока не входит
+// (@uppy/aws-s3 не передаёт размер в `signRequest`, подпись заголовка — в @tema/storage), поэтому
+// здесь ограничено то, что видно admin API: номер части — не больше `UPLOAD_MAX_PARTS` (схема
+// тела), а `complete_multipart` подписывается, только если загруженные части вместе не больше
+// `UPLOAD_MAX_BYTES`; иначе загрузка отменяется на сервере (части удаляет S3) и ответ — 400.
+// Это защита от ошибки клиента, а не гарантия размера: подписанный URL части живёт 900 с, и
+// после проверки часть можно перезалить тем же URL большим телом, а подпись complete к ETag
+// частей не привязана. Предел держат worker (объект больше `IMAGE_MAX_UPLOAD_BYTES` — failed
+// `too_large`) и lifecycle бакета (ниже); квота бакета — [уточнить] у провайдера.
 
 /** Форматы, которые принимает `images.process` (apps/worker/src/images/pipeline.ts). */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -27,8 +42,24 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   tiff: 'image/tiff',
 };
 
-/** Префикс исходных загрузок: lifecycle бакета чистит его, worker пишет в `images/` (§10). */
+/**
+ * Префикс исходных загрузок: worker пишет обработанные копии в `images/` (§10), а исходники
+ * удаляет правило lifecycle бакета — `uploads/` старше 7 дней [уточнить], незавершённые multipart
+ * старше 1 дня (применено в обоих бакетах; infra/deploy/README.md, «Бакет фото»).
+ */
 export const UPLOADS_PREFIX = 'uploads/';
+
+/**
+ * Пределы загрузки (32 МиБ, до 7 частей multipart) — в контракте (@tema/contracts,
+ * admin/uploads.ts): номер части больше `UPLOAD_MAX_PARTS` отклоняет схема тела (400).
+ */
+export { UPLOAD_MAX_BYTES, UPLOAD_MAX_PARTS };
+
+/** HTTP-статус `S3Error` из @tema/storage/s3 (поле `status`). */
+function statusOf(error: Error): number | undefined {
+  const status: unknown = (error as { status?: unknown }).status;
+  return typeof status === 'number' ? status : undefined;
+}
 
 /** UUIDv7 (RFC 9562): время в первых 48 битах — ключи загрузок сортируются по времени. */
 export function uuidv7(now: Date): string {
@@ -77,6 +108,7 @@ export const adminUploadRoutes: AdminRouteModule = (app, ctx) => {
           break;
         }
         case 'upload_part':
+          // part_number ≤ UPLOAD_MAX_PARTS проверила схема тела (uploadSignBodySchema).
           key = body.key;
           presign = {
             operation: 'upload_part',
@@ -85,7 +117,32 @@ export const adminUploadRoutes: AdminRouteModule = (app, ctx) => {
             partNumber: body.part_number,
           };
           break;
-        case 'complete_multipart':
+        case 'complete_multipart': {
+          const parts = await uploads.listParts(body.key, body.upload_id).catch((err: unknown) => {
+            // NoSuchUpload: загрузки с таким id нет (отменена или чужой id) — ошибка запроса.
+            if (err instanceof Error && err.name === 'S3Error' && statusOf(err) === 404) {
+              throw new AdminApiError('bad_request', 'Загрузка не найдена', {
+                upload_id: 'загрузка не найдена',
+              });
+            }
+            throw err;
+          });
+          const total = parts.reduce((sum, part) => sum + (part.size ?? 0), 0);
+          if (parts.length > UPLOAD_MAX_PARTS || total > UPLOAD_MAX_BYTES) {
+            // Части уже лежат в бакете: отменяем загрузку сами, не дожидаясь lifecycle.
+            await uploads.abortMultipartUpload(body.key, body.upload_id);
+            request.log.warn(
+              { key: body.key, parts: parts.length, bytes: total },
+              'uploads/sign: multipart больше предела, загрузка отменена',
+            );
+            throw new AdminApiError('bad_request', 'Файл слишком большой', {
+              upload_id: `файл до ${UPLOAD_MAX_BYTES / 1024 / 1024} МБ`,
+            });
+          }
+          key = body.key;
+          presign = { operation: body.operation, key, uploadId: body.upload_id };
+          break;
+        }
         case 'abort_multipart':
         case 'list_parts':
           key = body.key;

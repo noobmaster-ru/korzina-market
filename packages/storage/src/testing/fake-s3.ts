@@ -84,6 +84,11 @@ function xmlError(res: ServerResponse, status: number, code: string, message: st
   res.end(body);
 }
 
+/** Адрес fake-S3, по которому обратился клиент (заголовок Host), — для `Location`. */
+function endpointOf(headers: Readonly<Record<string, string | undefined>>): string {
+  return `http://${headers.host ?? '127.0.0.1'}`;
+}
+
 function xmlOk(res: ServerResponse, body: string): void {
   res.writeHead(200, { 'content-type': 'application/xml' });
   res.end(`<?xml version="1.0" encoding="UTF-8"?>${body}`);
@@ -272,9 +277,12 @@ export async function createFakeS3(options: FakeS3Options = {}): Promise<FakeS3>
           etag,
         });
         uploads.delete(uploadId);
+        // Location — как у S3 при path-style: без него S3mini из @uppy/aws-s3 6 считает
+        // загрузку неудачной («CompleteMultipartUpload response missing Location or Key»).
+        const location = `${endpointOf(headers)}/${[bucket, ...key.split('/')].map(encodeURIComponent).join('/')}`;
         xmlOk(
           res,
-          `<CompleteMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${escapeXmlText(key)}</Key><ETag>&quot;${etag}&quot;</ETag></CompleteMultipartUploadResult>`,
+          `<CompleteMultipartUploadResult><Location>${escapeXmlText(location)}</Location><Bucket>${bucket}</Bucket><Key>${escapeXmlText(key)}</Key><ETag>&quot;${etag}&quot;</ETag></CompleteMultipartUploadResult>`,
         );
         return 200;
       }

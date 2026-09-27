@@ -62,10 +62,14 @@ describe('login', () => {
     expect(result.error?.message).toBe('Неверный email, пароль или код из приложения');
   });
 
-  it('перебор — 429', async () => {
-    const { auth } = setup(() => apiError(429, 'rate_limited'));
+  it('перебор — 429: срок блокировки из Retry-After', async () => {
+    const { auth } = setup(() => {
+      const response = apiError(429, 'rate_limited');
+      response.headers.set('Retry-After', '840');
+      return response;
+    });
     const result = await auth.login({ email: admin.email, password: 'x', totp: '111111' });
-    expect(result.error?.message).toMatch(/Слишком много запросов/);
+    expect(result.error?.message).toBe('Слишком много попыток — повторите через 14 мин');
   });
 });
 

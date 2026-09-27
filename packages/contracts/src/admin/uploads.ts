@@ -19,6 +19,18 @@ import { adminErrorResponses, CATALOG_ROLES, uploadKeySchema } from './common.ts
 /** Ключ, предложенный Uppy для новой загрузки: сервер берёт только расширение. */
 const proposedKeySchema = z.string().min(1).max(512);
 
+/**
+ * Предел исходника — тот же, что у `images.process` (IMAGE_MAX_UPLOAD_BYTES,
+ * apps/worker/src/images/pipeline.ts): больший файл worker всё равно не прочитает.
+ */
+export const UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
+
+/** Минимальная часть multipart у S3 и Uppy (кроме последней) — 5 МиБ. */
+export const UPLOAD_PART_MIN_BYTES = 5 * 1024 * 1024;
+
+/** Частей multipart на один файл: `UPLOAD_MAX_BYTES` частями по 5 МиБ — 7. */
+export const UPLOAD_MAX_PARTS = Math.ceil(UPLOAD_MAX_BYTES / UPLOAD_PART_MIN_BYTES);
+
 export const uploadSignBodySchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('put_object'), key: proposedKeySchema }),
   z.object({ operation: z.literal('create_multipart'), key: proposedKeySchema }),
@@ -26,8 +38,16 @@ export const uploadSignBodySchema = z.discriminatedUnion('operation', [
     operation: z.literal('upload_part'),
     key: uploadKeySchema,
     upload_id: z.string().min(1).max(1024),
-    /** 1…10000 (лимит S3). */
-    part_number: z.int().min(1).max(10_000),
+    /**
+     * 1…`UPLOAD_MAX_PARTS` (у S3 — до 10000): файл больше `UPLOAD_MAX_BYTES` не подписываем.
+     * Сумму частей API проверяет ещё раз перед `complete_multipart` (apps/api admin/uploads.ts).
+     */
+    part_number: z
+      .int()
+      .min(1)
+      .max(UPLOAD_MAX_PARTS, {
+        error: `не больше ${UPLOAD_MAX_PARTS} частей (файл до ${UPLOAD_MAX_BYTES / 1024 / 1024} МБ)`,
+      }),
   }),
   z.object({
     operation: z.literal('complete_multipart'),

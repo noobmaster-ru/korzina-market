@@ -1,6 +1,11 @@
 import { reorderBodySchema } from '@tema/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildCategoryTree, categoryTreeOptions } from '../src/lib/categories.ts';
+import {
+  buildCategoryTree,
+  categoryDeleteBlockers,
+  categoryTreeOptions,
+  rootCategoryOptions,
+} from '../src/lib/categories.ts';
 import {
   bySortOrder,
   moveItem,
@@ -76,6 +81,7 @@ describe('bySortOrder', () => {
 describe('дерево категорий', () => {
   const base = {
     image: null,
+    image_pending: false,
     is_active: true,
     product_count: 0,
     created_at: '2026-09-27T00:00:00.000Z',
@@ -104,5 +110,23 @@ describe('дерево категорий', () => {
     expect(options[1]?.children?.[0]).toEqual({ value: 'sub-3', title: 'Зерно (выключена)' });
     const any = categoryTreeOptions(buildCategoryTree(categories));
     expect(any[0]?.selectable).toBe(true);
+  });
+
+  it('цель плитки и родитель подкатегории — только корневые', () => {
+    expect(rootCategoryOptions(buildCategoryTree(categories))).toEqual([
+      { value: 'root-1', label: 'Чай' },
+      { value: 'root-2', label: 'Кофе' },
+    ]);
+  });
+
+  it('удалить нельзя, если есть товары, подкатегории или плитка (иначе 409)', () => {
+    expect(categoryDeleteBlockers({ product_count: 0 }, 0, 0)).toEqual([]);
+    expect(categoryDeleteBlockers({ product_count: 0 }, 0, 1)).toEqual([
+      'плитки, которые ведут сюда (1)',
+    ]);
+    expect(categoryDeleteBlockers({ product_count: 3 }, 2, 0)).toEqual([
+      'товары (3)',
+      'подкатегории (2)',
+    ]);
   });
 });

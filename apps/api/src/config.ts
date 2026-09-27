@@ -51,6 +51,14 @@ const trustProxySchema = z
     return entries;
   });
 
+/**
+ * Лимит bootstrap в минуту на личность платформы (§6.4, src/routes/bootstrap.ts). [уточнить]
+ * Клиент зовёт bootstrap на старте, на 401 и при возврате в приложение (§6.1 п. 3, шторка
+ * оплаты) — 20 в минуту с запасом; без лимита каждый вызов с одной initData (живёт 24 ч)
+ * заводит сессию на 24 ч и пишет в БД.
+ */
+export const BOOTSTRAP_RATE_LIMIT_PER_MIN = 20;
+
 const databaseUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
 const hexSchema = z.string().regex(/^(?:[0-9a-fA-F]{2})+$/, 'ожидается hex-строка');
 const logLevelSchema = optionalEnv(z.enum(LOG_LEVELS).default('info'));
@@ -61,12 +69,17 @@ const apiEnvSchema = z.object({
   API_PORT: optionalEnv(z.coerce.number().int().min(1).max(65_535).default(3000)),
   DATABASE_URL: databaseUrlSchema,
   VALKEY_URL: z.url({ protocol: /^rediss?$/ }),
+  // Отдельный Valkey для кэша каталога (allkeys-lru, без AOF): вытеснение не трогает сессии и
+  // лимиты в VALKEY_URL (src/app.ts, `cacheValkey`). Пусто — кэш в VALKEY_URL.
+  CATALOG_CACHE_VALKEY_URL: optionalEnv(z.url({ protocol: /^rediss?$/ }).optional()),
   // Формат токена BotFather: `<id бота>:<секрет>`.
   BOT_TOKEN: z.string().regex(/^\d+:[\w-]{30,}$/, 'ожидается токен бота вида <id>:<secret>'),
   // Порог auth_date initData, по умолчанию 24 ч (§6.1).
   INIT_DATA_MAX_AGE_S: positiveInt(86_400),
   // Скользящий TTL сессии в Valkey, по умолчанию 24 ч (§6.1).
   SESSION_TTL_S: positiveInt(86_400),
+  // Лимит bootstrap в минуту на пользователя платформы (§6.4) [уточнить], по умолчанию 20.
+  BOOTSTRAP_RATE_LIMIT_PER_MIN: positiveInt(BOOTSTRAP_RATE_LIMIT_PER_MIN),
   TRUST_PROXY: optionalEnv(trustProxySchema),
   // Подпись URL картинок imgproxy (§5.4): ключ и соль — hex, источник — local:/// или s3://<bucket>/.
   IMGPROXY_KEY: hexSchema,
@@ -82,9 +95,12 @@ export interface ApiConfig {
   readonly port: number;
   readonly databaseUrl: string;
   readonly valkeyUrl: string;
+  /** Valkey кэша каталога; `null` — кэш в `valkeyUrl`. */
+  readonly catalogCacheValkeyUrl: string | null;
   readonly botToken: string;
   readonly initDataMaxAgeSeconds: number;
   readonly sessionTtlSeconds: number;
+  readonly bootstrapRateLimitPerMin: number;
   /** Пустой список — прокси не доверяем (dev без Caddy). */
   readonly trustProxy: readonly string[];
   /** Подпись URL imgproxy (§5.4): `createImgproxySigner` из @tema/storage. */
@@ -112,9 +128,11 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     port: data.API_PORT,
     databaseUrl: data.DATABASE_URL,
     valkeyUrl: data.VALKEY_URL,
+    catalogCacheValkeyUrl: data.CATALOG_CACHE_VALKEY_URL ?? null,
     botToken: data.BOT_TOKEN,
     initDataMaxAgeSeconds: data.INIT_DATA_MAX_AGE_S,
     sessionTtlSeconds: data.SESSION_TTL_S,
+    bootstrapRateLimitPerMin: data.BOOTSTRAP_RATE_LIMIT_PER_MIN,
     trustProxy: data.TRUST_PROXY,
     imgproxy: {
       key: data.IMGPROXY_KEY,

@@ -10,7 +10,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // pg-boss можно проверить только здесь (в apps/api зависимости pg-boss пока нет).
 import { pgBossCatalogJobs } from '../../api/src/catalog/writer-jobs.ts';
 import type { ImagesProcessOutcome } from '../src/images/process-job.ts';
-import { IMAGES_PROCESS_QUEUE_OPTIONS, registerImagesProcess } from '../src/jobs/images-process.ts';
+import {
+  attemptOf,
+  diedWithoutHeartbeat,
+  IMAGES_PROCESS_DEAD_QUEUE,
+  IMAGES_PROCESS_QUEUE_OPTIONS,
+  registerImagesProcess,
+} from '../src/jobs/images-process.ts';
 import {
   createFakeImgcache,
   type FakeImgcache,
@@ -22,7 +28,8 @@ import {
 
 // images.process целиком: задача ставится в транзакции Kysely через pg-boss 12
 // (`send(..., { db })`), воркер pg-boss её забирает, фото становится ready, пресеты прогреты.
-// Ошибка в транзакции — ни строки фото, ни задачи.
+// Ошибка в транзакции — ни строки фото, ни задачи. Задача, упавшая окончательно, уходит в
+// очередь недоставленных, и её обработчик дочищает цель.
 
 const queue = JOB_QUEUES.imagesProcess;
 let testDb: TestDatabase;
@@ -91,14 +98,17 @@ async function imageStatus(id: string): Promise<string | undefined> {
 }
 
 describe('images.process через pg-boss', () => {
-  it('настройки очереди: повторы с экспонентой, срок попытки', async () => {
+  it('настройки очереди: повторы с экспонентой, срок попытки, heartbeat, недоставленные', async () => {
     const info = await boss.getQueue(queue);
     expect(info).toMatchObject({
       retryLimit: IMAGES_PROCESS_QUEUE_OPTIONS.retryLimit,
       retryDelay: IMAGES_PROCESS_QUEUE_OPTIONS.retryDelay,
       retryBackoff: true,
       expireInSeconds: IMAGES_PROCESS_QUEUE_OPTIONS.expireInSeconds,
+      heartbeatSeconds: 30,
+      deadLetter: IMAGES_PROCESS_DEAD_QUEUE,
     });
+    expect(await boss.getQueue(IMAGES_PROCESS_DEAD_QUEUE)).toMatchObject({ retryLimit: 5 });
   });
 
   it('задача в транзакции API → после COMMIT воркер обрабатывает фото', async () => {
@@ -152,5 +162,71 @@ describe('images.process через pg-boss', () => {
     expect(imageId).not.toBe('');
     expect(await imageStatus(imageId)).toBeUndefined();
     expect(await boss.findJobs(queue, { data: { image_id: imageId } })).toEqual([]);
+  });
+
+  it('повторы исчерпаны — задача в очереди недоставленных, фото failed', async () => {
+    fake.failNext(1_000);
+    const image = await testDb.db
+      .insertInto('product_images')
+      .values({ product_id: productId, upload_key: 'uploads/e2e.jpg' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    // Без повторов: первая же попытка — последняя.
+    await boss.send(queue, { target: 'product_image', image_id: image.id }, { retryLimit: 0 });
+
+    await expect
+      .poll(() => imageStatus(image.id), { timeout: 20_000, interval: 200 })
+      .toBe('failed');
+    fake.failNext(0);
+    // Фото уже помечено на последней попытке — обработчик недоставленных его не трогает.
+    await expect
+      .poll(
+        async () =>
+          (await boss.findJobs(IMAGES_PROCESS_DEAD_QUEUE, { data: { image_id: image.id } }))[0],
+        { timeout: 20_000, interval: 200 },
+      )
+      .toMatchObject({
+        state: 'completed',
+        output: { status: 'skipped', reason: 'not_pending' },
+        sourceName: queue,
+      });
+  }, 60_000);
+
+  it('недоставленная задача с pending-фото (процесс умер) — фото failed', async () => {
+    const image = await testDb.db
+      .insertInto('product_images')
+      .values({ product_id: productId, upload_key: 'uploads/e2e.jpg' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await boss.send(IMAGES_PROCESS_DEAD_QUEUE, { target: 'product_image', image_id: image.id });
+    await expect
+      .poll(() => imageStatus(image.id), { timeout: 20_000, interval: 200 })
+      .toBe('failed');
+  }, 40_000);
+});
+
+describe('итог прошлой попытки', () => {
+  const heartbeat = { value: { message: 'job heartbeat timeout' } };
+  const signal = new AbortController().signal;
+
+  it('снятие по heartbeat — процесс умер; остальные сбои — обычный повтор', () => {
+    expect(diedWithoutHeartbeat(heartbeat)).toBe(true);
+    expect(diedWithoutHeartbeat({ value: { message: 'job timed out' } })).toBe(false);
+    expect(diedWithoutHeartbeat({ value: 'pg-boss shut down while active' })).toBe(false);
+    expect(diedWithoutHeartbeat({ message: 'S3 503' })).toBe(false);
+    expect(diedWithoutHeartbeat(null)).toBe(false);
+  });
+
+  it('первая попытка не наследует output; последняя — по retryLimit', () => {
+    expect(attemptOf({ retryCount: 0, retryLimit: 5, output: heartbeat, signal })).toEqual({
+      lastAttempt: false,
+      previousAttemptDied: false,
+      signal,
+    });
+    expect(attemptOf({ retryCount: 5, retryLimit: 5, output: heartbeat, signal })).toEqual({
+      lastAttempt: true,
+      previousAttemptDied: true,
+      signal,
+    });
   });
 });

@@ -69,7 +69,8 @@ describe('bootstrap: новый пользователь на пустом ка�
         period_days: 30,
         trial_days: 30,
       },
-      methods: ['yookassa', 'stars'],
+      // Флаги оплаты по умолчанию выключены (миграция settings_and_admin, §20).
+      methods: [],
       email_form_required: true,
     });
   });

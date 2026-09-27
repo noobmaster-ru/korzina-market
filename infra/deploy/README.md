@@ -14,7 +14,7 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 |---|---|
 | `infra/docker/Dockerfile` | образы `api`, `bot`, `worker` (Node 24 alpine, non-root, prod node_modules) и `caddy` (статика Mini App и лендинга, Caddyfile, CSP) |
 | `infra/compose.prod.yaml` | сервисы прода и staging; наружу открыт только Caddy (80, 443/tcp+udp) |
-| `infra/caddy/Caddyfile.prod` | `<domain>`, `app.<domain>` (SPA + `/api` `/img` `/pay`), `admin.<domain>` (заглушка), `:9180` (метрики, только внутри сети compose) |
+| `infra/caddy/Caddyfile.prod` | `<domain>`, `app.<domain>` (SPA + `/api` `/img` `/pay`), `admin.<domain>` (SPA админки + `/api/admin/*`, CSP с nonce, опциональный IP allowlist — [«Админка»](#админка)), `:9180` (метрики, только внутри сети compose) |
 | `infra/deploy/<env>.env` | несекретные настройки окружения: домен, registry, S3, лимиты ресурсов |
 | `infra/secrets/<env>.env` | секреты, sops + age ([README](../secrets/README.md)) |
 | `infra/deploy/bundle.sh` | собирает каталог релиза для сервера |
@@ -71,7 +71,7 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 7. **Базовые образы.** valkey, nginx и imgproxy тянутся с Docker Hub и ghcr.io — из РФ это ненадёжно (§13.3). Варианты:
    - `"registry-mirrors": ["https://mirror.gcr.io"]` в `daemon.json` (только для Docker Hub);
    - указать `VALKEY_IMAGE`, `NGINX_IMAGE`, `IMGPROXY_IMAGE` на зеркало в `infra/deploy/<env>.env` [уточнить: какое зеркало доступно].
-8. **DNS:** A/AAAA-записи `<domain>`, `app.<domain>`, `admin.<domain>` → IP сервера. Сертификаты Let's Encrypt Caddy выпускает сам (HTTP-01 и TLS-ALPN, нужны порты 80/443).
+8. **DNS:** A/AAAA-записи `<domain>`, `app.<domain>`, `admin.<domain>` → IP сервера. Сертификаты Let's Encrypt Caddy выпускает сам через DNS-01 (API Timeweb DNS, секрет `TIMEWEB_DNS_TOKEN`): HTTP-01 и TLS-ALPN на части подсетей Timeweb не проходят (`Caddyfile.prod`, отклонение от §13.1).
 9. **Бэкапы:** таймеры systemd из `infra/backup` — по порядку из [infra/backup/README.md](../backup/README.md), раздел «Установка на хост»: переменные и секреты, первый деплой (он же проверяет архив WAL-G), `install.sh`, первая копия. `infra/backup` в релиз (`bundle.sh`) не входит намеренно: юниты ставятся на хост один раз через `sudo` и деплоем не обновляются, а копия в каждом релизе выглядела бы так, будто обновляются. Имя compose-проекта на сервере — `tema-<env>` (`tema-staging`, `tema-prod`).
 10. **Сеть compose** `tema-<env>_default`: подсеть `DOCKER_SUBNET`, динамические адреса — только из `DOCKER_IP_RANGE` (верхняя половина), статический `CADDY_IP` — вне этого диапазона. Иначе после перезагрузки хоста адрес Caddy может занять другой контейнер (особенно с мониторингом в той же сети), и Caddy не стартует. `deploy.sh` проверяет это при каждом запуске. IPAM существующей сети Docker не меняет: если сеть создана со старыми настройками, её нужно пересоздать (`deploy.sh compose down`, предварительно остановив мониторинг, затем деплой).
 
@@ -118,7 +118,11 @@ current/deploy/deploy.sh infra                     # пересоздать post
 current/deploy/deploy.sh compose exec -T postgres tema-walg-check   # архив WAL-G пишется? (deploy и infra делают это сами)
 PULL=0 releases/<sha>/deploy/deploy.sh deploy      # образы уже загружены через docker load
 current/deploy/deploy.sh monitoring up -d          # мониторинг (infra/monitoring) — см. ниже
+current/deploy/deploy.sh compose run --rm --no-deps migrate node dist/seed.js       # сиды каталога, разово (ниже)
+current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <email> --role admin   # админ: только exec, см. «Админка»
 ```
+
+**Сиды каталога** (плитки, категории, FAQ, тариф, настройки; этап 1.7) запускаются разово на окружение. Они заполняют только пустые таблицы и правки из админки не затирают. Флаги оплаты по умолчанию выключены (миграция и сид, §8.2, §20): их включают в админке, когда способ оплаты готов.
 
 ### Мониторинг
 
@@ -145,9 +149,85 @@ tar -C /tmp/rel -czf - . | ssh deploy@<host> "mkdir -p /opt/tema/staging/release
 ssh deploy@<host> /opt/tema/staging/releases/<sha>/deploy/deploy.sh deploy
 ```
 
+## Админка
+
+`admin.<domain>`: SPA `apps/admin` и admin API `/api/admin/*` на одном origin (§11, `Caddyfile.prod`). Подробнее про CSP и CORS бакета — [apps/admin/README.md](../../apps/admin/README.md).
+
+### Администраторы
+
+Админов заводит скрипт `admin-create` (`apps/api/scripts/admin-create.ts`, в образе api — `dist/admin-create.js`). На сервере его запускают **в работающем контейнере `api-1`** через `exec`:
+
+```sh
+cd /opt/tema/<env>
+current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <email> --role admin|moderator
+current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <email> --role admin --generate-password
+current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <email> --role moderator --reset   # потерян телефон
+```
+
+- В `api-1` уже есть всё окружение скрипта: `DATABASE_URL`, `ADMIN_TOTP_KEY` (секрет TOTP шифруется, как у API), `VALKEY_URL` (`--reset` завершает открытые сессии) и `APP_DOMAIN` (подпись `admin.<domain>` в аутентификаторе). Если `api-1` сейчас перезапускается, подойдёт `api-2`.
+- Пароль вводится скрытно, дважды: `compose exec` по умолчанию выделяет терминал. С `--generate-password` скрипт придумывает пароль сам и печатает его один раз.
+- Секрет TOTP печатается один раз: otpauth-URI и строка для ручного ввода. Их нужно сразу добавить в приложение-аутентификатор.
+- **Только `exec`, не `compose run`** (в том числе не `… run --rm migrate node dist/admin-create.js`). Stdout контейнера из `run` пишется в его лог (json-file), а Alloy забирает логи всех контейнеров хоста в Loki (§13.4). Секрет TOTP и сгенерированный пароль лежали бы в Loki весь срок хранения логов. Вывод `exec` в лог контейнера не попадает: это проверено при ревью этапа 1 (Loki 3.7.8, Alloy 1.20.0, конфиг проекта). Правила маскирования в `infra/monitoring/alloy/config.alloy` ловят этот вывод, но это страховка, а не способ запуска.
+
+### Ключ TOTP
+
+`ADMIN_TOTP_KEY` (секрет sops, [infra/secrets/README.md](../secrets/README.md)) обязателен. Без него `docker compose config` в `deploy.sh` падает: в `compose.prod.yaml` стоит `${ADMIN_TOTP_KEY:?}`. API шифрует этим ключом секреты TOTP в `admin_users` (AES-256-GCM). Без ключа секреты лежали бы в БД открытым текстом, и дамп или бэкап БД выдал бы второй фактор. Ключ задают до создания первого админа. Если сменить ключ после этого, вход таких админов отвечает 500, пока каждому не выполнят `--reset`.
+
+### IP allowlist
+
+`ADMIN_IP_ALLOWLIST` в `infra/deploy/<env>.env` — IP или CIDR через пробел, например `203.0.113.0/24 198.51.100.7`. Пусто — вход с любого адреса. Значение читают двое:
+- Caddy: `remote_ip` на сайте `admin.<domain>`, первый рубеж (404);
+- admin API: второй рубеж (403).
+
+Запятая тоже допустима: API её принимает, а для Caddy точка входа образа (`infra/docker/caddy/entrypoint.sh`) заменяет её пробелом. `/0` не принимается («все адреса» — тогда allowlist просто не задают). `deploy.sh` при каждом запуске проверяет формат и останавливается **до** изменений. Без этой проверки ошибка в значении уронила бы Caddy целиком: все сайты, а не только админку. Проверка (`check_admin_allowlist`) повторяет правила Caddy (Go netip) и API: IPv4 без ведущих нулей, IPv6 с не больше чем одним `::` и без зоны (`%eth0`), префикс 1–32 или 1–128 без ведущих нулей и не пустой. Значение разбирается как у compose: кавычки, ` #комментарий`, `export`.
+
+## Бакет фото `tema-<env>-images` (разово)
+
+Бакет с фото каталога. В `uploads/` Uppy кладёт исходники модераторов по presigned URL (§11). Worker задачей `images.process` пишет обработанные копии в `images/` (§10), а исходники не удаляет.
+
+**CORS** — [apps/admin/README.md](../../apps/admin/README.md), «CORS бакета».
+
+**Lifecycle для `uploads/`.** Исходники нужны только до обработки: она проходит за секунды, повторы при сбоях укладываются в минуты. Хранить их дольше незачем. Кроме того, в исходниках остаётся EXIF, вплоть до геометки телефона: pipeline срезает метаданные только у копии в `images/`. Поэтому для 152-ФЗ их удаляем, чтобы не хранить лишние данные (§15). Правило:
+- объекты `uploads/` старше **7 дней** [уточнить срок] удаляются;
+- незавершённые multipart-загрузки старше **1 дня** прерываются. Это брошенные загрузки файлов больше 5 МБ, их части иначе лежат и тарифицируются бессрочно.
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "uploads-expire",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "uploads/" },
+      "Expiration": { "Days": 7 }
+    },
+    {
+      "ID": "uploads-abort-multipart",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "uploads/" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
+```
+
+Оба правила действуют **только** на префикс `uploads/`. Правило без префикса удалило бы и `images/`, то есть сам каталог.
+
+**Статус: применено** 27.09.2026 в обоих бакетах — `tema-staging-images` и `tema-prod-images` (оба правила выше). Для нового окружения или смены срока — ключом с правами на настройку бакета (панель S3 провайдера), не ключом приложения; `put` заменяет все правила бакета целиком:
+```sh
+aws s3api put-bucket-lifecycle-configuration --endpoint-url https://s3.twcstorage.ru \
+  --bucket tema-<env>-images --lifecycle-configuration file://uploads-lifecycle.json
+aws s3api get-bucket-lifecycle-configuration --endpoint-url https://s3.twcstorage.ru --bucket tema-<env>-images
+```
+Проверка после любой правки — `get-bucket-lifecycle-configuration`: два правила, у обоих `Filter.Prefix = uploads/`. Если API провайдера правило не примет — настроить в панели.
+
+Lifecycle не ограничивает размер загрузки. Admin API не подписывает номер части больше 7 и `complete_multipart` при сумме частей больше 32 МиБ, но модератор со злым умыслом может перезалить часть тем же подписанным URL (он живёт 15 минут) уже после проверки (`apps/api/src/admin/uploads.ts`). Такой объект worker отклонит (`too_large`), а lifecycle удалит его через 7 дней. Квота бакета — [уточнить] у провайдера.
+
+Срок в 7 дней меньше, чем хранится задача `images.process` в очереди (14 дней, `apps/worker/src/jobs/images-process.ts`). Если worker не обрабатывал фото дольше недели (S3 не настроен, worker лежит), задача упадёт с `missing_upload`: исходника уже нет. Тогда фото загружают заново.
+
 ## Заметки
 
 - **Ассеты Mini App прошлых релизов** копятся в томе `app_assets` 30 дней (`ASSETS_RETENTION_DAYS`). У открытого приложения старый `index.html` продолжает грузить свои чанки.
+- **Память worker.** Бюджет декодирования картинок = `WORKER_MEMORY` − 160 МБ (`IMAGE_PROCESS_RESERVE_BYTES`, `apps/worker/src/images/pipeline.ts`): staging (256m) — 96 МБ, прод (1g) — 864 МБ. Фото сверх бюджета получает failed с подсказкой уменьшить разрешение. На staging предел — примерно 11 Мп для прогрессивного JPEG, 4 Мп для AVIF (3 Мп при 10/12 битах), 12,5 Мп для PNG/WebP с альфой; обычный JPEG до 50 Мп проходит всегда. Если на staging нужны файлы крупнее, поднимите `WORKER_MEMORY` до 512m.
 - **CSP** собирается при сборке образа caddy из `apps/miniapp/dist/csp-hashes.json` (`infra/docker/caddy/gen-csp.mjs`), поэтому хеши всегда соответствуют `index.html` в том же образе.
 - **При каждом деплое пересоздаются** caddy, imgproxy и imgcache: это доли секунды недоступности статики и `/img`. Кэш картинок живёт в томе и не теряется.
 - **Мониторинг** (Prometheus, Grafana, Loki, GlitchTip) — отдельный compose в `infra/monitoring`, запуск — `deploy.sh monitoring` (выше). Метрики Caddy отдаёт внутренний сайт `:9180` (`Caddyfile.prod`), его порт не публикуется; admin API Caddy наружу не открыт.

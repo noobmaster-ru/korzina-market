@@ -8,8 +8,18 @@ import type { ResourceName } from './resources.ts';
 // и этот запрос (Refine инвалидирует detail по префиксу ключа).
 //
 // Картинка обрабатывается в фоне (`images.process`, §10): после привязки (202) запись
-// перечитывается раз в POLL_MS, пока картинка не сменится (или не пройдёт WAIT_LIMIT_MS);
-// у товара — пока есть фото в статусе `pending`.
+// перечитывается раз в POLL_MS, пока загрузка ждёт обработки (`pending`: у аватара, категории и
+// плитки — `*_pending` из `*_upload_key`, у товара — фото в статусе `pending`), а без этого
+// признака — пока картинка или ревизия записи (`updated_at`) не сменится. Дольше WAIT_LIMIT_MS —
+// предупреждение `timedOut` (опрос при этом продолжается, пока загрузка ждёт обработки).
+//
+// Главный сигнал — признак ожидания: привязка (`PUT …/image|avatar`) сама пишет ожидаемую
+// загрузку в строку (CatalogWriter, миграция 20260927100300), поэтому `updated_at` меняется уже
+// при привязке, а worker снимает ожидание и после успеха, и после ошибки. Картинка и ревизия
+// нужны, когда обработка кончилась раньше первого запроса после привязки: признака уже нет, а
+// ключ обработанного файла — sha256 содержимого, и при повторной загрузке того же файла URL
+// пресета прежний; тогда конец видно по `updated_at` (worker обновляет строку и при том же
+// ключе: сбрасывает ожидание).
 
 const POLL_MS = 2_000;
 const WAIT_LIMIT_MS = 90_000;
@@ -19,7 +29,9 @@ export interface MediaRecordOptions<T> {
   id: BaseKey | undefined;
   /** Отпечаток текущей картинки (URL пресета) — по его смене видно, что обработка закончилась. */
   imageOf?: (record: T) => string | null;
-  /** Есть ли картинки в обработке (фото товара `pending`). */
+  /** Ревизия записи (`updated_at`): её смена без ожидания — тоже конец (тот же файл ещё раз). */
+  revisionOf?: (record: T) => string;
+  /** Есть ли загрузки, ждущие обработки (`*_pending`, фото товара `pending`). */
   pending?: (record: T) => boolean;
 }
 
@@ -38,9 +50,11 @@ export interface MediaRecord<T> {
 export function useMediaRecord<T extends BaseRecord>(
   options: MediaRecordOptions<T>,
 ): MediaRecord<T> {
-  const { resource, id, imageOf, pending } = options;
-  // Отпечаток картинки на момент привязки; `undefined` — ничего не ждём.
-  const [waitFrom, setWaitFrom] = useState<{ image: string | null; at: number } | undefined>();
+  const { resource, id, imageOf, revisionOf, pending } = options;
+  // Отпечаток картинки и ревизия записи на момент привязки; `undefined` — ничего не ждём.
+  const [waitFrom, setWaitFrom] = useState<
+    { image: string | null; revision: string | null; at: number } | undefined
+  >();
   const [timedOut, setTimedOut] = useState(false);
 
   const { result: record, query } = useOne<T>({
@@ -60,12 +74,19 @@ export function useMediaRecord<T extends BaseRecord>(
   });
 
   const image = record && imageOf ? imageOf(record) : null;
+  const revision = record && revisionOf ? revisionOf(record) : null;
+  const hasPending = record !== undefined && pending?.(record) === true;
 
   useEffect(() => {
-    if (waitFrom !== undefined && image !== waitFrom.image) {
+    // Пока загрузка ждёт обработки, смена ревизии (её меняет и сама привязка) — не конец.
+    if (
+      waitFrom !== undefined &&
+      !hasPending &&
+      (image !== waitFrom.image || revision !== waitFrom.revision)
+    ) {
       setWaitFrom(undefined);
     }
-  }, [image, waitFrom]);
+  }, [image, revision, hasPending, waitFrom]);
 
   useEffect(() => {
     if (waitFrom === undefined) {
@@ -83,18 +104,17 @@ export function useMediaRecord<T extends BaseRecord>(
 
   const awaitChange = useCallback(() => {
     setTimedOut(false);
-    setWaitFrom({ image, at: Date.now() });
+    setWaitFrom({ image, revision, at: Date.now() });
     void query.refetch();
-  }, [image, query]);
-
-  const hasPending = record !== undefined && pending?.(record) === true;
+  }, [image, revision, query]);
 
   return {
     record,
     isLoading: query.isLoading,
     awaitChange,
     processing: waitFrom !== undefined || hasPending,
-    timedOut,
+    // Ожидание кончилось после предупреждения — оно больше не нужно.
+    timedOut: timedOut && (pending === undefined || hasPending),
     refetch: query.refetch,
   };
 }

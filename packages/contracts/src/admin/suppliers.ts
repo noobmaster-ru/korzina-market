@@ -10,6 +10,7 @@ import {
   adminSearchSchema,
   attachUploadBodySchema,
   CATALOG_ROLES,
+  contactWarningSchema,
   imageProcessingResponseSchema,
   queryBooleanSchema,
   reorderBodySchema,
@@ -39,6 +40,8 @@ export const adminSupplierSchema = z.object({
   description: z.string().nullable(),
   /** Пресет `supplier-hero` (портрет, ширина по пропорциям); `null` — иконка магазина. */
   avatar: photoSchema.nullable(),
+  /** Загрузка аватара ждёт обработки (`avatar_upload_key`): индикатор «Обрабатывается». */
+  avatar_pending: z.boolean(),
   sort_order: z.int(),
   is_active: z.boolean(),
   source: z.enum(['manual', 'import']),
@@ -48,6 +51,11 @@ export const adminSupplierSchema = z.object({
   contacts: z.array(adminSupplierContactSchema),
   /** Товаров всего (любой статус): поставщика с товарами удалить нельзя — только выключить. */
   product_count: z.int().nonnegative(),
+  /**
+   * Контакты в имени (`@username`, `t.me/`, телефон): имя видно без доступа, поэтому это
+   * предупреждение модератору; запись не блокируется (как у товара, §6.2 п. 4).
+   */
+  contact_warnings: z.array(contactWarningSchema),
   created_at: isoDateTimeSchema,
   updated_at: isoDateTimeSchema,
 });

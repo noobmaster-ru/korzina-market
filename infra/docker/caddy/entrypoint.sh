@@ -25,4 +25,16 @@ if [ -d "$src" ]; then
 fi
 find "$dst" -type f -mtime "+$days" -delete
 
+# ADMIN_IP_ALLOWLIST (§11) читают двое: admin API принимает адреса через пробел или запятую
+# (apps/api/src/admin/config.ts), а `remote_ip` в Caddyfile.prod — только через пробел.
+# `{$ADMIN_IP_ALLOWLIST}` подставляется при разборе конфига, и `1.2.3.4,5.6.7.8` сорвал бы
+# provision всего http-приложения — легли бы все сайты, а не только админка. Поэтому приводим
+# список к формату Caddy до запуска: запятые и переводы строк — в пробелы. Прочие ошибки
+# формата deploy.sh ловит до выкатки (check_admin_allowlist).
+if [ -n "${ADMIN_IP_ALLOWLIST:-}" ]; then
+  ADMIN_IP_ALLOWLIST="$(printf '%s' "$ADMIN_IP_ALLOWLIST" | tr ',\t\r\n' '    ' | tr -s ' ' |
+    sed 's/^ //; s/ $//')"
+  export ADMIN_IP_ALLOWLIST
+fi
+
 exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

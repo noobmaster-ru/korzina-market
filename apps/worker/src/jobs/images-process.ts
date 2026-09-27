@@ -1,11 +1,14 @@
 import { type ImagesProcessJob, JOB_QUEUES } from '@tema/db';
 import { createImgproxySigner } from '@tema/storage';
 import { createS3Client } from '@tema/storage/s3';
-import type { PgBoss, Queue } from 'pg-boss';
-import sharp from 'sharp';
+import type { JobWithMetadata, PgBoss, Queue } from 'pg-boss';
+import { configureSharp } from '../images/pipeline.ts';
 import {
+  failDeadImagesJob,
+  type ImagesJob,
   type ImagesProcessContext,
   type ImagesProcessOutcome,
+  type JobAttempt,
   runImagesProcess,
 } from '../images/process-job.ts';
 import type { JobDeps } from '../jobs.ts';
@@ -14,14 +17,24 @@ import type { JobDeps } from '../jobs.ts';
  * `images.process` (PLAN §10, этап 1.2): загрузка админки → sharp (EXIF, ≤ 2048 px) → ключ по
  * sha256 → S3 → ThumbHash → запись в БД → прогрев пресетов в imgcache. Логика — в
  * src/images/process-job.ts, данные задачи — `ImagesProcessJob` из @tema/db (фото товара,
- * аватар поставщика, картинки категории и плитки). Ставит задачу CatalogWriter в apps/api —
- * в той же транзакции, что и правку каталога.
+ * аватар поставщика, картинки категории и плитки, прогрев `hot`). Ставит задачу CatalogWriter
+ * в apps/api — в той же транзакции, что и правку каталога.
  */
+
+/**
+ * Очередь недоставленных: сюда pg-boss копирует задачу images.process, когда повторы исчерпаны
+ * (в том числе если процесс умер посреди последней попытки). Обработчик дочищает цель, чтобы
+ * фото не висело в pending. Имя — не в `JOB_QUEUES` @tema/db: API её не использует.
+ */
+export const IMAGES_PROCESS_DEAD_QUEUE = 'images.process.dead';
 
 /**
  * Настройки очереди — их наследует каждая задача: API ставит задачу без опций
  * (`pgBossCatalogJobs`). Повторы с экспонентой от 15 с до 10 мин: переживают короткий сбой S3.
  * 10 минут на попытку: скачивание, sharp и прогрев до 12 URL по 45 с при параллельности 2.
+ * Heartbeat 30 с: задачу процесса, который умер посреди обработки (OOM-kill), pg-boss снимает
+ * через полминуты, а не через `expireInSeconds`; следующая попытка по этому признаку не
+ * декодирует файл снова (`JobAttempt.previousAttemptDied`).
  */
 export const IMAGES_PROCESS_QUEUE_OPTIONS = {
   retryLimit: 5,
@@ -29,26 +42,66 @@ export const IMAGES_PROCESS_QUEUE_OPTIONS = {
   retryBackoff: true,
   retryDelayMax: 600,
   expireInSeconds: 600,
+  heartbeatSeconds: 30,
+  deadLetter: IMAGES_PROCESS_DEAD_QUEUE,
+} as const satisfies Omit<Queue, 'name'>;
+
+/** Дочистка — одно обновление строки в БД: несколько коротких повторов на сбой БД. */
+const DEAD_QUEUE_OPTIONS = {
+  retryLimit: 5,
+  retryDelay: 30,
+  retryBackoff: true,
+  expireInSeconds: 60,
 } as const satisfies Omit<Queue, 'name'>;
 
 /**
- * Одна картинка за раз на процесс: декодирование большого фото — сотни МБ памяти, а у worker
- * на staging 256 МБ (infra/deploy/staging.env). Очередь при этом разбирается за секунды.
+ * Одна картинка за раз на процесс: бюджет памяти декодера (`decodeBudget` в pipeline.ts)
+ * рассчитан на одно декодирование, а у worker на staging всего 256 МБ
+ * (infra/deploy/staging.env). Очередь при этом разбирается за секунды.
  */
 export const IMAGES_PROCESS_CONCURRENCY = 1;
 
-/** Метаданные задачи нужны, чтобы узнать последнюю попытку (`retryCount >= retryLimit`). */
+/** Метаданные задачи нужны, чтобы узнать последнюю попытку и итог прошлой. */
 const WORK_OPTIONS = {
   includeMetadata: true,
   batchSize: 1,
   localConcurrency: IMAGES_PROCESS_CONCURRENCY,
 } as const;
 
+/** `output`, с которым pg-boss 12 снимает задачу без heartbeat (plans.js failJobsByHeartbeat). */
+const HEARTBEAT_TIMEOUT_MESSAGE = 'job heartbeat timeout';
+
+/** Задачу сняли без heartbeat: процесс, который её выполнял, умер или повис. */
+export function diedWithoutHeartbeat(output: unknown): boolean {
+  if (typeof output !== 'object' || output === null || !('value' in output)) return false;
+  const { value } = output;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'message' in value &&
+    value.message === HEARTBEAT_TIMEOUT_MESSAGE
+  );
+}
+
+/** Попытка по метаданным pg-boss: `output` повтора — итог прошлой попытки. */
+export function attemptOf(
+  job: Pick<JobWithMetadata, 'retryCount' | 'retryLimit' | 'output' | 'signal'>,
+): JobAttempt {
+  return {
+    lastAttempt: job.retryCount >= job.retryLimit,
+    previousAttemptDied: job.retryCount > 0 && diedWithoutHeartbeat(job.output),
+    signal: job.signal,
+  };
+}
+
 export async function registerImagesProcess(boss: PgBoss, deps: JobDeps): Promise<void> {
   const queue = JOB_QUEUES.imagesProcess;
   const logger = deps.logger.child({ queue });
+  // Очередь недоставленных — раньше основной: pg-boss проверяет, что она существует.
   // createQueue не меняет уже созданную очередь (её мог создать прошлый релиз) —
-  // настройки повторов применяет updateQueue при каждом старте.
+  // настройки применяет updateQueue при каждом старте.
+  await boss.createQueue(IMAGES_PROCESS_DEAD_QUEUE, DEAD_QUEUE_OPTIONS);
+  await boss.updateQueue(IMAGES_PROCESS_DEAD_QUEUE, DEAD_QUEUE_OPTIONS);
   await boss.createQueue(queue, IMAGES_PROCESS_QUEUE_OPTIONS);
   await boss.updateQueue(queue, IMAGES_PROCESS_QUEUE_OPTIONS);
 
@@ -65,9 +118,7 @@ export async function registerImagesProcess(boss: PgBoss, deps: JobDeps): Promis
   if (images.warmup === undefined) {
     logger.warn('images.process: IMGCACHE_URL не задан — пресеты не прогреваются');
   }
-  // Кэш операций libvips (по умолчанию до 50 МБ) бесполезен для разовых картинок, а память
-  // контейнера worker ограничена.
-  sharp.cache(false);
+  configureSharp();
 
   const ctx: ImagesProcessContext = {
     db: deps.db,
@@ -87,10 +138,18 @@ export async function registerImagesProcess(boss: PgBoss, deps: JobDeps): Promis
     WORK_OPTIONS,
     async ([job]) => {
       if (job === undefined) return null;
-      return runImagesProcess(ctx, job.data, {
-        lastAttempt: job.retryCount >= job.retryLimit,
-        signal: job.signal,
-      });
+      // Каждая задача, которую ставит API (`ImagesProcessJob`), известна worker.
+      return runImagesProcess(ctx, job.data satisfies ImagesJob, attemptOf(job));
+    },
+  );
+
+  const deadCtx = { ...ctx, logger: deps.logger.child({ queue: IMAGES_PROCESS_DEAD_QUEUE }) };
+  await boss.work<ImagesProcessJob, ImagesProcessOutcome | null, typeof WORK_OPTIONS>(
+    IMAGES_PROCESS_DEAD_QUEUE,
+    WORK_OPTIONS,
+    async ([job]) => {
+      if (job === undefined) return null;
+      return failDeadImagesJob(deadCtx, job.data, diedWithoutHeartbeat(job.output));
     },
   );
 }

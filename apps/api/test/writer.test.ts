@@ -68,6 +68,18 @@ async function catalogVersion(): Promise<number> {
   return row.catalog_version;
 }
 
+/** Ожидаемая загрузка картинки (`*_upload_key`), которую запишет worker. */
+async function pendingUpload(
+  table: 'suppliers' | 'categories' | 'tiles',
+  id: string,
+): Promise<string | null> {
+  const column = table === 'suppliers' ? 'avatar_upload_key' : 'image_upload_key';
+  const { rows } = await sql<{ pending: string | null }>`
+    SELECT ${sql.ref(column)} AS pending FROM ${sql.table(table)} WHERE id = ${id}
+  `.execute(testDb.db);
+  return rows[0]?.pending ?? null;
+}
+
 async function jobs(): Promise<ImagesProcessJob[]> {
   const { rows } = await sql<{
     data: ImagesProcessJob;
@@ -141,11 +153,39 @@ describe('категории: дерево в 2 уровня', () => {
     expect(Object.keys(error.fields ?? {})).toEqual(['parent_id']);
   });
 
+  it('корневую категорию, на которую ведёт плитка, нельзя сделать подкатегорией', async () => {
+    const lonely = await writer.createCategory(actor, { title: 'Новый Год' });
+    const other = await writer.createCategory(actor, { title: 'Праздники' });
+    const tile = await writer.createTile(actor, {
+      title: 'Новый Год',
+      target_type: 'category',
+      target_id: lonely.id,
+    });
+    const error = await writeError(
+      writer.updateCategory(actor, lonely.id, { parent_id: other.id }),
+    );
+    expect(error.statusCode).toBe(400);
+    expect(Object.keys(error.fields ?? {})).toEqual(['parent_id']);
+    // Ни правки, ни журнала: категория осталась корневой.
+    const row = await testDb.db
+      .selectFrom('categories')
+      .select('parent_id')
+      .where('id', '=', lonely.id)
+      .executeTakeFirstOrThrow();
+    expect(row.parent_id).toBeNull();
+    // Без плитки — можно.
+    await writer.deleteTile(actor, tile.id);
+    const moved = await writer.updateCategory(actor, lonely.id, { parent_id: other.id });
+    expect(moved.parent_id).toBe(other.id);
+  });
+
   it('удаление: с подкатегориями — 409, пустую — можно', async () => {
     const { root, sub } = await tree();
     const error = await writeError(writer.deleteCategory(actor, root.id));
     expect(error.statusCode).toBe(409);
     expect(error.message).toMatch(/подкатегорий: 1/);
+    // Причины — в полях: админка дописывает их к своей подсказке (apps/admin delete-error.ts).
+    expect(error.fields).toEqual({ children: 'подкатегорий: 1' });
     await writer.deleteCategory(actor, sub.id);
     expect(await auditFor(sub.id)).toHaveLength(2);
   });
@@ -207,9 +247,67 @@ describe('плитки', () => {
     const rows = await testDb.db.selectFrom('tiles').select('id').orderBy('sort_order').execute();
     expect(rows.map((r) => r.id)).toEqual([t1, t4, t3, t2]);
   });
+
+  it('картинки плитки и категории: новая загрузка заменяет ожидаемую, удаление её снимает', async () => {
+    const { root } = await tree();
+    const tile = await writer.createTile(actor, { title: 'С картинкой', target_type: 'promo' });
+    const version = await catalogVersion();
+    const before = (await jobs()).length;
+    await writer.setTileImage(actor, tile.id, 'uploads/tile-a.png');
+    await writer.setTileImage(actor, tile.id, 'uploads/tile-b.png');
+    await writer.setCategoryImage(actor, root.id, 'uploads/cat.png');
+    expect((await jobs()).slice(before)).toEqual([
+      { target: 'tile_image', tile_id: tile.id, upload_key: 'uploads/tile-a.png' },
+      { target: 'tile_image', tile_id: tile.id, upload_key: 'uploads/tile-b.png' },
+      { target: 'category_image', category_id: root.id, upload_key: 'uploads/cat.png' },
+    ]);
+    // Worker запишет только последнюю загрузку: задача tile-a станет «skipped».
+    expect(await pendingUpload('tiles', tile.id)).toBe('uploads/tile-b.png');
+    expect(await pendingUpload('categories', root.id)).toBe('uploads/cat.png');
+    expect(await catalogVersion()).toBe(version);
+
+    // Картинки ещё нет, а удаление уже снимает ожидание.
+    expect(await writer.removeTileImage(actor, tile.id)).toMatchObject({
+      image_key: null,
+      image_upload_key: null,
+    });
+    expect((await auditFor(tile.id)).at(-1)).toMatchObject({
+      action: 'image_remove',
+      diff: { upload_key: ['uploads/tile-b.png', null] },
+    });
+    await testDb.db
+      .updateTable('categories')
+      .set({ image_key: 'images/c.webp' })
+      .where('id', '=', root.id)
+      .execute();
+    expect(await writer.removeCategoryImage(actor, root.id)).toMatchObject({
+      image_key: null,
+      image_upload_key: null,
+    });
+    expect((await auditFor(root.id)).at(-1)?.diff).toEqual({
+      image_key: ['images/c.webp', null],
+      upload_key: ['uploads/cat.png', null],
+    });
+  });
 });
 
 describe('поставщики', () => {
+  it('контакт в имени (видно без доступа, §19 п. 17) — предупреждение, запись не блокируется', async () => {
+    const created = await writer.createSupplier(actor, { name: 'Оптом 🔥 @optom_shop' });
+    expect(created.contact_warnings).toEqual([
+      { field: 'name', kind: 'username', match: '@optom_shop' },
+    ]);
+    const updated = await writer.updateSupplier(actor, created.supplier.id, {
+      name: 'Садовод +7 999 123-45-67',
+    });
+    expect(updated.supplier.name).toBe('Садовод +7 999 123-45-67');
+    expect(updated.contact_warnings).toEqual([
+      expect.objectContaining({ field: 'name', kind: 'phone' }),
+    ]);
+    const clean = await writer.updateSupplier(actor, created.supplier.id, { name: 'Садовод' });
+    expect(clean.contact_warnings).toEqual([]);
+  });
+
   it('имя в NFC с emoji, контакты нормализуются в ссылки, категории — корневые', async () => {
     const { root } = await tree();
     const decomposed = 'Магазин Йогурт 🍓'.normalize('NFD');
@@ -294,7 +392,9 @@ describe('поставщики', () => {
       title: 'Товар',
       price_rub: 100_00,
     });
-    expect((await writeError(writer.deleteSupplier(actor, supplier.id))).statusCode).toBe(409);
+    const busy = await writeError(writer.deleteSupplier(actor, supplier.id));
+    expect(busy.statusCode).toBe(409);
+    expect(busy.fields).toEqual({ products: 'товаров: 1' });
     const { supplier: empty } = await writer.createSupplier(actor, { name: 'Пустой' });
     await writer.deleteSupplier(actor, empty.id);
     expect(
@@ -302,7 +402,7 @@ describe('поставщики', () => {
     ).toEqual([]);
   });
 
-  it('аватар: только задача images.process в транзакции, каталог не меняется', async () => {
+  it('аватар: ожидаемая загрузка и задача images.process в транзакции, каталог не меняется', async () => {
     const { supplier } = await tree();
     const version = await catalogVersion();
     const before = (await jobs()).length;
@@ -314,10 +414,54 @@ describe('поставщики', () => {
         upload_key: 'uploads/0192-avatar.png',
       },
     ]);
+    // Ожидаемая загрузка — служебное поле: версия кэша каталога та же (миграция 20260927100300).
+    expect(await pendingUpload('suppliers', supplier.id)).toBe('uploads/0192-avatar.png');
     expect(await catalogVersion()).toBe(version);
 
     const error = await writeError(writer.setSupplierAvatar(actor, supplier.id, '../etc/passwd'));
     expect(error.fields).toHaveProperty('upload_key');
+  });
+
+  it('удаление аватара снимает и ожидаемую загрузку, даже если аватара ещё нет', async () => {
+    const { supplier } = await tree();
+    await writer.setSupplierAvatar(actor, supplier.id, 'uploads/first.png');
+    const removed = await writer.removeSupplierAvatar(actor, supplier.id);
+    expect(removed.supplier).toMatchObject({ avatar_key: null, avatar_upload_key: null });
+    const log = await auditFor(supplier.id);
+    expect(log.at(-1)).toMatchObject({
+      action: 'image_remove',
+      diff: { upload_key: ['uploads/first.png', null] },
+    });
+
+    // Готовый аватар и новая загрузка в обработке — обнуляется всё.
+    await testDb.db
+      .updateTable('suppliers')
+      .set({
+        avatar_key: 'images/a.webp',
+        avatar_w: 10,
+        avatar_h: 20,
+        avatar_thumbhash: Buffer.from([1, 2, 3]),
+      })
+      .where('id', '=', supplier.id)
+      .execute();
+    await writer.setSupplierAvatar(actor, supplier.id, 'uploads/second.png');
+    const cleared = await writer.removeSupplierAvatar(actor, supplier.id);
+    expect(cleared.supplier).toMatchObject({
+      avatar_key: null,
+      avatar_w: null,
+      avatar_h: null,
+      avatar_thumbhash: null,
+      avatar_upload_key: null,
+    });
+    expect((await auditFor(supplier.id)).at(-1)?.diff).toEqual({
+      avatar_key: ['images/a.webp', null],
+      upload_key: ['uploads/second.png', null],
+    });
+
+    // Удалять нечего — ни записи, ни журнала.
+    const entries = (await auditFor(supplier.id)).length;
+    await writer.removeSupplierAvatar(actor, supplier.id);
+    expect(await auditFor(supplier.id)).toHaveLength(entries);
   });
 
   it('порядок поставщиков: при равных sort_order — как в выдаче (по имени)', async () => {
@@ -404,6 +548,37 @@ describe('товары', () => {
     const log = await auditFor(product.id);
     expect(log.map((e) => e.action)).toEqual(['create', 'update', 'update']);
     expect(log[2]?.diff).toEqual({ status: ['published', 'archived'] });
+  });
+
+  it('товар стал Hot — задача product_hot (прогрев пресета hot); Hot → Hot и снятие — нет', async () => {
+    const { sub, supplier } = await tree();
+    const { product } = await writer.createProduct(actor, {
+      supplier_id: supplier.id,
+      category_id: sub.id,
+      title: 'Горячий',
+      price_rub: 100,
+    });
+    const before = (await jobs()).length;
+    await writer.updateProduct(actor, product.id, { is_hot: true });
+    await writer.updateProduct(actor, product.id, { is_hot: true, title: 'Всё ещё горячий' });
+    await writer.updateProduct(actor, product.id, { is_hot: false });
+    await writer.setProductStatus(actor, product.id, 'published');
+    expect((await jobs()).slice(before)).toEqual([
+      { target: 'product_hot', product_id: product.id },
+    ]);
+
+    // Создание сразу Hot задачу не ставит: фото ещё нет, их задачи прочитают is_hot сами.
+    const { product: hot } = await writer.createProduct(actor, {
+      supplier_id: supplier.id,
+      category_id: sub.id,
+      title: 'Сразу горячий',
+      price_rub: 100,
+      is_hot: true,
+    });
+    expect((await jobs()).slice(before)).toEqual([
+      { target: 'product_hot', product_id: product.id },
+    ]);
+    expect(hot.is_hot).toBe(true);
   });
 
   it('фото: pending-строка и задача в одной транзакции, порядок, удаление', async () => {

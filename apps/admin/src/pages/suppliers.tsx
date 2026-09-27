@@ -2,6 +2,7 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   DeleteOutlined,
+  ExclamationCircleOutlined,
   OrderedListOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
@@ -18,6 +19,7 @@ import {
 import { type CrudFilter, type HttpError, useGo, useList } from '@refinedev/core';
 import type { AdminSupplier, ContactTypeName } from '@tema/contracts';
 import {
+  App,
   Button,
   Card,
   Empty,
@@ -30,18 +32,27 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import { useMemo } from 'react';
+import { deleteErrorNotification } from '../api/delete-error.ts';
 import { adminPaths } from '../api/resources.ts';
 import { useAdminAction } from '../api/use-admin-action.ts';
 import { useCategoryTree } from '../api/use-category-tree.ts';
 import { useMediaRecord } from '../api/use-media-record.ts';
+import { ContactWarnings } from '../components/ContactWarnings.tsx';
 import { ImagePreview } from '../components/ImagePreview.tsx';
 import { SingleImageCard } from '../components/SingleImageCard.tsx';
 import { SortableList, useOptimisticOrder } from '../components/SortableList.tsx';
 import { rootCategoryOptions } from '../lib/categories.ts';
-import { CONTACT_TYPE_OPTIONS, contactTypeLabel, formatDateTime } from '../lib/labels.ts';
+import {
+  CONTACT_TYPE_OPTIONS,
+  contactTypeLabel,
+  contactWarningText,
+  formatDateTime,
+} from '../lib/labels.ts';
+import { SEARCH_MAX_LENGTH } from '../lib/limits.ts';
 import { orderBody } from '../lib/reorder.ts';
 
 // Поставщики (§9, §11): имя (с emoji [9314]), описание, аватар, корневые категории
@@ -86,6 +97,7 @@ export function SupplierList() {
           <Input.Search
             allowClear
             placeholder="Имя поставщика"
+            maxLength={SEARCH_MAX_LENGTH}
             onSearch={() => searchFormProps.form?.submit()}
           />
         </Form.Item>
@@ -126,7 +138,17 @@ export function SupplierList() {
           sorter
           render={(_, supplier) => (
             <Space direction="vertical" size={0}>
-              <Typography.Text strong>{supplier.name}</Typography.Text>
+              <Space size={4}>
+                <Typography.Text strong>{supplier.name}</Typography.Text>
+                {supplier.contact_warnings.length > 0 ? (
+                  <Tooltip title={supplier.contact_warnings.map(contactWarningText).join('; ')}>
+                    <ExclamationCircleOutlined
+                      style={{ color: '#faad14' }}
+                      aria-label="Контакт в имени"
+                    />
+                  </Tooltip>
+                ) : null}
+              </Space>
               {supplier.is_active ? null : <Tag>выключен</Tag>}
             </Space>
           )}
@@ -170,7 +192,17 @@ export function SupplierList() {
                 hideText
                 size="small"
                 recordItemId={supplier.id}
+                // Поставщика с товарами API не удаляет (409): объясняем, что делать.
                 disabled={supplier.product_count > 0}
+                title={
+                  supplier.product_count > 0
+                    ? 'Нельзя удалить: у поставщика есть товары. Удалите их или выключите поставщика.'
+                    : undefined
+                }
+                errorNotification={deleteErrorNotification(
+                  'Поставщика не удалось удалить',
+                  'У поставщика есть товары — удалите их или выключите поставщика.',
+                )}
                 confirmTitle="Удалить поставщика?"
                 confirmOkText="Удалить"
                 confirmCancelText="Отмена"
@@ -400,19 +432,37 @@ function SupplierFields() {
   );
 }
 
+/**
+ * Контакт в имени (оно видно без подписки в карточке товара) — сразу уведомлением после
+ * сохранения; на странице правки его покажет Alert. Как у товара (products.tsx).
+ */
+function useWarnAboutContacts() {
+  const { notification } = App.useApp();
+  return (supplier: AdminSupplier | undefined) => {
+    if (supplier && supplier.contact_warnings.length > 0) {
+      notification.warning({
+        message: 'Сохранено, но в имени похоже на контакт',
+        description: supplier.contact_warnings.map(contactWarningText).join('; '),
+      });
+    }
+  };
+}
+
+// Отправка — через formProps.onFinish: у Refine он с `.catch`, и отказ сохранения (уведомление
+// и ошибки полей уже показаны) не уходит в unhandledrejection, в отличие от onFinish из useForm.
 export function SupplierCreate() {
-  const { formProps, saveButtonProps, onFinish } = useForm<
-    AdminSupplier,
-    HttpError,
-    SupplierFormValues
-  >({ redirect: 'edit' });
+  const warn = useWarnAboutContacts();
+  const { formProps, saveButtonProps } = useForm<AdminSupplier, HttpError, SupplierFormValues>({
+    redirect: 'edit',
+    onMutationSuccess: (response) => warn(response.data),
+  });
   return (
     <Create saveButtonProps={saveButtonProps}>
       <Form
         {...formProps}
         layout="vertical"
         initialValues={{ is_active: true, category_ids: [], contacts: [] }}
-        onFinish={(values) => onFinish(normalizeSupplier(values))}
+        onFinish={(values) => formProps.onFinish?.(normalizeSupplier(values))}
       >
         <SupplierFields />
       </Form>
@@ -424,19 +474,24 @@ export function SupplierCreate() {
 }
 
 export function SupplierEdit() {
-  const { formProps, saveButtonProps, onFinish, id } = useForm<
+  const warn = useWarnAboutContacts();
+  const { formProps, saveButtonProps, id, query } = useForm<
     AdminSupplier,
     HttpError,
     SupplierFormValues
-  >({ redirect: false });
+  >({
+    redirect: false,
+    onMutationSuccess: (response) => warn(response.data),
+  });
   const supplierId = id === undefined ? undefined : String(id);
   return (
     <>
       <Edit saveButtonProps={saveButtonProps}>
+        <ContactWarnings warnings={query?.data?.data.contact_warnings} subject="supplier" />
         <Form
           {...formProps}
           layout="vertical"
-          onFinish={(values) => onFinish(normalizeSupplier(values))}
+          onFinish={(values) => formProps.onFinish?.(normalizeSupplier(values))}
         >
           <SupplierFields />
         </Form>
@@ -454,6 +509,8 @@ function SupplierAvatar({ id }: { id: string }) {
     resource: 'suppliers',
     id,
     imageOf: (supplier) => supplier.avatar?.webp.x2 ?? null,
+    revisionOf: (supplier) => supplier.updated_at,
+    pending: (supplier) => supplier.avatar_pending,
   });
   const supplier = media.record;
   if (!supplier) {
@@ -476,6 +533,8 @@ function SupplierAvatar({ id }: { id: string }) {
           method: 'put',
           url: adminPaths.supplierAvatar(id),
           values: { upload_key: uploadKey },
+          // Ошибку показывает ImageUploader («загружено, но не привязано»).
+          notifyError: false,
         });
         media.awaitChange();
       }}

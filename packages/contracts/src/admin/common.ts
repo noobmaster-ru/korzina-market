@@ -116,9 +116,12 @@ export const attachUploadBodySchema = z.object({ upload_key: uploadKeySchema });
  */
 export const imageProcessingResponseSchema = z.object({ status: z.literal('processing') });
 
-/** Предупреждение модератору: контакт в тексте товара (§6.2 п. 4, `findContactsInText`). */
+/**
+ * Предупреждение модератору: контакт в тексте товара (§6.2 п. 4, `findContactsInText`) или в
+ * имени поставщика (`name`: видно без доступа, ревью безопасности этапа 1 [уточнить у заказчика]).
+ */
 export const contactWarningSchema = z.object({
-  field: z.enum(['title', 'description']),
+  field: z.enum(['title', 'description', 'name']),
   kind: z.enum(['username', 'telegram_link', 'tg_link', 'phone']),
   match: z.string(),
 });

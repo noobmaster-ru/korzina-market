@@ -5,6 +5,7 @@ import {
   adminCategoryReorderRoute,
   adminLoginBodySchema,
   adminPageWindow,
+  adminPlanUpdateSchema,
   adminProductCreateSchema,
   adminProductListQuerySchema,
   adminProductUpdateSchema,
@@ -36,6 +37,7 @@ import {
   supplierListQuerySchema,
   supplierSchema,
   tmaAuthorization,
+  UPLOAD_MAX_PARTS,
   uploadSignBodySchema,
 } from '../src/index.ts';
 
@@ -564,6 +566,22 @@ describe('админка: схемы', () => {
     expect(adminSettingsUpdateSchema.safeParse({ catalog_version: 5 }).data).toEqual({});
   });
 
+  it('тариф: правятся только цены и триал (§11); период, название и подпись — только чтение', () => {
+    expect(
+      adminPlanUpdateSchema.parse({
+        price_rub: 49_900,
+        price_xtr: 299,
+        trial_days: 30,
+        // §8.1, §19 п. 5: у Stars период строго 30 дней — из админки не меняется.
+        period_days: 7,
+        title: 'Другое',
+        period_label: '/нед',
+      }),
+    ).toEqual({ price_rub: 49_900, price_xtr: 299, trial_days: 30 });
+    expect(adminPlanUpdateSchema.safeParse({ price_xtr: 0 }).success).toBe(false);
+    expect(adminPlanUpdateSchema.safeParse({ trial_days: -1 }).success).toBe(false);
+  });
+
   it('загрузки: операции Uppy, ключи только под uploads/', () => {
     expect(
       uploadSignBodySchema.safeParse({
@@ -573,6 +591,19 @@ describe('админка: схемы', () => {
         part_number: 1,
       }).success,
     ).toBe(true);
+    // 32 МиБ частями по 5 МиБ — не больше 7 частей (UPLOAD_MAX_PARTS), дальше подписи нет.
+    expect(UPLOAD_MAX_PARTS).toBe(7);
+    const part = (part_number: number) =>
+      uploadSignBodySchema.safeParse({
+        operation: 'upload_part',
+        key: 'uploads/0192.jpg',
+        upload_id: 'u',
+        part_number,
+      });
+    expect(part(UPLOAD_MAX_PARTS).success).toBe(true);
+    expect(part(UPLOAD_MAX_PARTS + 1).error?.issues[0]?.message).toBe(
+      'не больше 7 частей (файл до 32 МБ)',
+    );
     for (const key of ['products/x.jpg', 'uploads/../secret', 'uploads/']) {
       expect(
         uploadSignBodySchema.safeParse({ operation: 'abort_multipart', key, upload_id: 'u' })

@@ -6,8 +6,10 @@ import pino from 'pino';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  failDeadImagesJob,
   IMAGE_CACHE_CONTROL,
   type ImagesProcessContext,
+  INTERRUPTED_MESSAGE,
   runImagesProcess,
 } from '../src/images/process-job.ts';
 import {
@@ -15,9 +17,11 @@ import {
   type FakeImgcache,
   makePng,
   makeRotatedJpeg,
+  pendingUpload,
   type SeededCatalog,
   seedCatalog,
   seedPendingImage,
+  setPendingUpload,
   TEST_IMGPROXY,
 } from './images-helpers.ts';
 
@@ -77,11 +81,41 @@ async function catalogVersion(): Promise<number> {
   return row.catalog_version;
 }
 
+/** Ещё одно фото в pending у существующего товара. */
+async function seedPendingImageFor(productId: string, uploadKey: string): Promise<string> {
+  const row = await testDb.db
+    .insertInto('product_images')
+    .values({ product_id: productId, upload_key: uploadKey })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return row.id;
+}
+
 const puts = () => fake.requests.filter((r) => r.method === 'PUT' && r.key.startsWith('images/'));
 
 /** Пресеты в запрошенных URL прогрева: `/img/<подпись>/<пресет>:x2/…`. */
 const warmedPresets = () =>
   [...new Set(imgcache.paths.map((path) => (path.split('/')[3] ?? '').split(':')[0]))].sort();
+
+async function supplierAvatar(id: string) {
+  return testDb.db
+    .selectFrom('suppliers')
+    .select(['avatar_key', 'avatar_w', 'avatar_h', 'avatar_thumbhash'])
+    .where('id', '=', id)
+    .executeTakeFirstOrThrow();
+}
+
+async function newSupplier(): Promise<string> {
+  const row = await testDb.db
+    .insertInto('suppliers')
+    .values({ name: `Поставщик ${Math.random()}` })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return row.id;
+}
+
+const avatarJob = (supplierId: string, key: string) =>
+  ({ target: 'supplier_avatar', supplier_id: supplierId, upload_key: key }) as const;
 
 describe('фото товара', () => {
   it('pending → ready: обработанный оригинал в S3 по sha256, размеры, ThumbHash, прогрев card и gallery', async () => {
@@ -170,6 +204,77 @@ describe('фото товара', () => {
     expect((await imageRow(imageId)).s3_key).toMatch(/\.png$/);
   });
 
+  it('товар стал Hot после обработки фото: product_hot прогревает hot у готовых фото', async () => {
+    fake.put('uploads/later-hot.jpg', jpeg, 'image/jpeg');
+    const { productId, imageId } = await seedPendingImage(
+      testDb.db,
+      catalog,
+      'uploads/later-hot.jpg',
+    );
+    await runImagesProcess(ctx, { target: 'product_image', image_id: imageId }, first);
+    expect(warmedPresets()).toEqual(['card', 'gallery']);
+    const job = { target: 'product_hot', product_id: productId } as const;
+
+    // Пока товар не Hot — прогревать нечего.
+    imgcache.paths.length = 0;
+    expect(await runImagesProcess(ctx, job, first)).toEqual({
+      status: 'skipped',
+      reason: 'not_hot',
+    });
+    expect(imgcache.paths).toEqual([]);
+
+    await testDb.db
+      .updateTable('products')
+      .set({ is_hot: true })
+      .where('id', '=', productId)
+      .execute();
+    // Фото в pending (ещё обрабатывается) не трогаем: его прогреет своя задача.
+    await seedPendingImageFor(productId, 'uploads/later-hot-2.jpg');
+    expect(await runImagesProcess(ctx, job, first)).toEqual({
+      status: 'warmed',
+      photos: 1,
+      warmed: 4,
+    });
+    const { s3_key } = await imageRow(imageId);
+    expect([...imgcache.paths].sort()).toEqual(signer.warmupUrls(s3_key ?? '', ['hot']).sort());
+
+    expect(
+      await runImagesProcess(
+        ctx,
+        { target: 'product_hot', product_id: '01900000-0000-7000-8000-000000000002' },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'target_missing' });
+  });
+
+  it('Hot включили, пока фото обрабатывалось: пресеты берутся после записи фото', async () => {
+    fake.put('uploads/racing-hot.jpg', jpeg, 'image/jpeg');
+    const { productId, imageId } = await seedPendingImage(
+      testDb.db,
+      catalog,
+      'uploads/racing-hot.jpg',
+    );
+    // Модератор включает Hot в момент скачивания загрузки из S3.
+    const racing: ImagesProcessContext = {
+      ...ctx,
+      s3: {
+        ...s3,
+        getObject: async (key, options) => {
+          await testDb.db
+            .updateTable('products')
+            .set({ is_hot: true })
+            .where('id', '=', productId)
+            .execute();
+          return s3.getObject(key, options);
+        },
+      },
+    };
+    expect(
+      await runImagesProcess(racing, { target: 'product_image', image_id: imageId }, first),
+    ).toMatchObject({ status: 'ready', warmed: 12 });
+    expect(warmedPresets()).toEqual(['card', 'gallery', 'hot']);
+  });
+
   it('нет загрузки или битый файл — failed с причиной, без повторов', async () => {
     const missing = await seedPendingImage(testDb.db, catalog, 'uploads/missing.jpg');
     expect(
@@ -209,6 +314,49 @@ describe('фото товара', () => {
     fake.failNext(0);
   });
 
+  it('прошлая попытка оборвалась вместе с процессом — файл не декодируется, фото failed', async () => {
+    fake.put('uploads/oom.png', await makePng(true), 'image/png');
+    const { imageId } = await seedPendingImage(testDb.db, catalog, 'uploads/oom.png');
+    const outcome = await runImagesProcess(
+      ctx,
+      { target: 'product_image', image_id: imageId },
+      { lastAttempt: false, previousAttemptDied: true },
+    );
+    expect(outcome).toEqual({
+      status: 'failed',
+      reason: 'interrupted',
+      message: INTERRUPTED_MESSAGE,
+    });
+    expect(fake.requests.some((r) => r.key === 'uploads/oom.png')).toBe(false);
+    expect(await imageRow(imageId)).toMatchObject({ status: 'failed', error: INTERRUPTED_MESSAGE });
+  });
+
+  it('очередь недоставленных: фото, оставшееся в pending, становится failed', async () => {
+    const died = await seedPendingImage(testDb.db, catalog, 'uploads/died.jpg');
+    const job = { target: 'product_image', image_id: died.imageId } as const;
+    expect(await failDeadImagesJob(ctx, job, true)).toMatchObject({
+      status: 'failed',
+      reason: 'interrupted',
+    });
+    expect(await imageRow(died.imageId)).toMatchObject({
+      status: 'failed',
+      error: INTERRUPTED_MESSAGE,
+    });
+    // Уже помеченное на последней попытке не перезаписывается.
+    expect(await failDeadImagesJob(ctx, job, false)).toEqual({
+      status: 'skipped',
+      reason: 'not_pending',
+    });
+    expect((await imageRow(died.imageId)).error).toBe(INTERRUPTED_MESSAGE);
+
+    const exhausted = await seedPendingImage(testDb.db, catalog, 'uploads/exhausted.jpg');
+    await failDeadImagesJob(ctx, { target: 'product_image', image_id: exhausted.imageId }, false);
+    expect(await imageRow(exhausted.imageId)).toMatchObject({
+      status: 'failed',
+      error: 'не удалось обработать после повторов: сбой обработки',
+    });
+  });
+
   it('ошибка прогрева не валит задачу: фото готово, прогрето 0', async () => {
     fake.put('uploads/cold.jpg', jpeg, 'image/jpeg');
     const { imageId } = await seedPendingImage(testDb.db, catalog, 'uploads/cold.jpg');
@@ -243,23 +391,18 @@ describe('фото товара', () => {
 describe('аватар поставщика, картинки категории и плитки', () => {
   it('аватар: avatar_* и журнал от системы; прогрев supplier-thumb и supplier-hero', async () => {
     fake.put('uploads/avatar.jpg', jpeg, 'image/jpeg');
-    const job = {
-      target: 'supplier_avatar',
-      supplier_id: catalog.supplierId,
-      upload_key: 'uploads/avatar.jpg',
-    } as const;
+    const job = avatarJob(catalog.supplierId, 'uploads/avatar.jpg');
+    await setPendingUpload(testDb.db, 'suppliers', catalog.supplierId, job.upload_key);
     const outcome = await runImagesProcess(ctx, job, first);
     expect(outcome).toMatchObject({ status: 'ready', warmed: 8 });
     if (outcome.status !== 'ready') throw new Error('unreachable');
     expect(warmedPresets()).toEqual(['supplier-hero', 'supplier-thumb']);
 
-    const supplier = await testDb.db
-      .selectFrom('suppliers')
-      .selectAll()
-      .where('id', '=', catalog.supplierId)
-      .executeTakeFirstOrThrow();
+    const supplier = await supplierAvatar(catalog.supplierId);
     expect(supplier).toMatchObject({ avatar_key: outcome.key, avatar_w: 1365, avatar_h: 2048 });
     expect(supplier.avatar_thumbhash?.byteLength).toBeGreaterThan(5);
+    // Загрузка обработана — больше не ожидается.
+    expect(await pendingUpload(testDb.db, 'suppliers', catalog.supplierId)).toBeNull();
 
     const log = await testDb.db
       .selectFrom('audit_log')
@@ -271,16 +414,22 @@ describe('аватар поставщика, картинки категории
       actor_id: null,
       action: 'image_processed',
       entity: 'suppliers',
+      diff: { upload_key: 'uploads/avatar.jpg', avatar_key: [null, outcome.key] },
     });
 
-    // Повтор той же загрузки: ключ не изменился — ни правки, ни новой версии каталога.
+    // Повтор той же задачи после успеха: ни правки, ни новой версии каталога.
     const version = await catalogVersion();
-    expect((await runImagesProcess(ctx, job, first)).status).toBe('ready');
+    expect(await runImagesProcess(ctx, job, first)).toEqual({
+      status: 'skipped',
+      reason: 'not_pending',
+    });
     expect(await catalogVersion()).toBe(version);
   });
 
   it('картинка подкатегории (thumb) и плитки (tile) → image_key', async () => {
     fake.put('uploads/cat.png', await makePng(false), 'image/png');
+    await setPendingUpload(testDb.db, 'categories', catalog.subId, 'uploads/cat.png');
+    await setPendingUpload(testDb.db, 'tiles', catalog.tileId, 'uploads/cat.png');
     const category = await runImagesProcess(
       ctx,
       { target: 'category_image', category_id: catalog.subId, upload_key: 'uploads/cat.png' },
@@ -308,31 +457,22 @@ describe('аватар поставщика, картинки категории
       .executeTakeFirstOrThrow();
     expect(sub.image_key).toBe(category.key);
     expect(tileRow.image_key).toBe(tile.key);
+    expect(await pendingUpload(testDb.db, 'categories', catalog.subId)).toBeNull();
+    expect(await pendingUpload(testDb.db, 'tiles', catalog.tileId)).toBeNull();
   });
 
   it('битая загрузка аватара — failed и запись image_failed в журнале, аватар прежний', async () => {
     fake.put('uploads/bad-avatar.gif', 'GIF89a-broken', 'image/gif');
-    const before = await testDb.db
-      .selectFrom('suppliers')
-      .select('avatar_key')
-      .where('id', '=', catalog.supplierId)
-      .executeTakeFirstOrThrow();
+    await setPendingUpload(testDb.db, 'suppliers', catalog.supplierId, 'uploads/bad-avatar.gif');
+    const before = await supplierAvatar(catalog.supplierId);
     const outcome = await runImagesProcess(
       ctx,
-      {
-        target: 'supplier_avatar',
-        supplier_id: catalog.supplierId,
-        upload_key: 'uploads/bad-avatar.gif',
-      },
+      avatarJob(catalog.supplierId, 'uploads/bad-avatar.gif'),
       first,
     );
     expect(outcome).toMatchObject({ status: 'failed', reason: 'corrupt' });
-    const after = await testDb.db
-      .selectFrom('suppliers')
-      .select('avatar_key')
-      .where('id', '=', catalog.supplierId)
-      .executeTakeFirstOrThrow();
-    expect(after.avatar_key).toBe(before.avatar_key);
+    expect((await supplierAvatar(catalog.supplierId)).avatar_key).toBe(before.avatar_key);
+    expect(await pendingUpload(testDb.db, 'suppliers', catalog.supplierId)).toBeNull();
     const failed = await testDb.db
       .selectFrom('audit_log')
       .selectAll()
@@ -340,6 +480,149 @@ describe('аватар поставщика, картинки категории
       .execute();
     expect(failed.map((e) => e.diff)).toEqual([
       { upload_key: 'uploads/bad-avatar.gif', error: 'файл не читается как изображение' },
+    ]);
+  });
+
+  it('тот же файл ещё раз: ключ прежний, но строка обновлена (updated_at), версия каталога та же', async () => {
+    // Админка ждёт конец обработки по updated_at и признаку ожидания (use-media-record.ts):
+    // ключ по sha256 при повторной загрузке того же файла не меняется.
+    const supplierId = await newSupplier();
+    fake.put('uploads/same-1.jpg', jpeg, 'image/jpeg');
+    fake.put('uploads/same-2.jpg', jpeg, 'image/jpeg');
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/same-1.jpg');
+    const firstRun = await runImagesProcess(
+      ctx,
+      avatarJob(supplierId, 'uploads/same-1.jpg'),
+      first,
+    );
+    if (firstRun.status !== 'ready') throw new Error('не обработан');
+
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/same-2.jpg');
+    const stamp = async () =>
+      (
+        await testDb.db
+          .selectFrom('suppliers')
+          .select('updated_at')
+          .where('id', '=', supplierId)
+          .executeTakeFirstOrThrow()
+      ).updated_at.getTime();
+    const before = await stamp();
+    const version = await catalogVersion();
+    const again = await runImagesProcess(ctx, avatarJob(supplierId, 'uploads/same-2.jpg'), first);
+    expect(again).toMatchObject({ status: 'ready', key: firstRun.key });
+    expect((await supplierAvatar(supplierId)).avatar_key).toBe(firstRun.key);
+    expect(await pendingUpload(testDb.db, 'suppliers', supplierId)).toBeNull();
+    expect(await stamp()).toBeGreaterThan(before);
+    // Публичный каталог не изменился: сброс ожидания версию не поднимает (миграция 20260927100300).
+    expect(await catalogVersion()).toBe(version);
+
+    // Окончательная ошибка тоже снимает только ожидание — без новой версии каталога.
+    fake.put('uploads/same-bad.gif', 'GIF89a-broken', 'image/gif');
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/same-bad.gif');
+    expect(
+      await runImagesProcess(ctx, avatarJob(supplierId, 'uploads/same-bad.gif'), first),
+    ).toMatchObject({ status: 'failed' });
+    expect(await catalogVersion()).toBe(version);
+  });
+});
+
+describe('старая задача не перезаписывает новую или удалённую картинку', () => {
+  it('аватар удалили, пока задача ждала в очереди, — задача skipped, аватара нет', async () => {
+    const supplierId = await newSupplier();
+    fake.put('uploads/removed.jpg', jpeg, 'image/jpeg');
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/removed.jpg');
+    // removeSupplierAvatar: и ключ картинки, и ожидаемая загрузка — NULL.
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, null);
+
+    expect(
+      await runImagesProcess(ctx, avatarJob(supplierId, 'uploads/removed.jpg'), first),
+    ).toEqual({ status: 'skipped', reason: 'not_pending' });
+    expect((await supplierAvatar(supplierId)).avatar_key).toBeNull();
+    expect(fake.requests.some((r) => r.key === 'uploads/removed.jpg')).toBe(false);
+  });
+
+  it('A падает на S3, B загружен и обработан, повтор A — skipped, остаётся B', async () => {
+    const supplierId = await newSupplier();
+    fake.put('uploads/a-avatar.jpg', jpeg, 'image/jpeg');
+    fake.put('uploads/b-avatar.png', await makePng(true), 'image/png');
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/a-avatar.jpg');
+
+    fake.failNext(100);
+    await expect(
+      runImagesProcess(ctx, avatarJob(supplierId, 'uploads/a-avatar.jpg'), first),
+    ).rejects.toMatchObject({ name: 'S3Error' });
+    fake.failNext(0);
+
+    await setPendingUpload(testDb.db, 'suppliers', supplierId, 'uploads/b-avatar.png');
+    const b = await runImagesProcess(ctx, avatarJob(supplierId, 'uploads/b-avatar.png'), first);
+    if (b.status !== 'ready') throw new Error('B не обработан');
+
+    expect(
+      await runImagesProcess(ctx, avatarJob(supplierId, 'uploads/a-avatar.jpg'), first),
+    ).toEqual({ status: 'skipped', reason: 'not_pending' });
+    expect((await supplierAvatar(supplierId)).avatar_key).toBe(b.key);
+  });
+
+  it('картинку категории заменили во время обработки — результат не записывается', async () => {
+    fake.put('uploads/old-cat.jpg', jpeg, 'image/jpeg');
+    await setPendingUpload(testDb.db, 'categories', catalog.rootId, 'uploads/old-cat.jpg');
+    const replacing: ImagesProcessContext = {
+      ...ctx,
+      s3: {
+        ...s3,
+        getObject: async (key, options) => {
+          // Модератор загрузил новую картинку, пока worker скачивал старую.
+          await setPendingUpload(testDb.db, 'categories', catalog.rootId, 'uploads/new-cat.jpg');
+          return s3.getObject(key, options);
+        },
+      },
+    };
+    expect(
+      await runImagesProcess(
+        replacing,
+        {
+          target: 'category_image',
+          category_id: catalog.rootId,
+          upload_key: 'uploads/old-cat.jpg',
+        },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'not_pending' });
+    const root = await testDb.db
+      .selectFrom('categories')
+      .select('image_key')
+      .where('id', '=', catalog.rootId)
+      .executeTakeFirstOrThrow();
+    expect(root.image_key).toBeNull();
+    expect(await pendingUpload(testDb.db, 'categories', catalog.rootId)).toBe(
+      'uploads/new-cat.jpg',
+    );
+  });
+
+  it('очередь недоставленных снимает ожидание плитки и пишет журнал один раз', async () => {
+    const job = {
+      target: 'tile_image',
+      tile_id: catalog.tileId,
+      upload_key: 'uploads/dead-tile.jpg',
+    } as const;
+    await setPendingUpload(testDb.db, 'tiles', catalog.tileId, job.upload_key);
+    expect(await failDeadImagesJob(ctx, job, true)).toMatchObject({
+      status: 'failed',
+      reason: 'interrupted',
+    });
+    expect(await pendingUpload(testDb.db, 'tiles', catalog.tileId)).toBeNull();
+    expect(await failDeadImagesJob(ctx, job, true)).toEqual({
+      status: 'skipped',
+      reason: 'not_pending',
+    });
+    const entries = await testDb.db
+      .selectFrom('audit_log')
+      .select('diff')
+      .where('entity_id', '=', catalog.tileId)
+      .where('action', '=', 'image_failed')
+      .execute();
+    expect(entries.map((e) => e.diff)).toEqual([
+      { upload_key: 'uploads/dead-tile.jpg', error: INTERRUPTED_MESSAGE },
     ]);
   });
 });

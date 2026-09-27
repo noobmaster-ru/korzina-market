@@ -63,6 +63,7 @@ export const ROLE_LABEL: Readonly<Record<AdminRoleName, string>> = {
 const WARNING_FIELD: Readonly<Record<ContactWarning['field'], string>> = {
   title: 'в названии',
   description: 'в описании',
+  name: 'в имени',
 };
 const WARNING_KIND: Readonly<Record<ContactWarning['kind'], string>> = {
   username: 'username',

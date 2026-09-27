@@ -106,9 +106,24 @@ loki.process "redact" {
 		replace    = "***"
 	}
 
-	// Email (152-ФЗ: email собирается только формой, в логах ему не место).
+	// Вывод admin-create (apps/api/scripts/admin-create.ts, §11): секрет TOTP в otpauth-URI и в
+	// строке для ручного ввода, сгенерированный пароль. Запускать его нужно через `compose exec`
+	// в работающем api-1: вывод exec в лог контейнера не попадает. Правила — на случай, если
+	// его всё же запустили через `compose run` (infra/deploy/README.md, «Админка»).
 	stage.replace {
-		expression = `([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
+		expression = `(?i)[?&]secret=([A-Z2-7]{16,}=*)`
+		replace    = "***"
+	}
+
+	stage.replace {
+		expression = `(?:Секрет для ручного ввода|Пароль \(показывается один раз\)):\s*(\S+)`
+		replace    = "***"
+	}
+
+	// Email (152-ФЗ: email собирается только формой, в логах ему не место), в том числе
+	// URL-кодированный (%40), как в метке otpauth-URI.
+	stage.replace {
+		expression = `([A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
 		replace    = "***@***"
 	}
 }

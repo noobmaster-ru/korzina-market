@@ -1,6 +1,13 @@
 import { decodeCursor, type ProductPage, productPageSchema } from '@tema/contracts';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { prefixTsQuery, searchTerms } from '../../src/catalog/search.ts';
+import {
+  applyTrigramSettings,
+  prefixTsQuery,
+  searchTerms,
+  TRIGRAM_CANDIDATES_MAX,
+  trigramQuery,
+} from '../../src/catalog/search.ts';
 import { createTestContext, type TestContext } from '../helpers.ts';
 import {
   call,
@@ -14,8 +21,9 @@ import {
   withQuery,
 } from './fixtures.ts';
 
-// Поиск (§6.3, скрин 9319): FTS `ru` с префиксами и морфологией, ранг ts_rank_cd, фолбэк
-// pg_trgm при пустой выдаче, имя поставщика — только с доступом, от 2 символов (§19 п. 38).
+// Поиск (§6.3, скрин 9319): FTS `ru` с префиксами и морфологией, ранг ts_rank, фолбэк
+// pg_trgm при пустой выдаче (через GIN-индекс, не больше TRIGRAM_CANDIDATES_MAX совпадений),
+// имя поставщика — только с доступом, от 2 символов (§19 п. 38).
 
 let ctx: TestContext;
 let guest: SignedIn;
@@ -208,7 +216,7 @@ describe('имя поставщика в поиске — только с дос
     expect((await search(subscriber, 'квазар велосипед')).items).toEqual([]);
   });
 
-  it('ответы с доступом и без — разные записи кэша и разные ETag', async () => {
+  it('ответы с доступом и без — разные ETag', async () => {
     const url = withQuery('/api/v1/search', { q: 'Квазар' });
     const withAccess = await call(ctx, subscriber.token, 'GET', url);
     const without = await call(ctx, guest.token, 'GET', url);
@@ -219,5 +227,115 @@ describe('имя поставщика в поиске — только с дос
     });
     expect(conditional.statusCode).toBe(200);
     expect(productPageSchema.parse(conditional.json()).items).toEqual([]);
+  });
+});
+
+/** Узлы плана EXPLAIN (FORMAT JSON): тип и таблица. */
+function planNodes(plan: unknown): { type: string; relation?: string; index?: string }[] {
+  const nodes: { type: string; relation?: string; index?: string }[] = [];
+  const visit = (node: Record<string, unknown>) => {
+    nodes.push({
+      type: String(node['Node Type']),
+      ...(typeof node['Relation Name'] === 'string' ? { relation: node['Relation Name'] } : {}),
+      ...(typeof node['Index Name'] === 'string' ? { index: node['Index Name'] } : {}),
+    });
+    for (const child of (node.Plans as Record<string, unknown>[] | undefined) ?? []) visit(child);
+  };
+  visit(((plan as { Plan: Record<string, unknown> }[])[0] ?? { Plan: {} }).Plan);
+  return nodes;
+}
+
+describe('фолбэк pg_trgm: план и цена (§6.3: p95 < 20 мс на 50 тыс. строк)', () => {
+  it('идёт через GIN-индекс по lower(title), а не Seq Scan по товарам', async () => {
+    // На маленькой таблице Seq Scan дешевле по оценке — тем показательнее: план задают
+    // настройки фолбэка (enable_seqscan = off), а не размер таблицы. На 50 тыс. товаров
+    // планировщик без них выбирал Seq Scan (ревью этапа 1).
+    const nodes = await ctx.db.transaction().execute(async (trx) => {
+      await applyTrigramSettings(trx);
+      const { rows } = await sql<{ 'QUERY PLAN': unknown }>`
+        EXPLAIN (FORMAT JSON) ${trigramQuery('плтье', null, 31)}
+      `.execute(trx);
+      return planNodes(rows[0]?.['QUERY PLAN']);
+    });
+    expect(nodes).toContainEqual({
+      type: 'Bitmap Index Scan',
+      index: 'products_title_trgm_idx',
+    });
+    expect(nodes).not.toContainEqual(
+      expect.objectContaining({ type: 'Seq Scan', relation: 'products' }),
+    );
+  });
+
+  it('настройки фолбэка не утекают в пул: SET LOCAL живёт до конца транзакции', async () => {
+    // Одно соединение: фолбэк в транзакции, затем на нём же — обычный запрос.
+    const rows = await ctx.db.connection().execute(async (conn) => {
+      await conn.transaction().execute(async (trx) => {
+        await applyTrigramSettings(trx);
+        await trigramQuery('плтье', null, 31).execute(trx);
+      });
+      const result = await sql<{ seqscan: string; threshold: string }>`
+        SELECT current_setting('enable_seqscan') AS seqscan,
+               current_setting('pg_trgm.word_similarity_threshold') AS threshold
+      `.execute(conn);
+      return result.rows;
+    });
+    expect(rows).toEqual([{ seqscan: 'on', threshold: '0.6' }]);
+  });
+
+  it(`ранжируются не больше ${TRIGRAM_CANDIDATES_MAX} совпадений: опечатка в частом слове не обходит весь каталог`, async () => {
+    const supplierId = ids.other as string;
+    const { id: categoryId } = await ctx.db
+      .selectFrom('categories')
+      .select('id')
+      .where('title', '=', 'Сумки')
+      .executeTakeFirstOrThrow();
+    await ctx.db
+      .insertInto('products')
+      .values(
+        Array.from({ length: TRIGRAM_CANDIDATES_MAX + 20 }, (_, index) => ({
+          title: `Кардиган №${index}`,
+          supplier_id: supplierId,
+          category_id: categoryId,
+          price_rub: 100_000,
+          status: 'published',
+        })),
+      )
+      .execute();
+    const paged = await collectPages(async (cursor) =>
+      search(guest, 'кардган', cursor === null ? {} : { cursor }),
+    );
+    expect(paged.items.length).toBe(TRIGRAM_CANDIDATES_MAX);
+    // Листание по (ранг, id) внутри набора кандидатов без повторов.
+    expect(new Set(paged.items.map((item) => item.id)).size).toBe(TRIGRAM_CANDIDATES_MAX);
+  });
+
+  it('без параллельного плана: набор кандидатов у страниц один и тот же', async () => {
+    // После предыдущего теста в каталоге 520+ «Кардиганов». Дешёвый параллелизм: Gather над
+    // Parallel Bitmap Heap Scan отдаёт совпадения вперемешку, и первые TRIGRAM_CANDIDATES_MAX у
+    // страниц разные (ревью этапа 1: 7 разных наборов за 7 запросов). Настройки фолбэка его
+    // запрещают.
+    await sql`ANALYZE products`.execute(ctx.db);
+    const plan = async (parallelAllowed: boolean) =>
+      ctx.db.transaction().execute(async (trx) => {
+        await sql`
+          SELECT set_config('parallel_setup_cost', '0', true),
+                 set_config('parallel_tuple_cost', '0', true),
+                 set_config('min_parallel_table_scan_size', '0', true),
+                 set_config('min_parallel_index_scan_size', '0', true)
+        `.execute(trx);
+        await applyTrigramSettings(trx);
+        if (parallelAllowed) {
+          await sql`SELECT set_config('max_parallel_workers_per_gather', '2', true)`.execute(trx);
+        }
+        const { rows } = await sql<{ 'QUERY PLAN': unknown }>`
+          EXPLAIN (FORMAT JSON) ${trigramQuery('кардган', null, 31)}
+        `.execute(trx);
+        return planNodes(rows[0]?.['QUERY PLAN']).map((node) => node.type);
+      });
+    // Контроль: без запрета план параллельный — тест проверяет именно запрет.
+    expect(await plan(true)).toContain('Gather');
+    const nodes = await plan(false);
+    expect(nodes).not.toContain('Gather');
+    expect(nodes).toContain('Bitmap Index Scan');
   });
 });

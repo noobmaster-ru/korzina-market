@@ -3,6 +3,7 @@ import { accessDto, loadAccess } from '../access.ts';
 import type { RouteModule } from '../app.ts';
 import { sharedCatalogCache } from '../catalog/cache.ts';
 import { loadFavoritesSummary } from '../catalog/favorites-summary.ts';
+import { consumeRateLimit } from '../catalog/rate-limit.ts';
 import { requestSettings } from '../catalog/settings.ts';
 import { cachedCatalogSnapshot } from '../catalog/snapshot.ts';
 import { ApiError } from '../errors.ts';
@@ -17,6 +18,11 @@ import { upsertUserByIdentity } from '../users.ts';
  * курс KZT (§8.5), данные шторки оплаты (§8.2, решение 11).
  * Плитки и дерево — из общего кэша каталога по версии (§6.4, src/catalog/cache.ts): их же
  * отдаёт `GET /v1/tiles`.
+ *
+ * Rate limit (§6.4) — сразу после проверки initData, до upsert и сессии: ключ — проверенная
+ * личность платформы (platform, external_id), она 1:1 соответствует users.id. Без лимита одна
+ * initData (живёт 24 ч) давала бы сколько угодно сессий в Valkey и записей в БД. По IP не
+ * считаем: за NAT операторов мобильной связи один адрес у многих пользователей.
  */
 export const bootstrapRoutes: RouteModule = (app, ctx) => {
   const cache = sharedCatalogCache(ctx, app.log);
@@ -37,7 +43,22 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
           : new ApiError('init_data_invalid', 'initData не прошла проверку');
       }
 
-      const user = await upsertUserByIdentity(ctx.db, verified.identity);
+      const { identity } = verified;
+      await consumeRateLimit(
+        ctx.valkey,
+        request,
+        reply,
+        [
+          {
+            scope: 'bootstrap',
+            subject: `${identity.platform}:${identity.externalId}`,
+            limit: ctx.bootstrapRateLimitPerMin,
+          },
+        ],
+        ctx.now(),
+      );
+
+      const user = await upsertUserByIdentity(ctx.db, identity);
       const [session, access, catalog, fx, payments] = await Promise.all([
         ctx.sessions.create({ userId: user.id, platform: user.identity.platform }),
         loadAccess(ctx.db, user.id, ctx.now()),

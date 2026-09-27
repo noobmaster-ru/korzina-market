@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { crc32 } from 'node:zlib';
 import type { Database } from '@tema/db';
 import { type ImgproxyConfig, signImgproxyPath } from '@tema/storage';
+import { sql } from 'kysely';
 import sharp from 'sharp';
 
 // Общие помощники тестов images.process: тестовые картинки (sharp), fake-imgcache и
@@ -37,6 +38,20 @@ export function makePng(transparent: boolean): Promise<Buffer> {
     },
   })
     .png()
+    .toBuffer();
+}
+
+/** AVIF 640×480 (кодек AV1): непрозрачный или с прозрачностью (alpha 0.5). */
+export function makeAvif(transparent: boolean): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: 640,
+      height: 480,
+      channels: transparent ? 4 : 3,
+      background: { r: 200, g: 30, b: 60, alpha: transparent ? 0.5 : 1 },
+    },
+  })
+    .avif({ effort: 0 })
     .toBuffer();
 }
 
@@ -156,4 +171,40 @@ export async function seedPendingImage(
     .returning('id')
     .executeTakeFirstOrThrow();
   return { productId: product.id, imageId: image.id };
+}
+
+/**
+ * Колонка ожидаемой загрузки (миграция 20260927100300_pending_image_uploads) — её ставит
+ * CatalogWriter вместе с задачей.
+ */
+const PENDING_COLUMN = {
+  suppliers: 'avatar_upload_key',
+  categories: 'image_upload_key',
+  tiles: 'image_upload_key',
+} as const;
+
+export type SingleImageTable = keyof typeof PENDING_COLUMN;
+
+/** Как CatalogWriter: загрузка `key` ждёт обработки (`null` — картинку удалили). */
+export async function setPendingUpload(
+  db: Database,
+  table: SingleImageTable,
+  id: string,
+  key: string | null,
+): Promise<void> {
+  await sql`UPDATE ${sql.table(table)} SET ${sql.ref(PENDING_COLUMN[table])} = ${key} WHERE id = ${id}`.execute(
+    db,
+  );
+}
+
+/** Ожидаемая загрузка сущности. */
+export async function pendingUpload(
+  db: Database,
+  table: SingleImageTable,
+  id: string,
+): Promise<string | null> {
+  const { rows } = await sql<{ pending: string | null }>`
+    SELECT ${sql.ref(PENDING_COLUMN[table])} AS pending FROM ${sql.table(table)} WHERE id = ${id}
+  `.execute(db);
+  return rows[0]?.pending ?? null;
 }

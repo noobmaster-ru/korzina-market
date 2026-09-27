@@ -9,8 +9,19 @@ import type { Valkey } from '../valkey.ts';
 // после правки запросы идут под новым ключом, старые записи истекают по TTL.
 //
 // В общий кэш попадают только ответы без пользовательских полей (§6.1 п. 2, §6.2 «DTO товара»):
-// сердца клиент ставит по наборам id из bootstrap. Ответ, который зависит от доступа (поиск:
-// `supplier_tsv` только с доступом, §6.3), кладётся под отдельный вариант ключа.
+// сердца клиент ставит по наборам id из bootstrap.
+//
+// Пространство ключей ограничено каталогом, а не вводом клиента: иначе любой пользователь (и без
+// доступа) заводил бы по записи на каждый запрос — поддельный курсор, произвольный `limit`,
+// строка поиска, случайный uuid — и забивал Valkey (ревью безопасности этапа 1). Поэтому:
+// - маршрут кладёт в кэш только канонические запросы (`cacheable`): первую страницу с размером
+//   по умолчанию, товар или категорию по id; дальние страницы и поиск читаются из БД мимо кэша
+//   (keyset-запрос по индексу дешёвый, а лимит запросов §6.4 ограничивает их число);
+// - «не найдено» (`null`) не сохраняется: несуществующий id не создаёт запись;
+// - `shouldStore` отсекает прочие ответы, не привязанные к данным каталога (пустая страница
+//   поставщиков по несуществующей категории).
+// Кэш может жить в отдельном Valkey (`AppDeps.cacheValkey`, src/app.ts): там вытеснение
+// allkeys-lru трогает только кэш, а не сессии и счётчики лимитов.
 
 /**
  * Формат записей. Поднять, если меняется смысл ответа при той же схеме (например, другой пресет
@@ -28,16 +39,23 @@ export interface CacheSlot<T> {
   readonly name: string;
   /** Хеш формата, имени, JSON-схемы ответа и конфигурации imgproxy. */
   readonly namespace: string;
-  /** Схема значения (`null` — «не найдено», тоже кэшируется). */
+  /** Схема значения (`null` — «не найдено»; записи из кэша проверяются ею же). */
   readonly schema: z.ZodType<T | null>;
 }
 
 export interface CacheLookup<T> {
   readonly version: number;
-  /** Всё, от чего зависит ответ: id, сортировка, курсор, вариант доступа. Без пользователя. */
+  /** Всё, от чего зависит ответ: id, сортировка, вариант доступа. Без пользователя. */
   readonly params: readonly unknown[];
-  /** Чтение из БД при промахе. `null` — «не найдено» (404), кэшируется так же. */
+  /** Чтение из БД при промахе. `null` — «не найдено» (404): отдаётся, но не сохраняется. */
   readonly load: () => Promise<T | null>;
+  /**
+   * `false` — запрос не канонический (курсор, нестандартный `limit`, фильтр вне каталога):
+   * ответ читается из БД мимо кэша и не сохраняется. По умолчанию `true`.
+   */
+  readonly cacheable?: boolean;
+  /** Сохранять ли найденный ответ (по умолчанию — любой, кроме `null`). */
+  readonly shouldStore?: (value: T) => boolean;
 }
 
 export interface CatalogCache {
@@ -108,6 +126,7 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
     },
 
     get<T>(slot: CacheSlot<T>, lookup: CacheLookup<T>): Promise<T | null> {
+      if (lookup.cacheable === false) return lookup.load();
       const key = cacheKey(slot, lookup.version, lookup.params);
       const pending = inflight.get(key);
       if (pending !== undefined) return pending as Promise<T | null>;
@@ -127,7 +146,9 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
           logger.warn({ key }, 'catalog cache: запись не прошла схему, перечитываем');
         }
         const value = await lookup.load();
-        await write(key, JSON.stringify(value));
+        if (value !== null && (lookup.shouldStore?.(value) ?? true)) {
+          await write(key, JSON.stringify(value));
+        }
         return value;
       })().finally(() => inflight.delete(key));
 
@@ -150,15 +171,18 @@ export function slotEtag(slot: CacheSlot<unknown>, version: number, variant?: st
 // и делят записи и защиту от stampede.
 const byContext = new WeakMap<object, CatalogCache>();
 
-/** Кэш каталога приложения; отпечаток конфигурации картинок — подпись пробного URL imgproxy. */
+/**
+ * Кэш каталога приложения в `ctx.cacheValkey` (отдельный Valkey или тот же, что для сессий);
+ * отпечаток конфигурации картинок — подпись пробного URL imgproxy.
+ */
 export function sharedCatalogCache(
-  ctx: { readonly valkey: Valkey; readonly imgproxy: ImgproxySigner },
+  ctx: { readonly cacheValkey: Valkey; readonly imgproxy: ImgproxySigner },
   logger: Logger,
 ): CatalogCache {
   let cache = byContext.get(ctx);
   if (cache === undefined) {
     cache = createCatalogCache({
-      valkey: ctx.valkey,
+      valkey: ctx.cacheValkey,
       logger,
       imageFingerprint: ctx.imgproxy.url('fingerprint', 'card'),
     });

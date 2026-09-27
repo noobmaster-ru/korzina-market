@@ -4,8 +4,10 @@ import {
   errorResponseSchema,
   tmaAuthorization,
 } from '@tema/contracts';
+import { Redis } from 'iovalkey';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sessionKey } from '../src/sessions.ts';
+import { closeValkey } from '../src/valkey.ts';
 import {
   BOT_TOKEN,
   createTestContext,
@@ -13,6 +15,7 @@ import {
   OTHER_BOT_TOKEN,
   randomTelegramUser,
   signUser,
+  TEST_VALKEY_URL,
   type TelegramUser,
   type TestContext,
 } from './helpers.ts';
@@ -199,6 +202,95 @@ describe('GET /api/v1/bootstrap', () => {
     expectError(await bootstrap(bearerAuthorization('a'.repeat(43))), 401, 'unauthorized');
     expectError(await bootstrap('tma'), 401, 'unauthorized');
     expectError(await bootstrap(tmaAuthorization('garbage')), 401, 'init_data_invalid');
+  });
+});
+
+describe('rate limit bootstrap (§6.4)', () => {
+  let limited: TestContext;
+  let raw: Redis;
+  beforeAll(async () => {
+    // Часы API — середина минуты: окно лимита не сменится посреди теста.
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 30_000);
+    limited = await createTestContext({ deps: { bootstrapRateLimitPerMin: 3, now: () => now } });
+    raw = new Redis(TEST_VALKEY_URL, { connectionName: 'tema-api-test-bootstrap-limit' });
+  });
+  afterAll(async () => {
+    if (raw !== undefined) await closeValkey(raw);
+    await limited?.close();
+  });
+
+  async function sessionCount(): Promise<number> {
+    let count = 0;
+    let cursor = '0';
+    do {
+      const [next, keys] = await raw.scan(
+        cursor,
+        'MATCH',
+        `${limited.valkey.prefix}session:*`,
+        'COUNT',
+        1000,
+      );
+      count += keys.length;
+      cursor = next;
+    } while (cursor !== '0');
+    return count;
+  }
+
+  async function lastSeen(externalId: number) {
+    const row = await limited.db
+      .selectFrom('user_identities')
+      .innerJoin('users', 'users.id', 'user_identities.user_id')
+      .select(['users.last_seen_at', 'user_identities.username'])
+      .where('platform', '=', 'telegram')
+      .where('external_id', '=', externalId)
+      .executeTakeFirstOrThrow();
+    return row;
+  }
+
+  it('сверх лимита на пользователя — 429 с Retry-After до upsert и сессии; у другого свой счёт', async () => {
+    const tgUser = randomTelegramUser();
+    const send = (user: TelegramUser) =>
+      limited.app.inject({
+        method: 'GET',
+        url: '/api/v1/bootstrap',
+        headers: { authorization: tmaAuthorization(signUser(user)) },
+      });
+    for (let i = 0; i < 3; i++) expect((await send(tgUser)).statusCode).toBe(200);
+    const sessions = await sessionCount();
+    const before = await lastSeen(tgUser.id);
+
+    // Тот же человек с новым username: upsert его бы записал, но до него дело не доходит.
+    const blocked = await send({ ...tgUser, username: `renamed_${tgUser.id}` });
+    expectError(blocked, 429, 'rate_limited');
+    const retryAfter = Number(blocked.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(await sessionCount()).toBe(sessions);
+    expect(await lastSeen(tgUser.id)).toEqual(before);
+
+    expect((await send(randomTelegramUser())).statusCode).toBe(200);
+  });
+
+  it('неверная initData лимит не расходует: он считается после проверки подписи', async () => {
+    const tgUser = randomTelegramUser();
+    const forged = signUser(tgUser, { token: OTHER_BOT_TOKEN });
+    for (let i = 0; i < 5; i++) {
+      expectError(
+        await limited.app.inject({
+          method: 'GET',
+          url: '/api/v1/bootstrap',
+          headers: { authorization: tmaAuthorization(forged) },
+        }),
+        401,
+        'init_data_invalid',
+      );
+    }
+    const valid = await limited.app.inject({
+      method: 'GET',
+      url: '/api/v1/bootstrap',
+      headers: { authorization: tmaAuthorization(signUser(tgUser)) },
+    });
+    expect(valid.statusCode).toBe(200);
   });
 });
 

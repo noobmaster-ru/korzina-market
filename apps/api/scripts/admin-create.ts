@@ -11,10 +11,19 @@
 // --reset: новый пароль и новый TOTP существующему админу (потерян телефон), учётная запись
 // включается, открытые сессии завершаются (если задан VALKEY_URL).
 //
-// Окружение: DATABASE_URL (обязательно), ADMIN_TOTP_KEY (шифрование секрета в БД, как у API),
-// VALKEY_URL (для --reset), APP_DOMAIN (подпись в приложении: admin.<domain>).
-// На сервере — из контейнера api: `docker compose exec api node dist/admin-create.js …`
-// (вход сборки — vite.config.ts). Пароль и секрет не пишутся ни в логи, ни в audit_log.
+// Окружение: DATABASE_URL (обязательно), ADMIN_TOTP_KEY (шифрование секрета в БД, как у API;
+// в проде и на staging его требует infra/compose.prod.yaml), VALKEY_URL (для --reset),
+// APP_DOMAIN (подпись в приложении: admin.<domain>).
+//
+// На сервере — в работающем контейнере api-1, где это окружение уже есть (вход сборки —
+// vite.config.ts, dist/admin-create.js):
+//   /opt/tema/<env>/current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js \
+//     --email ops@example.ru --role admin
+// Только `compose exec`, не `compose run … migrate`: вывод `run` пишется в лог контейнера
+// (json-file), откуда Alloy забирает его в Loki (§13.4), а скрипт печатает секрет TOTP и
+// сгенерированный пароль. Вывод exec в лог контейнера не попадает (infra/deploy/README.md,
+// «Админка»). Пароль и секрет не пишутся ни в журнал приложения, ни в audit_log —
+// только в терминал запустившего.
 import { parseArgs } from 'node:util';
 import { adminRoleSchema } from '@tema/contracts';
 import { createDb } from '@tema/db';
@@ -83,6 +92,11 @@ try {
   totpKey = loadAdminConfig(process.env).totpKey;
 } catch (error) {
   fail((error as Error).message);
+}
+// Вторая линия после compose (`${ADMIN_TOTP_KEY:?}`, infra/compose.prod.yaml): на сервере секрет
+// TOTP открытым текстом в БД не пишем — до записи и до ввода пароля.
+if (totpKey === null && process.env.NODE_ENV === 'production') {
+  fail('ADMIN_TOTP_KEY не задан: на сервере он обязателен (infra/secrets/README.md)');
 }
 
 const domain = env.data.APP_DOMAIN;

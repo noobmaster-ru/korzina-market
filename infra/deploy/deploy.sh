@@ -243,6 +243,100 @@ check_network() {
     die "CADDY_IP $ip внутри DOCKER_IP_RANGE $range: адрес может занять другой контейнер"
 }
 
+# IPv4 без ведущих нулей: их не принимают ни Caddy (Go netip), ни Node (net.isIP).
+is_ipv4() {
+  local octet
+  [[ "$1" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] ||
+    return 1
+  for octet in "${BASH_REMATCH[@]:1}"; do
+    ((octet <= 255)) || return 1
+  done
+}
+
+# Число групп IPv6 в части адреса по одну сторону от «::» (печатает; пустая часть — 0).
+ipv6_groups() {
+  local part="$1" group n=0
+  local -a groups
+  [[ -n "$part" ]] || {
+    echo 0
+    return 0
+  }
+  [[ "$part" != :* && "$part" != *: && "$part" != *::* ]] || return 1
+  IFS=':' read -r -a groups <<<"$part"
+  for group in "${groups[@]}"; do
+    [[ "$group" =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1
+    n=$((n + 1))
+  done
+  echo "$n"
+}
+
+# IPv6 как у Go netip.ParseAddr: 8 групп по 1–4 hex, не больше одного «::» (заменяет одну или
+# больше нулевых групп), последние две группы можно записать как IPv4. Зону (%eth0) не
+# принимаем: с префиксом её отвергает Caddy, а link-local адрес в allowlist публичного сайта
+# смысла не имеет.
+is_ipv6() {
+  local addr="$1" head tail n_head n_tail
+  [[ "$addr" == *:* && "$addr" =~ ^[0-9A-Fa-f:.]+$ ]] || return 1
+  if [[ "$addr" == *.* ]]; then
+    is_ipv4 "${addr##*:}" || return 1
+    addr="${addr%:*}:0:0"
+  fi
+  [[ "$addr" != *:::* ]] || return 1
+  if [[ "$addr" == *::* ]]; then
+    head="${addr%%::*}" tail="${addr#*::}"
+    [[ "$tail" != *::* ]] || return 1
+    n_head="$(ipv6_groups "$head")" && n_tail="$(ipv6_groups "$tail")" || return 1
+    ((n_head + n_tail <= 7))
+  else
+    n_head="$(ipv6_groups "$addr")" || return 1
+    ((n_head == 8))
+  fi
+}
+
+# ADMIN_IP_ALLOWLIST (§11) — IP или CIDR через пробел. Запятая тоже допустима: admin API её
+# принимает, а для Caddy её заменяет пробелом точка входа образа (infra/docker/caddy/entrypoint.sh).
+# Ошибка формата не даёт стартовать API и роняет Caddy целиком — все сайты, а не только
+# админку, — поэтому значение проверяется до любых изменений, по тем же правилам, что у Caddy
+# (Go netip) и API (apps/api/src/admin/config.ts, isCidr): IPv4 без ведущих нулей, IPv6 без
+# зоны, префикс 1…32 или 1…128 без ведущих нулей. /0 не принимаем, как и API: это «все
+# адреса» — тогда allowlist просто не задают.
+check_admin_allowlist() {
+  local file where value entry addr bits max
+  local -a entries
+  for file in "$REL/deploy/$ENV_NAME.env" "$SECRETS"; do
+    where="deploy/$ENV_NAME.env"
+    [[ "$file" == "$SECRETS" ]] && where="секретах окружения"
+    # Как docker compose (dotenv): допускаются `export ` и пробелы вокруг «=»; последнее
+    # присваивание побеждает.
+    value="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ADMIN_IP_ALLOWLIST[[:space:]]*=[[:space:]]*//p' \
+      "$file" | tail -n 1)"
+    # Кавычки вокруг значения снимаются (после них допустим « #комментарий»), у значения без
+    # кавычек « #…» — комментарий.
+    if [[ "$value" =~ ^\"([^\"]*)\"[[:space:]]*(#.*)?$ || "$value" =~ ^\'([^\']*)\'[[:space:]]*(#.*)?$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    else
+      value="${value%%[[:space:]]#*}"
+    fi
+    IFS=$', \t\r' read -r -a entries <<<"$value"
+    for entry in ${entries[@]+"${entries[@]}"}; do
+      [[ -n "$entry" ]] || continue
+      addr="${entry%/*}" max=0
+      if is_ipv4 "$addr"; then
+        max=32
+      elif is_ipv6 "$addr"; then
+        max=128
+      fi
+      if ((max > 0)) && [[ "$entry" == */* ]]; then
+        bits="${entry#*/}"
+        [[ "$bits" =~ ^[1-9][0-9]{0,2}$ ]] && ((bits <= max)) || max=0
+      fi
+      ((max > 0)) ||
+        die "ADMIN_IP_ALLOWLIST в $where: «$entry» — не IP и не CIDR. Формат: IP или CIDR через" \
+          "пробел, без /0 (infra/deploy/README.md, «Админка»)"
+    done
+  done
+}
+
 # Готовит окружение релиза: REL, ENV_NAME, SECRETS, вход в registry.
 use_release() {
   [[ -n "$1" && -d "$1" ]] || die "нет релиза «$1» (первый деплой ещё не выполнен?)"
@@ -254,6 +348,7 @@ use_release() {
     die "DEPLOY_ENV в deploy/$ENV_NAME.env не совпадает с release.env"
   check_network
   decrypt_secrets
+  check_admin_allowlist
   compose config --quiet || die "compose config не прошёл"
   [[ "$PULL" == 0 ]] || registry_login
 }

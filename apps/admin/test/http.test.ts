@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AdminApiError, buildUrl, createAdminHttp, NETWORK_ERROR_STATUS } from '../src/api/http.ts';
+import { deleteErrorNotification } from '../src/api/delete-error.ts';
+import {
+  AdminApiError,
+  buildUrl,
+  createAdminHttp,
+  errorText,
+  NETWORK_ERROR_STATUS,
+  parseRetryAfter,
+} from '../src/api/http.ts';
 import { apiError, fakeFetch, json } from './helpers.ts';
 
 describe('buildUrl', () => {
@@ -83,8 +91,65 @@ describe('createAdminHttp', () => {
     await expect(http.request('faq')).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  it('429 — срок из Retry-After, а не «через минуту» (у входа окно 15 минут)', async () => {
+    const api = fakeFetch(() => {
+      const response = apiError(429, 'rate_limited');
+      response.headers.set('Retry-After', '900');
+      return response;
+    });
+    const error = (await createAdminHttp({ fetch: api.fetch })
+      .request('auth/login', { method: 'POST', body: {} })
+      .catch((e: unknown) => e)) as AdminApiError;
+    expect(error.retryAfterSeconds).toBe(900);
+    expect(error.message).toBe('Слишком много попыток — повторите через 15 мин');
+
+    expect(errorText(429, 'rate_limited', undefined, 61)).toBe(
+      'Слишком много попыток — повторите через 2 мин',
+    );
+    expect(errorText(429, 'rate_limited', undefined, 30)).toBe(
+      'Слишком много попыток — повторите через 30 с',
+    );
+    expect(errorText(429, 'rate_limited')).toBe('Слишком много попыток — повторите позже');
+    // 429 не в формате API (прокси) — тот же текст.
+    expect(errorText(429, undefined)).toBe('Слишком много попыток — повторите позже');
+  });
+
+  it('Retry-After: только секунды; дата HTTP и мусор — нет срока', () => {
+    expect(parseRetryAfter('120')).toBe(120);
+    expect(parseRetryAfter(null)).toBeUndefined();
+    expect(parseRetryAfter('Wed, 21 Oct 2026 07:28:00 GMT')).toBeUndefined();
+    expect(parseRetryAfter('-5')).toBeUndefined();
+  });
+
   it('204 — без тела', async () => {
     const api = fakeFetch(() => new Response(null, { status: 204 }));
     await expect(createAdminHttp({ fetch: api.fetch }).request('x/y')).resolves.toBeUndefined();
+  });
+});
+
+describe('уведомление о неудачном удалении', () => {
+  const notify = deleteErrorNotification('Категорию не удалось удалить', 'Сначала уберите плитки.');
+
+  it('409 — причина и что делать; тексты полей сервера — к ней', () => {
+    expect(notify(new AdminApiError({ statusCode: 409, code: 'conflict' }))).toEqual({
+      type: 'error',
+      message: 'Категорию не удалось удалить',
+      description: 'Сначала уберите плитки.',
+    });
+    expect(
+      notify(
+        new AdminApiError({
+          statusCode: 409,
+          code: 'conflict',
+          errors: { category: 'плиток: 1' },
+        }),
+      ).description,
+    ).toBe('Сначала уберите плитки. (плиток: 1)');
+  });
+
+  it('другие ошибки — текст ошибки по коду', () => {
+    expect(notify(new AdminApiError({ statusCode: 500, code: 'internal' })).description).toBe(
+      'Ошибка сервера — повторите позже',
+    );
   });
 });

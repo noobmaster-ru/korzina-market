@@ -15,44 +15,55 @@ import type { CatalogCache } from './cache.ts';
 /**
  * Снимок каталога: активные категории (корневые — чипы фильтра поставщиков [9315]) и плитки
  * [9294/9297] в порядке `sort_order`. Плитка на выключенную категорию скрыта.
+ *
+ * `version` — версия, которую вызывающий код прочитал ДО загрузки (./settings.ts): она же ключ
+ * кэша и ETag. Своего чтения `catalog_version` здесь нет: параллельное чтение на другом
+ * соединении могло вернуть версию новее данных (правка закоммичена между запросами), и ответ
+ * со старыми плитками лёг бы в кэш с новой версией в теле. Так данные не старше версии.
+ * Плитки и категории читаются одним снимком БД (REPEATABLE READ, только чтение), чтобы плитка
+ * и её категория были из одного состояния каталога.
  */
 export async function loadCatalogSnapshot(
   db: Database,
   imgproxy: ImgproxySigner,
+  version: number,
 ): Promise<CatalogDto> {
-  const [settings, categories, tiles] = await Promise.all([
-    db.selectFrom('app_settings').select('catalog_version').executeTakeFirstOrThrow(),
-    db
-      .selectFrom('categories')
-      .select(['id', 'parent_id', 'title'])
-      .where('is_active', '=', true)
-      .orderBy('sort_order')
-      .orderBy('id')
-      .execute(),
-    db
-      .selectFrom('tiles')
-      .leftJoin('categories as c', 'c.id', 'tiles.target_id')
-      .leftJoin('categories as p', 'p.id', 'c.parent_id')
-      .select([
-        'tiles.id',
-        'tiles.title',
-        'tiles.image_key',
-        'tiles.target_type',
-        'tiles.target_id',
-      ])
-      .where((eb) =>
-        eb.or([
-          eb('tiles.target_type', '!=', 'category'),
-          eb.and([
-            eb('c.is_active', '=', true),
-            eb.or([eb('c.parent_id', 'is', null), eb('p.is_active', '=', true)]),
+  const { categories, tiles } = await db
+    .transaction()
+    .setIsolationLevel('repeatable read')
+    .setAccessMode('read only')
+    .execute(async (trx) => ({
+      categories: await trx
+        .selectFrom('categories')
+        .select(['id', 'parent_id', 'title'])
+        .where('is_active', '=', true)
+        .orderBy('sort_order')
+        .orderBy('id')
+        .execute(),
+      tiles: await trx
+        .selectFrom('tiles')
+        .leftJoin('categories as c', 'c.id', 'tiles.target_id')
+        .leftJoin('categories as p', 'p.id', 'c.parent_id')
+        .select([
+          'tiles.id',
+          'tiles.title',
+          'tiles.image_key',
+          'tiles.target_type',
+          'tiles.target_id',
+        ])
+        .where((eb) =>
+          eb.or([
+            eb('tiles.target_type', '!=', 'category'),
+            eb.and([
+              eb('c.is_active', '=', true),
+              eb.or([eb('c.parent_id', 'is', null), eb('p.is_active', '=', true)]),
+            ]),
           ]),
-        ]),
-      )
-      .orderBy('tiles.sort_order')
-      .orderBy('tiles.id')
-      .execute(),
-  ]);
+        )
+        .orderBy('tiles.sort_order')
+        .orderBy('tiles.id')
+        .execute(),
+    }));
 
   const roots = new Map<string, CategoryNodeDto>();
   for (const category of categories) {
@@ -68,7 +79,7 @@ export async function loadCatalogSnapshot(
   }
 
   return {
-    version: settings.catalog_version,
+    version,
     tiles: tiles.map(
       (tile): TileDto => ({
         id: tile.id,
@@ -110,7 +121,7 @@ export async function cachedCatalogSnapshot(
   const snapshot = await cache.get(cache.slot(SNAPSHOT_SLOT, catalogSchema), {
     version,
     params: [],
-    load: () => loadCatalogSnapshot(db, imgproxy),
+    load: () => loadCatalogSnapshot(db, imgproxy, version),
   });
   if (snapshot === null) throw new Error('снимок каталога не может быть пустым');
   return snapshot;

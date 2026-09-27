@@ -48,7 +48,9 @@ const COMMON: Readonly<Record<string, string>> = {
   'notifications.editSuccess': 'Сохранено: {{resource}}',
   'notifications.editError': 'Не удалось сохранить: {{resource}} (HTTP {{statusCode}})',
   'notifications.deleteSuccess': 'Удалено: {{resource}}',
-  'notifications.deleteError': 'Не удалось удалить: {{resource}} (HTTP {{statusCode}})',
+  // Без {{resource}}: useDelete Refine 5 подставляет сюда имя ресурса без перевода
+  // («category»), в отличие от createError/editError. Причина — в описании уведомления.
+  'notifications.deleteError': 'Не удалось удалить (HTTP {{statusCode}})',
   'notifications.importProgress': 'Импорт: {{processed}}/{{total}}',
   warnWhenUnsavedChanges: 'Есть несохранённые изменения. Уйти со страницы?',
   'pages.error.404': 'Такой страницы нет.',

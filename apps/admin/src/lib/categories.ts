@@ -63,3 +63,19 @@ export function rootCategoryOptions(
 ): { value: string; label: string }[] {
   return tree.map((root) => ({ value: root.id, label: label(root) }));
 }
+
+/**
+ * Что мешает удалить категорию — те же проверки, что у `deleteCategory` в CatalogWriter
+ * (иначе 409): товары, подкатегории и плитки, которые ведут на категорию.
+ */
+export function categoryDeleteBlockers(
+  category: Pick<AdminCategory, 'product_count'>,
+  childCount: number,
+  tileCount: number,
+): string[] {
+  const blockers: string[] = [];
+  if (category.product_count > 0) blockers.push(`товары (${category.product_count})`);
+  if (childCount > 0) blockers.push(`подкатегории (${childCount})`);
+  if (tileCount > 0) blockers.push(`плитки, которые ведут сюда (${tileCount})`);
+  return blockers;
+}

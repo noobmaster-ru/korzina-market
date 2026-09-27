@@ -154,8 +154,10 @@ function FaqFields() {
   );
 }
 
+// Отправка — через formProps.onFinish: у Refine он с `.catch`, и отказ сохранения (уведомление
+// и ошибки полей уже показаны) не уходит в unhandledrejection, в отличие от onFinish из useForm.
 export function FaqCreate() {
-  const { formProps, saveButtonProps, onFinish } = useForm<AdminFaqItem, HttpError, FaqFormValues>({
+  const { formProps, saveButtonProps } = useForm<AdminFaqItem, HttpError, FaqFormValues>({
     redirect: 'list',
   });
   return (
@@ -164,7 +166,7 @@ export function FaqCreate() {
         {...formProps}
         layout="vertical"
         initialValues={{ is_active: true, answer_blocks: [emptyBlock('paragraph')] }}
-        onFinish={(values) => onFinish(normalizeFaq(values))}
+        onFinish={(values) => formProps.onFinish?.(normalizeFaq(values))}
       >
         <FaqFields />
       </Form>
@@ -173,12 +175,16 @@ export function FaqCreate() {
 }
 
 export function FaqEdit() {
-  const { formProps, saveButtonProps, onFinish } = useForm<AdminFaqItem, HttpError, FaqFormValues>({
+  const { formProps, saveButtonProps } = useForm<AdminFaqItem, HttpError, FaqFormValues>({
     redirect: 'list',
   });
   return (
     <Edit saveButtonProps={saveButtonProps}>
-      <Form {...formProps} layout="vertical" onFinish={(values) => onFinish(normalizeFaq(values))}>
+      <Form
+        {...formProps}
+        layout="vertical"
+        onFinish={(values) => formProps.onFinish?.(normalizeFaq(values))}
+      >
         <FaqFields />
       </Form>
     </Edit>

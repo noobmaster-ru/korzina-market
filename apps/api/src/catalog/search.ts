@@ -16,7 +16,8 @@ import { productIsVisible } from './visibility.ts';
 //    без подписки можно было бы вытащить его ассортимент [решение 5, §6.2 правило paywall 1].
 // 3. Пустая выдача FTS — фолбэк `pg_trgm`: `word_similarity` запроса и `lower(title)` (опечатки,
 //    обрывки слов), порог — `TRIGRAM_THRESHOLD`. Только название — фолбэк тоже не видит
-//    поставщика.
+//    поставщика. Всегда через GIN-индекс и не больше `TRIGRAM_CANDIDATES_MAX` совпадений
+//    (отклонение от полноты ради p95 < 20 мс того же §6.3).
 //
 // Пользовательский ввод не попадает в синтаксис tsquery: из запроса берутся только слова из
 // букв и цифр, каждое — в кавычках, и строка передаётся параметром.
@@ -43,6 +44,18 @@ const RANK = sql.raw('ts_rank');
  */
 export const TRIGRAM_THRESHOLD = 0.4;
 
+/**
+ * Сколько совпадений фолбэка ранжируется. Цена фолбэка — `word_similarity` на каждое
+ * совпадение (проверка GIN-кандидата и ранг), а опечатка в частом слове («плтье») совпадает
+ * с тысячами названий. Замер на 50 тыс. товаров («платье» в 15 % названий — 7,5 тыс.
+ * совпадений): весь набор — 70 мс в БД при цели §6.3 «p95 < 20 мс»; первые 1000 — 12 мс;
+ * первые 500 — 7–11 мс. При меньшем числе совпадений выдача полная. Отклонение от полноты
+ * выдачи ради цели того же §6.3: у совпадений с частым словом почти одинаковое сходство, и
+ * первые 30 из 500 мало отличаются от первых 30 из всех.
+ * [уточнить] Значение подбирается на реальном каталоге вместе с порогом (k6, этап 7.1).
+ */
+export const TRIGRAM_CANDIDATES_MAX = 500;
+
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 
 /** Слова запроса: буквы, диакритика и цифры в NFC и нижнем регистре, без повторов. */
@@ -67,7 +80,7 @@ export interface SearchQuery {
   readonly limit: number;
 }
 
-interface RankedRow extends ProductCardRow {
+export interface RankedRow extends ProductCardRow {
   readonly rank: number;
 }
 
@@ -124,6 +137,71 @@ async function ftsRows(
   return result.rows;
 }
 
+// Фолбэк по триграммам названия.
+// - Совпадения (`matches`) выбираются ТОЛЬКО условием `<%`, а настройки сеанса запрещают
+//   Seq Scan и обычный Index Scan: единственный путь к товарам без запрещённых узлов — Bitmap
+//   Index Scan по GIN `products_title_trgm_idx` (PostgreSQL 18 сначала сравнивает планы по
+//   числу запрещённых узлов, потом по цене). Одного enable_seqscan = off мало: планировщик
+//   занижает цену `word_similarity` на строку и уходит в полный обход другого индекса или
+//   (без запрета) в Seq Scan — ревью этапа 1: 275 мс на опечатке частого слова. Условие
+//   видимости стоит уровнем выше, иначе `status = 'published'` открыл бы путь через skip scan
+//   индексов по (category_id, status, …).
+// - Кандидаты — первые TRIGRAM_CANDIDATES_MAX видимых совпадений: CTE вычисляется лениво, и
+//   LIMIT обрывает Bitmap Heap Scan — чтение строк товаров и перепроверку `<%` с
+//   `word_similarity`. Сам Bitmap Index Scan по GIN строит битовую карту всех совпадений
+//   целиком (дёшево, но растёт с их числом), LIMIT его не сокращает. Ранг и keyset — только по
+//   кандидатам.
+// - Набор кандидатов у всех страниц один и тот же: непараллельный Bitmap Heap Scan отдаёт
+//   строки в физическом порядке (по блокам), поэтому листание по (ранг, id) не теряет и не
+//   повторяет. Параллельный план (Gather) этот порядок ломает: строки от процессов приходят
+//   вперемешку, и первые 500 у страниц разные — поэтому max_parallel_workers_per_gather = 0.
+//   ORDER BY перед LIMIT тоже дал бы стабильный набор, но перепроверял бы все совпадения:
+//   замер ревью этапа 1 (60 тыс. товаров, 8,6 тыс. совпадений опечатки) — 47 мс против 6 мс.
+// - Настройки — через set_config(…, true), то есть SET LOCAL: живут до конца транзакции и не
+//   достаются следующему запросу из пула. Малые таблицы видимости (поставщики, категории)
+//   читаются bitmap-сканами по PK — замер на 50 тыс. товаров: 8–11 мс на весь запрос.
+
+/** Настройки сеанса фолбэка в текущей транзакции (экспорт — для теста плана). */
+export async function applyTrigramSettings(trx: Database): Promise<void> {
+  await sql`
+    SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TRIGRAM_THRESHOLD)}, true),
+           set_config('enable_seqscan', 'off', true),
+           set_config('enable_indexscan', 'off', true),
+           set_config('max_parallel_workers_per_gather', '0', true)
+  `.execute(trx);
+}
+
+/** Запрос страницы фолбэка (экспорт — для теста плана: EXPLAIN того же запроса). */
+export function trigramQuery(
+  text: string,
+  after: SearchKey | null,
+  limit: number,
+): RawBuilder<RankedRow> {
+  return sql<RankedRow>`
+    WITH matches AS MATERIALIZED (
+      SELECT p.id, p.title, p.price_rub, p.old_price_rub, p.is_hot,
+             p.status, p.supplier_id, p.category_id
+      FROM products p
+      WHERE ${text} <% lower(p.title)
+    ),
+    candidates AS MATERIALIZED (
+      SELECT m.id, m.title, m.price_rub, m.old_price_rub, m.is_hot
+      FROM matches m
+      WHERE ${productIsVisible('m')}
+      LIMIT ${TRIGRAM_CANDIDATES_MAX}
+    )
+    SELECT s.id, s.title, s.price_rub, s.old_price_rub, s.is_hot, s.rank
+    FROM (
+      SELECT c.id, c.title, c.price_rub, c.old_price_rub, c.is_hot,
+             word_similarity(${text}, lower(c.title)) AS rank
+      FROM candidates c
+    ) s
+    WHERE ${afterRank(after)}
+    ORDER BY s.rank DESC, s.id DESC
+    LIMIT ${limit}
+  `;
+}
+
 /** Страница фолбэка по триграммам названия. */
 async function trigramRows(
   db: Database,
@@ -131,25 +209,9 @@ async function trigramRows(
   after: SearchKey | null,
   limit: number,
 ): Promise<RankedRow[]> {
-  const text = terms.join(' ');
-  // Порог оператора `<%` (им пользуется GIN-индекс) — настройка сеанса; SET LOCAL живёт до
-  // конца транзакции и не достаётся следующему запросу из пула.
   return db.transaction().execute(async (trx) => {
-    await sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TRIGRAM_THRESHOLD)}, true)`.execute(
-      trx,
-    );
-    const result = await sql<RankedRow>`
-      SELECT s.id, s.title, s.price_rub, s.old_price_rub, s.is_hot, s.rank
-      FROM (
-        SELECT p.id, p.title, p.price_rub, p.old_price_rub, p.is_hot,
-               word_similarity(${text}, lower(p.title)) AS rank
-        FROM products p
-        WHERE ${text} <% lower(p.title) AND ${productIsVisible('p')}
-      ) s
-      WHERE ${afterRank(after)}
-      ORDER BY s.rank DESC, s.id DESC
-      LIMIT ${limit}
-    `.execute(trx);
+    await applyTrigramSettings(trx);
+    const result = await trigramQuery(terms.join(' '), after, limit).execute(trx);
     return result.rows;
   });
 }

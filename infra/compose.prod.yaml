@@ -75,11 +75,15 @@ x-api: &api
     SESSION_TTL_S: ${SESSION_TTL_S:-86400}
     # Fastify trustProxy — только адрес Caddy (§6.2)
     TRUST_PROXY: ${CADDY_IP:-172.30.0.10}
-    # Admin API (§11): origin админки для проверки Origin (CSRF), второй рубеж IP allowlist,
-    # ключ шифрования TOTP-секретов (sops). Без ADMIN_TOTP_KEY вход в админку отвечает 500.
+    # Admin API (§11): origin админки для проверки Origin (CSRF), второй рубеж IP allowlist
+    # (IP или CIDR через пробел; запятая тоже допустима — см. Caddyfile.prod и deploy.sh),
+    # ключ шифрования TOTP-секретов (sops, AES-256-GCM). Без ADMIN_TOTP_KEY деплой не стартует:
+    # API без ключа молча хранил бы секреты TOTP в БД открытым текстом, и дамп или бэкап БД
+    # выдал бы второй фактор. Смена ключа после создания админов — `admin:create --reset`
+    # каждому (infra/secrets/README.md).
     ADMIN_ORIGINS: https://admin.${APP_DOMAIN:?}
     ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
-    ADMIN_TOTP_KEY: ${ADMIN_TOTP_KEY:-}
+    ADMIN_TOTP_KEY: ${ADMIN_TOTP_KEY:?ADMIN_TOTP_KEY не задан — infra/secrets/README.md}
   depends_on:
     postgres:
       condition: service_healthy
@@ -141,7 +145,11 @@ services:
   api-1: *api
   api-2: *api
 
-  # Миграции до переключения версии (§13.3): docker compose run --rm --no-deps migrate
+  # Миграции до переключения версии (§13.3): docker compose run --rm --no-deps migrate.
+  # Разовые сиды — так же (`… migrate node dist/seed.js`). Но admin-create — только
+  # `deploy.sh compose exec api-1 …`: вывод `run` пишется в лог контейнера (json-file → Alloy →
+  # Loki, §13.4), а admin-create печатает секрет TOTP и сгенерированный пароль
+  # (infra/deploy/README.md, «Админка»).
   migrate:
     <<: *api
     profiles: [tools]

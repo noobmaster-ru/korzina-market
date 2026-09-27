@@ -42,7 +42,9 @@ export function SingleImageCard({
             description="В Mini App будет показана заглушка."
             okText="Убрать"
             cancelText="Отмена"
-            onConfirm={() => onDelete()}
+            // Ошибку уже показало уведомление useAdminAction; отказ промиса antd пробросил бы
+            // дальше как необработанный (ActionButton: `return Promise.reject(e)`).
+            onConfirm={() => onDelete().catch(() => undefined)}
           >
             <Button danger size="small" icon={<DeleteOutlined />} loading={deleting}>
               Убрать

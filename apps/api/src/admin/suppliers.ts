@@ -13,14 +13,16 @@ import type { Database, Supplier } from '@tema/db';
 import type { ImgproxySigner } from '@tema/storage';
 import { sql } from 'kysely';
 import { photoDto } from '../catalog/photos.ts';
+import { supplierContactWarnings } from '../catalog/writer.ts';
 import { ApiError } from '../errors.ts';
 import type { AdminRouteModule } from './context.ts';
 import { actorOf } from './guard.ts';
 import { adminPageWindow, containsPattern, iso, orderClause } from './list.ts';
 
 // Поставщики в админке (PLAN §11): имя, описание, аватар, корневые категории (мультивыбор),
-// порядок, контакты разных типов. Чтение — прямыми запросами; запись — только CatalogWriter
-// (§9): нормализация контактов (`validateContact`), журнал, задача `images.process` для аватара.
+// порядок, контакты разных типов, предупреждение о контакте в имени. Чтение — прямыми
+// запросами; запись — только CatalogWriter (§9): нормализация контактов (`validateContact`),
+// журнал, задача `images.process` для аватара.
 
 type SupplierRow = Supplier & { product_count: number };
 
@@ -78,6 +80,7 @@ async function supplierDtos(
       },
       'supplier-hero',
     ),
+    avatar_pending: row.avatar_upload_key !== null,
     sort_order: row.sort_order,
     is_active: row.is_active,
     source: row.source,
@@ -85,6 +88,8 @@ async function supplierDtos(
     category_ids: categoriesOf.get(row.id) ?? [],
     contacts: contactsOf.get(row.id) ?? [],
     product_count: row.product_count,
+    // Контакт в имени — предупреждение модератору, как у товара (writer.ts).
+    contact_warnings: supplierContactWarnings(row),
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),
   }));

@@ -14,6 +14,11 @@ export interface AdminActionOptions {
   invalidate?: { resource: ResourceName; id?: string };
   /** Текст уведомления об успехе; нет — без уведомления (порядок сохраняется молча). */
   successMessage?: string;
+  /**
+   * `false` — без общего уведомления об ошибке: вызывающий показывает своё (ImageUploader —
+   * «загружено, но не привязано»), иначе модератор получит два. Выход на 401 работает и так.
+   */
+  notifyError?: boolean;
 }
 
 export function useAdminAction(): {
@@ -32,11 +37,14 @@ export function useAdminAction(): {
         successNotification: options.successMessage
           ? () => ({ type: 'success', message: options.successMessage ?? '' })
           : false,
-        errorNotification: (error) => ({
-          type: 'error',
-          message: 'Действие не выполнено',
-          description: error?.message ?? '',
-        }),
+        errorNotification:
+          options.notifyError === false
+            ? false
+            : (error) => ({
+                type: 'error',
+                message: 'Действие не выполнено',
+                description: error?.message ?? '',
+              }),
       });
       if (options.invalidate) {
         const { resource, id } = options.invalidate;

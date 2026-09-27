@@ -24,10 +24,14 @@ describe('loadConfig', () => {
       port: 3000,
       databaseUrl: BASE_ENV.DATABASE_URL,
       valkeyUrl: BASE_ENV.VALKEY_URL,
+      // Без отдельного Valkey кэш каталога живёт в VALKEY_URL.
+      catalogCacheValkeyUrl: null,
       botToken: BOT_TOKEN,
       // §6.1: порог initData и TTL сессии — 24 ч.
       initDataMaxAgeSeconds: 86_400,
       sessionTtlSeconds: 86_400,
+      // §6.4 [уточнить]: bootstrap — 20 в минуту на пользователя.
+      bootstrapRateLimitPerMin: 20,
       trustProxy: [],
       imgproxy: {
         key: IMGPROXY_KEY,
@@ -67,6 +71,27 @@ describe('loadConfig', () => {
       initDataMaxAgeSeconds: 86_400,
       trustProxy: [],
     });
+  });
+
+  it('отдельный Valkey кэша каталога и лимит bootstrap', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      CATALOG_CACHE_VALKEY_URL: 'redis://:secret@valkey-cache:6379/0',
+      BOOTSTRAP_RATE_LIMIT_PER_MIN: '5',
+    });
+    expect(config).toMatchObject({
+      catalogCacheValkeyUrl: 'redis://:secret@valkey-cache:6379/0',
+      bootstrapRateLimitPerMin: 5,
+    });
+    expect(loadConfig({ ...BASE_ENV, CATALOG_CACHE_VALKEY_URL: '' }).catalogCacheValkeyUrl).toBe(
+      null,
+    );
+    expect(() => loadConfig({ ...BASE_ENV, CATALOG_CACHE_VALKEY_URL: 'http://x' })).toThrow(
+      /CATALOG_CACHE_VALKEY_URL/,
+    );
+    expect(() => loadConfig({ ...BASE_ENV, BOOTSTRAP_RATE_LIMIT_PER_MIN: '0' })).toThrow(
+      /BOOTSTRAP_RATE_LIMIT_PER_MIN/,
+    );
   });
 
   it('читает числа и список адресов прокси', () => {

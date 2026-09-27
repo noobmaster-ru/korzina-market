@@ -12,6 +12,7 @@ import {
   tmaAuthorization,
 } from '@tema/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { registeredRoutes } from '../src/app.ts';
 import {
   insertCategory,
   insertProduct,
@@ -26,7 +27,9 @@ import { createTestContext, TEST_IMGPROXY, type TestContext } from './helpers.ts
 // Контрактный тест paywall (PLAN §18 п. 8, §6.2 «Правила paywall», решение 5, §19 п. 17).
 //
 // Идёт по реестру `routes` из @tema/contracts: у каждого маршрута Mini App должен быть
-// пример запроса в `probes` (иначе тест падает — новый маршрут не ускользнёт). Для каждого:
+// пример запроса в `probes`, а каждый маршрут, который зарегистрировал API, должен быть в
+// реестре (иначе тест падает — новый маршрут не ускользнёт ни с той, ни с другой стороны).
+// Для каждого:
 // - без доступа: маршрут с `requiresAccess` отвечает 402 с данными шторки оплаты и
 //   `Cache-Control: private, no-store`; остальные отвечают 2xx, и ни в одном ответе нет
 //   контактов, описания, аватара, списка и страницы поставщика, его ассортимента и избранных
@@ -97,6 +100,11 @@ beforeAll(async () => {
   ctx = await createTestContext();
   await relaxRateLimits(ctx.db);
   const db = ctx.db;
+  // Флаги оплаты по умолчанию выключены (§20): шторке оплаты нужны включённые способы.
+  await db
+    .updateTable('app_settings')
+    .set({ yookassa_enabled_in_miniapp: true, stars_enabled: true })
+    .execute();
   ids.root = await insertCategory(db, 'Женщинам', null);
   ids.sub = await insertCategory(db, 'Платья', ids.root);
   ids.supplier = await insertSupplier(db, {
@@ -261,6 +269,25 @@ describe('реестр маршрутов', () => {
       const { method, path } = routes[name];
       expect(ctx.app.hasRoute({ method, url: path }), `${method} ${path}`).toBe(true);
     }
+  });
+
+  it('и наоборот: каждый маршрут Mini App, который зарегистрировал API, — из реестра routes', () => {
+    // Маршрут с контрактом вне `routes` (или вовсе без контракта) не попал бы в пробы ниже, и
+    // платные данные могли бы уйти мимо теста (§18 п. 8: «ни в одном ответе»). Исключения:
+    // HEAD (Fastify добавляет его к GET сам), admin API (свой реестр adminRoutes, проверка —
+    // test/admin/auth.test.ts) и маршруты только для тестов (test/helpers.ts).
+    const known = new Set(Object.values(routes).map((route) => `${route.method} ${route.path}`));
+    const miniApp = registeredRoutes(ctx.app).filter(
+      (route) =>
+        route.method !== 'HEAD' &&
+        !route.url.startsWith('/api/admin/') &&
+        !route.url.startsWith('/api/v1/__test/'),
+    );
+    expect(miniApp.length).toBeGreaterThanOrEqual(ROUTE_NAMES.length);
+    const outside = miniApp
+      .map((route) => `${route.method} ${route.url}`)
+      .filter((route) => !known.has(route));
+    expect(outside).toEqual([]);
   });
 
   it('у маршрута с requiresAccess описано, что должно прийти с доступом', () => {

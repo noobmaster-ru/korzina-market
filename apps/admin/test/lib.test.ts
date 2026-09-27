@@ -136,6 +136,13 @@ describe('интерфейс по-русски', () => {
     expect(RU_DICTIONARY['suppliers.suppliers']).toBe('Поставщик');
   });
 
+  it('ошибка удаления — без английского имени ресурса (useDelete его не переводит)', () => {
+    // @refinedev/core 5 useDelete: `translate('notifications.deleteError', { resource: 'category', statusCode })`.
+    expect(
+      translate('notifications.deleteError', { resource: 'category', statusCode: 409 }, 'x'),
+    ).toBe('Не удалось удалить (HTTP 409)');
+  });
+
   it('плюрализация Uppy: файл / файла / файлов', () => {
     expect([1, 2, 5, 11, 12, 21, 22, 25, 101, 111].map(pluralizeRu)).toEqual([
       0, 1, 2, 2, 2, 0, 1, 2, 0, 2,

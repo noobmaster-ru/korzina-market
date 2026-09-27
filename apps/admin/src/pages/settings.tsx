@@ -8,7 +8,6 @@ import {
   Col,
   Descriptions,
   Form,
-  Input,
   InputNumber,
   Radio,
   Row,
@@ -25,15 +24,14 @@ import { rubInputProps } from '../lib/money.ts';
 // - kzt_markup — наценка на курс ЦБ (§8.5, §19 п. 14: по умолчанию 0);
 // - duplicate_policy — дубль оплаты: возврат или +период (§19 п. 9: возврат);
 // - лимиты запросов (§6.4) и задержка FAQ бота (§10: 660 с);
-// - тариф (`plans`, §8.1): price_rub, price_xtr (299 ⭐), trial_days.
+// - тариф (`plans`, §8.1): правятся только price_rub, price_xtr (299 ⭐), trial_days (§11).
+//   Название, подпись периода и длина периода — только чтение: их нет в §11, а период у Stars
+//   строго 30 дней (§8.1, §19 п. 5 [уточнить]) — admin API их не принимает.
 // Выключать действующий тариф здесь нельзя: без него шторка оплаты и bootstrap не работают
 // (отчёт этапа 1: loadPaywall бросает ошибку) — переключателя `is_active` в форме нет.
 
 type SettingsFormValues = Omit<AdminSettings, 'catalog_version' | 'updated_at'>;
-type PlanFormValues = Pick<
-  AdminPlan,
-  'title' | 'period_label' | 'price_rub' | 'price_xtr' | 'trial_days' | 'period_days'
->;
+type PlanFormValues = Pick<AdminPlan, 'price_rub' | 'price_xtr' | 'trial_days'>;
 
 export function SettingsPage() {
   return (
@@ -193,22 +191,6 @@ function PlanForm({ planId }: { planId: string }) {
       <Spin spinning={query?.isLoading ?? false}>
         <Form {...formProps} layout="vertical">
           <Form.Item
-            name="title"
-            label="Название"
-            rules={[{ required: true, whitespace: true }]}
-            extra="Показывается в шторке оплаты."
-          >
-            <Input maxLength={200} />
-          </Form.Item>
-          <Form.Item
-            name="period_label"
-            label="Подпись периода"
-            rules={[{ required: true, whitespace: true }]}
-            extra="Например, «/мес»."
-          >
-            <Input maxLength={50} style={{ width: 160 }} />
-          </Form.Item>
-          <Form.Item
             name="price_rub"
             label="Цена, ₽"
             rules={[{ required: true, message: 'Введите цену' }]}
@@ -231,19 +213,22 @@ function PlanForm({ planId }: { planId: string }) {
           >
             <InputNumber min={0} max={365} precision={0} style={{ width: 160 }} />
           </Form.Item>
-          <Form.Item
-            name="period_days"
-            label="Оплаченный период, дней"
-            rules={[{ required: true }]}
-          >
-            <InputNumber min={1} max={366} precision={0} style={{ width: 160 }} />
-          </Form.Item>
         </Form>
       </Spin>
       {plan ? (
-        <Typography.Text type="secondary">
-          Изменён {formatDateTime(plan.updated_at)}.
-        </Typography.Text>
+        <>
+          {/* Только чтение (§11): период у Stars строго 30 дней (§8.1, §19 п. 5). */}
+          <Descriptions size="small" column={1} style={{ marginTop: 8 }}>
+            <Descriptions.Item label="Название">{plan.title}</Descriptions.Item>
+            <Descriptions.Item label="Подпись периода">{plan.period_label}</Descriptions.Item>
+            <Descriptions.Item label="Оплаченный период">{plan.period_days} дн.</Descriptions.Item>
+            <Descriptions.Item label="Изменён">{formatDateTime(plan.updated_at)}</Descriptions.Item>
+          </Descriptions>
+          <Typography.Text type="secondary">
+            Название, подпись и период здесь не меняются: подписка Telegram Stars длится строго 30
+            дней, и у ЮKassa период такой же.
+          </Typography.Text>
+        </>
       ) : null}
     </Card>
   );

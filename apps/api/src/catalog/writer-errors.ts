@@ -66,10 +66,11 @@ function isPgError(error: unknown): error is PgError {
 }
 
 /**
- * Имя ограничения → поле формы. Ограничения и триггеры — миграция 20260927100000_catalog
- * (у триггеров SQLSTATE 23514 и `CONSTRAINT = …`). Операция может переопределить поле
- * (`CatalogErrorContext.fields`): например, `supplier_categories_root_check` у правки категории
- * относится к `parent_id`, а у поставщика — к `category_ids`.
+ * Имя ограничения → поле формы. Ограничения и триггеры — миграции 20260927100000_catalog и
+ * 20260927100200_tiles_target_root (у триггеров SQLSTATE 23514 и `CONSTRAINT = …`).
+ * Операция может переопределить поле (`CatalogErrorContext.fields`): например,
+ * `supplier_categories_root_check` у правки категории относится к `parent_id`, а у поставщика —
+ * к `category_ids`.
  */
 const CONSTRAINT_FIELDS: Readonly<Record<string, string>> = {
   categories_title_check: 'title',
@@ -82,6 +83,8 @@ const CONSTRAINT_FIELDS: Readonly<Record<string, string>> = {
   tiles_target_type_check: 'target_type',
   tiles_target_check: 'target_id',
   tiles_target_id_fkey: 'target_id',
+  // Триггеры 20260927100200: плитка — только на корневую; у правки категории поле — parent_id.
+  tiles_target_root_check: 'target_id',
   suppliers_name_check: 'name',
   suppliers_source_check: 'source',
   suppliers_avatar_check: 'avatar',

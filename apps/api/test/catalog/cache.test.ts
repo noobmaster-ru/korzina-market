@@ -1,15 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import {
   bootstrapResponseSchema,
+  encodeCursor,
   productDetailSchema,
   productPageSchema,
   tilesResponseSchema,
   tmaAuthorization,
 } from '@tema/contracts';
+import { createImgproxySigner } from '@tema/storage';
 import { Redis } from 'iovalkey';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadCatalogSnapshot } from '../../src/catalog/snapshot.ts';
 import { closeValkey } from '../../src/valkey.ts';
-import { createTestContext, TEST_VALKEY_URL, type TestContext } from '../helpers.ts';
+import {
+  createLogCapture,
+  createTestContext,
+  createTestValkey,
+  TEST_IMGPROXY,
+  TEST_VALKEY_URL,
+  type TestContext,
+  type TestValkey,
+} from '../helpers.ts';
 import {
   call,
   catalogVersion,
@@ -19,6 +31,7 @@ import {
   relaxRateLimits,
   type SignedIn,
   signIn,
+  withQuery,
 } from './fixtures.ts';
 
 // Кэш ответов каталога в Valkey с ключом-версией (§6.4) и HTTP-кэш (ETag, 304; §5.3).
@@ -28,6 +41,7 @@ import {
 let ctx: TestContext;
 let raw: Redis;
 let user: SignedIn;
+let subscriber: SignedIn;
 const ids: Record<string, string> = {};
 
 beforeAll(async () => {
@@ -48,6 +62,7 @@ beforeAll(async () => {
     .values({ title: 'Женщинам', target_type: 'category', target_id: ids.root })
     .execute();
   user = await signIn(ctx);
+  subscriber = await signIn(ctx, { access: true });
 });
 
 afterAll(async () => {
@@ -56,13 +71,28 @@ afterAll(async () => {
 });
 
 /** Правка в обход триггера версии: данные в БД меняются, версия — нет. */
+/**
+ * Правка без подъёма версии: отключает все триггеры `<table>_bump_catalog_version*` таблицы
+ * (у suppliers, categories и tiles UPDATE — отдельный триггер `…_update`, миграция 20260927100300).
+ */
 async function withoutVersionBump(table: string, change: () => Promise<unknown>) {
-  const trigger = sql.raw(`${table}_bump_catalog_version`);
-  await sql`ALTER TABLE ${sql.table(table)} DISABLE TRIGGER ${trigger}`.execute(ctx.db);
+  const { rows } = await sql<{ tgname: string }>`
+    SELECT tgname FROM pg_trigger
+    WHERE tgrelid = ${table}::regclass AND tgname LIKE ${`${table}_bump_catalog_version%`}
+  `.execute(ctx.db);
+  expect(rows.length).toBeGreaterThan(0);
+  const toggle = async (action: 'ENABLE' | 'DISABLE') => {
+    for (const { tgname } of rows) {
+      await sql`ALTER TABLE ${sql.table(table)} ${sql.raw(action)} TRIGGER ${sql.id(tgname)}`.execute(
+        ctx.db,
+      );
+    }
+  };
+  await toggle('DISABLE');
   try {
     await change();
   } finally {
-    await sql`ALTER TABLE ${sql.table(table)} ENABLE TRIGGER ${trigger}`.execute(ctx.db);
+    await toggle('ENABLE');
   }
 }
 
@@ -215,5 +245,120 @@ describe('HTTP-кэш: ETag по версии, 304', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('private, no-store');
     expect(response.headers.etag).toBeUndefined();
+  });
+});
+
+describe('ключи кэша — только из каталога, не из ввода клиента (ревью безопасности этапа 1)', () => {
+  const ok = async (url: string, who: SignedIn = user) => {
+    const response = await call(ctx, who.token, 'GET', url);
+    expect(response.statusCode, `${url}: ${response.body}`).toBe(200);
+    return response;
+  };
+
+  it('первая страница кэшируется; поддельный курсор и другой limit — из БД, без записей', async () => {
+    const version = await catalogVersion(ctx.db);
+    const products = `/api/v1/categories/${ids.sub}/products`;
+    await ok(products);
+    await ok('/api/v1/promo/products');
+    await ok('/api/v1/hot/products');
+    const before = (await cacheKeys(`catalog:*:v${version}:*`)).length;
+
+    for (let index = 0; index < 5; index++) {
+      const newCursor = encodeCursor([
+        'new',
+        `2026-0${index + 1}-01T00:00:00.000000Z`,
+        randomUUID(),
+      ]);
+      const priceCursor = encodeCursor(['price_asc', 1_000 + index, randomUUID()]);
+      await ok(withQuery(products, { cursor: newCursor }));
+      await ok(withQuery(products, { sort: 'price_asc', cursor: priceCursor }));
+      await ok(withQuery('/api/v1/promo/products', { cursor: newCursor }));
+      await ok(withQuery('/api/v1/hot/products', { cursor: newCursor }));
+      await ok(withQuery(products, { limit: index + 1 }));
+    }
+    expect(await catalogVersion(ctx.db)).toBe(version);
+    expect(await cacheKeys(`catalog:*:v${version}:*`)).toHaveLength(before);
+  });
+
+  it('поиск в Valkey не кэшируется: строка запроса произвольная', async () => {
+    for (const q of ['платье', 'плтье', `случайно ${randomUUID()}`]) {
+      await ok(withQuery('/api/v1/search', { q }));
+    }
+    expect(await cacheKeys('catalog:search.*')).toEqual([]);
+  });
+
+  it('«не найдено» не сохраняется: случайный uuid не заводит запись', async () => {
+    const version = await catalogVersion(ctx.db);
+    const before = (await cacheKeys(`catalog:*:v${version}:*`)).length;
+    for (const url of [
+      `/api/v1/products/${randomUUID()}`,
+      `/api/v1/categories/${randomUUID()}`,
+      `/api/v1/categories/${randomUUID()}/products`,
+      `/api/v1/suppliers/${randomUUID()}`,
+      `/api/v1/suppliers/${randomUUID()}/products`,
+    ]) {
+      const response = await call(ctx, subscriber.token, 'GET', url);
+      expect(response.statusCode, url).toBe(404);
+    }
+    expect(await cacheKeys(`catalog:*:v${version}:*`)).toHaveLength(before);
+  });
+
+  it('поставщики: кэш — без фильтра и с одной категорией; пустая страница и сочетания — мимо', async () => {
+    const version = await catalogVersion(ctx.db);
+    await ok('/api/v1/suppliers', subscriber);
+    const before = await cacheKeys(`catalog:suppliers.*:v${version}:*`);
+    expect(before).toHaveLength(1);
+    await ok(withQuery('/api/v1/suppliers', { categories: randomUUID() }), subscriber);
+    await ok(
+      withQuery('/api/v1/suppliers', { categories: `${ids.root},${randomUUID()}` }),
+      subscriber,
+    );
+    expect(await cacheKeys(`catalog:suppliers.*:v${version}:*`)).toHaveLength(1);
+  });
+});
+
+describe('снимок каталога', () => {
+  it('версия в теле — та, что передал вызывающий код (ключ кэша и ETag), а не своё чтение', async () => {
+    const imgproxy = createImgproxySigner(TEST_IMGPROXY);
+    const version = await catalogVersion(ctx.db);
+    const snapshot = await loadCatalogSnapshot(ctx.db, imgproxy, version - 1);
+    expect(snapshot.version).toBe(version - 1);
+    expect(snapshot.tiles.length).toBeGreaterThan(0);
+  });
+});
+
+describe('отдельный Valkey для кэша (AppDeps.cacheValkey)', () => {
+  let split: TestContext;
+  let cacheStore: TestValkey;
+
+  beforeAll(async () => {
+    cacheStore = createTestValkey(createLogCapture().logger);
+    split = await createTestContext({ deps: { cacheValkey: cacheStore.client } });
+  });
+  afterAll(async () => {
+    await split?.close();
+    await cacheStore?.cleanup();
+  });
+
+  async function keys(prefix: string, pattern: string): Promise<string[]> {
+    const found: string[] = [];
+    let cursor = '0';
+    do {
+      const [next, batch] = await raw.scan(cursor, 'MATCH', `${prefix}${pattern}`, 'COUNT', 1000);
+      found.push(...batch);
+      cursor = next;
+    } while (cursor !== '0');
+    return found;
+  }
+
+  it('кэш каталога — в своём Valkey, сессии и лимиты — в основном', async () => {
+    const who = await signIn(split);
+    const response = await call(split, who.token, 'GET', '/api/v1/tiles');
+    expect(response.statusCode).toBe(200);
+    expect(await keys(cacheStore.prefix, 'catalog:*')).not.toEqual([]);
+    expect(await keys(split.valkey.prefix, 'catalog:*')).toEqual([]);
+    expect(await keys(split.valkey.prefix, 'session:*')).not.toEqual([]);
+    expect(await keys(split.valkey.prefix, 'ratelimit:*')).not.toEqual([]);
+    expect(await keys(cacheStore.prefix, 'session:*')).toEqual([]);
   });
 });

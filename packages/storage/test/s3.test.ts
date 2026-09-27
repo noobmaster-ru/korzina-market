@@ -231,6 +231,12 @@ describe('presigned URL для браузера (Uppy signRequest, §11)', () =>
       .join('')}</CompleteMultipartUpload>`;
     const completed = await fetch(complete.url, { method: complete.method, body: xml });
     expect(completed.status).toBe(200);
+    // S3mini из @uppy/aws-s3 6 без <Location> и <Key> считает загрузку неудачной.
+    const done = await completed.text();
+    expect(done).toMatch(
+      /<Location>http:\/\/127\.0\.0\.1:\d+\/tema-test\/uploads\/uppy\.bin<\/Location>/,
+    );
+    expect(done).toContain('<Key>uploads/uppy.bin</Key>');
     expect(fake.get(key)?.body.byteLength).toBe(150);
 
     const abort = await s3.presign({ operation: 'abort_multipart', key, uploadId });

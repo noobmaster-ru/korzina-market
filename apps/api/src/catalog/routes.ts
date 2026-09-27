@@ -2,6 +2,7 @@ import {
   catalogSchema,
   categoryResponseSchema,
   faqResponseSchema,
+  PAGE_SIZE_MAX,
   type ProductSort,
   productDetailSchema,
   productPageSchema,
@@ -56,7 +57,10 @@ import {
  *   данными шторки оплаты и `Cache-Control: private, no-store`, src/access.ts).
  * - Rate limit по users.id (§6.4) — между сессией и доступом (./rate-limit.ts).
  * - Общие ответы каталога — из кэша Valkey по версии каталога (./cache.ts) с ETag и 304
- *   (./http-cache.ts). Пользовательские — `private, no-store`, мимо кэша.
+ *   (./http-cache.ts). В кэш идут только канонические запросы (`firstPage`, id из каталога):
+ *   курсор, `limit` и строку поиска присылает клиент, и ключ из них позволил бы любому
+ *   пользователю забить Valkey (ревью безопасности этапа 1). Дальние страницы и поиск — из БД.
+ *   Пользовательские ответы — `private, no-store`, мимо кэша.
  */
 export const catalogRoutes: RouteModule = (app, ctx) => {
   const cache = sharedCatalogCache(ctx, app.log);
@@ -73,6 +77,13 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
     }
     return { ...base, onRequest: [session, limit, ...rest] };
   }
+
+  /**
+   * Первая страница с размером по умолчанию — единственная, что попадает в общий кэш. Mini App
+   * (этап 3) запрашивает первые страницы без `limit`, иначе они идут мимо кэша в БД.
+   */
+  const firstPage = (cursor: string | undefined, limit: number) =>
+    cursor === undefined && limit === PAGE_SIZE_MAX;
 
   const catalogVersion = async (request: FastifyRequest) =>
     (await requestSettings(ctx.db, request)).catalogVersion;
@@ -97,6 +108,7 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
     promo: cache.slot('promo-products', productPageSchema),
     hot: cache.slot('hot-products', productPageSchema),
     product: cache.slot('product', productDetailSchema),
+    // Поиск в Valkey не кэшируется (строка запроса произвольная), слот — только для ETag.
     search: cache.slot('search', productPageSchema),
     faq: cache.slot('faq', faqResponseSchema),
     suppliers: cache.slot('suppliers', supplierPageSchema),
@@ -146,7 +158,8 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       }
       const page = await cache.get(slots.categoryProducts, {
         version,
-        params: [id, sort, cursor ?? null, limit],
+        params: [id, sort],
+        cacheable: firstPage(cursor, limit),
         load: async () => {
           const filter = await categoryProductFilter(ctx.db, id);
           if (filter === null) return null;
@@ -174,7 +187,8 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       }
       const page = await cache.get(slots.promo, {
         version,
-        params: [sort, cursor ?? null, limit],
+        params: [sort],
+        cacheable: firstPage(cursor, limit),
         // «Акции» — товары со старой ценой (§19 п. 31).
         load: () =>
           listProductCards(ctx.db, ctx.imgproxy, {
@@ -201,7 +215,8 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       }
       const page = await cache.get(slots.hot, {
         version,
-        params: [cursor ?? null, limit],
+        params: [],
+        cacheable: firstPage(cursor, limit),
         // Ручной флаг Hot (§19 п. 19), новые сначала; фото — пресет карусели `hot` [9326].
         load: () =>
           listProductCards(ctx.db, ctx.imgproxy, {
@@ -246,12 +261,7 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
         return notModified(reply);
       }
       const text = searchTerms(q).join(' ');
-      const page = await cache.get(slots.search, {
-        version,
-        params: [variant, text, cursor ?? null, limit],
-        load: () => searchProducts(ctx.db, ctx.imgproxy, { q: text, hasAccess, after, limit }),
-      });
-      return found(page, reply, 'Список');
+      return searchProducts(ctx.db, ctx.imgproxy, { q: text, hasAccess, after, limit });
     },
   });
 
@@ -339,7 +349,11 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       const categoryIds = [...new Set(categories)].sort();
       const page = await cache.get(slots.suppliers, {
         version: await catalogVersion(request),
-        params: [categoryIds, cursor ?? null, limit],
+        params: [categoryIds],
+        // Без фильтра или с одной категорией: сочетаний чипов [9315] слишком много для кэша.
+        cacheable: firstPage(cursor, limit) && categoryIds.length <= 1,
+        // Пустая страница — и у несуществующей категории: такую запись не заводим.
+        shouldStore: (value) => value.items.length > 0,
         load: () => listSuppliers(ctx.db, ctx.imgproxy, { categoryIds, afterId, limit }),
       });
       if (page === null) throw new Error('список поставщиков не может быть пустым значением');
@@ -368,7 +382,8 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       const after = decodeProductCursor(cursor, 'new');
       const page = await cache.get(slots.supplierProducts, {
         version: await catalogVersion(request),
-        params: [id, cursor ?? null, limit],
+        params: [id],
+        cacheable: firstPage(cursor, limit),
         load: () => listSupplierProducts(ctx.db, ctx.imgproxy, { supplierId: id, after, limit }),
       });
       return found(page, reply, 'Поставщик');

@@ -69,6 +69,7 @@ export interface Categories {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   image_key: string | null;
+  image_upload_key: string | null;
   is_active: Generated<boolean>;
   parent_id: string | null;
   sort_order: Generated<number>;
@@ -180,6 +181,7 @@ export interface Suppliers {
   avatar_h: number | null;
   avatar_key: string | null;
   avatar_thumbhash: Buffer | null;
+  avatar_upload_key: string | null;
   avatar_w: number | null;
   created_at: Generated<Timestamp>;
   description: string | null;
@@ -196,6 +198,7 @@ export interface Tiles {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   image_key: string | null;
+  image_upload_key: string | null;
   sort_order: Generated<number>;
   target_id: string | null;
   target_type: TileTargetType;

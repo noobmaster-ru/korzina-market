@@ -1,7 +1,7 @@
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Create, DeleteButton, Edit, List, useForm } from '@refinedev/antd';
-import { type HttpError, useGo, useNavigation } from '@refinedev/core';
-import type { AdminCategory } from '@tema/contracts';
+import { type HttpError, useGo, useList, useNavigation } from '@refinedev/core';
+import type { AdminCategory, AdminTile } from '@tema/contracts';
 import {
   Button,
   Card,
@@ -15,8 +15,9 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
+import { deleteErrorNotification } from '../api/delete-error.ts';
 import { adminPaths } from '../api/resources.ts';
 import { useAdminAction } from '../api/use-admin-action.ts';
 import { useCategoryTree } from '../api/use-category-tree.ts';
@@ -24,14 +25,35 @@ import { useMediaRecord } from '../api/use-media-record.ts';
 import { ImagePreview } from '../components/ImagePreview.tsx';
 import { SingleImageCard } from '../components/SingleImageCard.tsx';
 import { SortableList, useOptimisticOrder } from '../components/SortableList.tsx';
-import { type CategoryNode, rootCategoryOptions } from '../lib/categories.ts';
+import {
+  type CategoryNode,
+  categoryDeleteBlockers,
+  rootCategoryOptions,
+} from '../lib/categories.ts';
 import { orderBody } from '../lib/reorder.ts';
 
 // Категории (§9, §11): дерево в 2 уровня, порядок перетаскиванием внутри родителя
 // (`PUT /categories/order {parent_id, ids}`). Перенос в другого родителя — в форме.
 
+/** Сколько плиток ведёт на категорию: такую API не удаляет (409), а цель плитки — корневая. */
+type TileTargets = ReadonlyMap<string, number>;
+
+function useTileTargets(): TileTargets {
+  const { result } = useList<AdminTile>({ resource: 'tiles', pagination: { mode: 'off' } });
+  return useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const tile of result.data) {
+      if (tile.target_type === 'category' && tile.target_id !== null) {
+        counts.set(tile.target_id, (counts.get(tile.target_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [result.data]);
+}
+
 export function CategoryList() {
   const { tree, isLoading } = useCategoryTree();
+  const tileTargets = useTileTargets();
   const { run } = useAdminAction();
   const roots = useOptimisticOrder(tree, (next) =>
     run({
@@ -53,7 +75,9 @@ export function CategoryList() {
         items={roots.items}
         onReorder={roots.reorder}
         disabled={roots.saving}
-        renderItem={(root, handle) => <RootCategoryCard root={root} handle={handle} />}
+        renderItem={(root, handle) => (
+          <RootCategoryCard root={root} handle={handle} tileTargets={tileTargets} />
+        )}
       />
     </List>
   );
@@ -72,14 +96,17 @@ function CategoryTags({ category }: { category: AdminCategory }) {
 
 function CategoryActions({
   category,
-  hasChildren = false,
+  childCount = 0,
+  tileCount,
 }: {
   category: AdminCategory;
-  hasChildren?: boolean;
+  childCount?: number;
+  tileCount: number;
 }) {
   const { edit } = useNavigation();
-  // Удалить можно только пустую категорию (иначе API ответит 409).
-  const deletable = category.product_count === 0 && !hasChildren;
+  // Удалить можно только пустую категорию без плиток (иначе API ответит 409).
+  const blockers = categoryDeleteBlockers(category, childCount, tileCount);
+  const deletable = blockers.length === 0;
   return (
     <Space size={4}>
       <Button
@@ -94,7 +121,12 @@ function CategoryActions({
         recordItemId={category.id}
         resource="categories"
         disabled={!deletable}
-        title={deletable ? undefined : 'Сначала уберите товары и подкатегории'}
+        title={deletable ? undefined : `Нельзя удалить, сначала уберите: ${blockers.join(', ')}`}
+        // Список мог устареть: 409 объясняем словами, а не общим «запись используется».
+        errorNotification={deleteErrorNotification(
+          'Категорию не удалось удалить',
+          'Сначала уберите товары и подкатегории и поменяйте плитки, которые ведут на эту категорию (раздел «Плитки»).',
+        )}
         confirmTitle="Удалить категорию?"
         confirmOkText="Удалить"
         confirmCancelText="Отмена"
@@ -103,7 +135,15 @@ function CategoryActions({
   );
 }
 
-function RootCategoryCard({ root, handle }: { root: CategoryNode; handle: ReactNode }) {
+function RootCategoryCard({
+  root,
+  handle,
+  tileTargets,
+}: {
+  root: CategoryNode;
+  handle: ReactNode;
+  tileTargets: TileTargets;
+}) {
   const { run } = useAdminAction();
   const go = useGo();
   const children = useOptimisticOrder(root.children, (next) =>
@@ -125,7 +165,13 @@ function RootCategoryCard({ root, handle }: { root: CategoryNode; handle: ReactN
           <CategoryTags category={root} />
         </Space>
       }
-      extra={<CategoryActions category={root} hasChildren={root.children.length > 0} />}
+      extra={
+        <CategoryActions
+          category={root}
+          childCount={root.children.length}
+          tileCount={tileTargets.get(root.id) ?? 0}
+        />
+      }
     >
       <Flex vertical gap={8} style={{ paddingInlineStart: 24 }}>
         <SortableList
@@ -140,7 +186,7 @@ function RootCategoryCard({ root, handle }: { root: CategoryNode; handle: ReactN
                 <Typography.Text>{child.title}</Typography.Text>
                 <CategoryTags category={child} />
               </Space>
-              <CategoryActions category={child} />
+              <CategoryActions category={child} tileCount={tileTargets.get(child.id) ?? 0} />
             </Flex>
           )}
         />
@@ -170,16 +216,34 @@ interface CategoryFormValues {
   is_active: boolean;
 }
 
-function CategoryFields({ tree, selfId }: { tree: readonly CategoryNode[]; selfId?: string }) {
+function CategoryFields({
+  tree,
+  selfId,
+  parentLocked = false,
+}: {
+  tree: readonly CategoryNode[];
+  selfId?: string;
+  /** На корневую ведёт плитка: цель плитки — только корневая (CatalogWriter, [9298]). */
+  parentLocked?: boolean;
+}) {
   const parentOptions = rootCategoryOptions(tree).filter((option) => option.value !== selfId);
   return (
     <>
       <Form.Item
         name="parent_id"
         label="Родитель"
-        extra="Пусто — корневая категория. Товары можно класть только в подкатегории."
+        extra={
+          parentLocked
+            ? 'На категорию ведёт плитка — она остаётся корневой. Чтобы перенести её, сначала поменяйте цель плитки в разделе «Плитки».'
+            : 'Пусто — корневая категория. Товары можно класть только в подкатегории.'
+        }
       >
-        <Select allowClear placeholder="Корневая категория" options={parentOptions} />
+        <Select
+          allowClear
+          placeholder="Корневая категория"
+          options={parentOptions}
+          disabled={parentLocked}
+        />
       </Form.Item>
       <Form.Item
         name="title"
@@ -205,14 +269,14 @@ function withNullParent(values: CategoryFormValues): CategoryFormValues {
   return { ...values, parent_id: values.parent_id ?? null };
 }
 
+// Отправка — через formProps.onFinish: у Refine он с `.catch`, и отказ сохранения (уведомление
+// и ошибки полей уже показаны) не уходит в unhandledrejection, в отличие от onFinish из useForm.
 export function CategoryCreate() {
   const { tree } = useCategoryTree();
   const [params] = useSearchParams();
-  const { formProps, saveButtonProps, onFinish } = useForm<
-    AdminCategory,
-    HttpError,
-    CategoryFormValues
-  >({ redirect: 'edit' });
+  const { formProps, saveButtonProps } = useForm<AdminCategory, HttpError, CategoryFormValues>({
+    redirect: 'edit',
+  });
 
   return (
     <Create saveButtonProps={saveButtonProps}>
@@ -220,7 +284,7 @@ export function CategoryCreate() {
         {...formProps}
         layout="vertical"
         initialValues={{ parent_id: params.get('parent_id') ?? null, is_active: true }}
-        onFinish={(values) => onFinish(withNullParent(values))}
+        onFinish={(values) => formProps.onFinish?.(withNullParent(values))}
       >
         <CategoryFields tree={tree} />
       </Form>
@@ -230,12 +294,15 @@ export function CategoryCreate() {
 
 export function CategoryEdit() {
   const { tree } = useCategoryTree();
-  const { formProps, saveButtonProps, onFinish, id } = useForm<
-    AdminCategory,
-    HttpError,
-    CategoryFormValues
-  >({ redirect: false });
+  const tileTargets = useTileTargets();
+  const { formProps, saveButtonProps, id } = useForm<AdminCategory, HttpError, CategoryFormValues>({
+    redirect: false,
+  });
   const categoryId = id === undefined ? undefined : String(id);
+  const isRootWithTiles =
+    categoryId !== undefined &&
+    tree.some((root) => root.id === categoryId) &&
+    (tileTargets.get(categoryId) ?? 0) > 0;
 
   return (
     <>
@@ -243,9 +310,9 @@ export function CategoryEdit() {
         <Form
           {...formProps}
           layout="vertical"
-          onFinish={(values) => onFinish(withNullParent(values))}
+          onFinish={(values) => formProps.onFinish?.(withNullParent(values))}
         >
-          <CategoryFields tree={tree} selfId={categoryId} />
+          <CategoryFields tree={tree} selfId={categoryId} parentLocked={isRootWithTiles} />
         </Form>
       </Edit>
       {categoryId ? <CategoryImage id={categoryId} /> : null}
@@ -259,6 +326,8 @@ function CategoryImage({ id }: { id: string }) {
     resource: 'categories',
     id,
     imageOf: (category) => category.image?.webp.x2 ?? null,
+    revisionOf: (category) => category.updated_at,
+    pending: (category) => category.image_pending,
   });
   const category = media.record;
   if (!category) {
@@ -286,6 +355,8 @@ function CategoryImage({ id }: { id: string }) {
           method: 'put',
           url: adminPaths.categoryImage(id),
           values: { upload_key: uploadKey },
+          // Ошибку показывает ImageUploader («загружено, но не привязано»).
+          notifyError: false,
         });
         media.awaitChange();
       }}

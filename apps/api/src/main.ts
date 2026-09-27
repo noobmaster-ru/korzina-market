@@ -25,6 +25,15 @@ const db = createDb({
   onPoolError: (err) => logger.error({ err }, 'postgres: ошибка простаивающего соединения'),
 });
 const valkey = createValkey(config.valkeyUrl, { logger });
+// Кэш каталога — ускорение: при недоступности отвечаем из БД, поэтому таймаут короче.
+const cacheValkey =
+  config.catalogCacheValkeyUrl === null
+    ? null
+    : createValkey(config.catalogCacheValkeyUrl, {
+        logger,
+        connectionName: 'tema-api-cache',
+        commandTimeoutMs: 250,
+      });
 const imgproxy = createImgproxySigner(config.imgproxy);
 const platformAuth = createTelegramAuth({
   botToken: config.botToken,
@@ -43,7 +52,12 @@ const boss = new PgBoss({
 boss.on('error', (err) => logger.error({ err }, 'pg-boss: ошибка'));
 
 async function closeDeps(): Promise<void> {
-  await Promise.allSettled([boss.stop({ graceful: true }), closeValkey(valkey), db.destroy()]);
+  await Promise.allSettled([
+    boss.stop({ graceful: true }),
+    closeValkey(valkey),
+    ...(cacheValkey === null ? [] : [closeValkey(cacheValkey)]),
+    db.destroy(),
+  ]);
 }
 
 let app: App;
@@ -54,10 +68,12 @@ try {
     admin,
     db,
     valkey,
+    ...(cacheValkey === null ? {} : { cacheValkey }),
     platformAuth,
     logger,
     imgproxy,
     sessionTtlSeconds: config.sessionTtlSeconds,
+    bootstrapRateLimitPerMin: config.bootstrapRateLimitPerMin,
     trustProxy: config.trustProxy,
   });
   await app.listen({ host: config.host, port: config.port });

@@ -24,19 +24,23 @@ export class AdminApiError extends Error {
   readonly errors: FieldErrors | undefined;
   /** `message` сервера — для логов и отладки, пользователю не показывается (@tema/contracts). */
   readonly serverMessage: string | undefined;
+  /** Через сколько секунд повторять (заголовок `Retry-After` ответа 429). */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(options: {
     statusCode: number;
     code: ErrorCode | undefined;
     errors?: FieldErrors | undefined;
     serverMessage?: string | undefined;
+    retryAfterSeconds?: number | undefined;
   }) {
-    super(errorText(options.statusCode, options.code, options.errors));
+    super(errorText(options.statusCode, options.code, options.errors, options.retryAfterSeconds));
     this.name = 'AdminApiError';
     this.statusCode = options.statusCode;
     this.code = options.code;
     this.errors = options.errors;
     this.serverMessage = options.serverMessage;
+    this.retryAfterSeconds = options.retryAfterSeconds;
   }
 }
 
@@ -50,25 +54,49 @@ const CODE_TEXT: Partial<Record<ErrorCode, string>> = {
   forbidden: 'Недостаточно прав для этого действия',
   not_found: 'Запись не найдена — возможно, её уже удалили',
   conflict: 'Действие невозможно: запись используется или изменена параллельно',
-  rate_limited: 'Слишком много запросов — повторите через минуту',
   internal: 'Ошибка сервера — повторите позже',
 };
+
+/**
+ * 429: срок — из `Retry-After`, а не константой. У входа окно блокировки — ADMIN_LOGIN_WINDOW_S
+ * (по умолчанию 15 минут, apps/api/src/admin/config.ts); «через минуту» здесь было бы неправдой.
+ */
+export function rateLimitedText(retryAfterSeconds: number | undefined): string {
+  if (retryAfterSeconds === undefined) {
+    return 'Слишком много попыток — повторите позже';
+  }
+  if (retryAfterSeconds < 60) {
+    return `Слишком много попыток — повторите через ${Math.max(1, retryAfterSeconds)} с`;
+  }
+  return `Слишком много попыток — повторите через ${Math.ceil(retryAfterSeconds / 60)} мин`;
+}
 
 /** Текст уведомления: по коду ошибки, плюс тексты полей от сервера (они для модератора). */
 export function errorText(
   statusCode: number,
   code: ErrorCode | undefined,
   fields?: FieldErrors,
+  retryAfterSeconds?: number,
 ): string {
   const base =
-    (code && CODE_TEXT[code]) ??
-    (statusCode === NETWORK_ERROR_STATUS
-      ? 'Нет связи с сервером'
-      : statusCode >= 500
-        ? 'Ошибка сервера — повторите позже'
-        : `Ошибка запроса (HTTP ${statusCode})`);
+    code === 'rate_limited' || (code === undefined && statusCode === 429)
+      ? rateLimitedText(retryAfterSeconds)
+      : ((code && CODE_TEXT[code]) ??
+        (statusCode === NETWORK_ERROR_STATUS
+          ? 'Нет связи с сервером'
+          : statusCode >= 500
+            ? 'Ошибка сервера — повторите позже'
+            : `Ошибка запроса (HTTP ${statusCode})`));
   const details = fields ? Object.values(fields).filter(Boolean) : [];
   return details.length > 0 ? `${base}: ${details.join('; ')}` : base;
+}
+
+/** `Retry-After` в секундах (admin API отдаёт число). Дата или мусор — `undefined`. */
+export function parseRetryAfter(value: string | null): number | undefined {
+  if (value === null || !/^\s*\d+\s*$/.test(value)) {
+    return undefined;
+  }
+  return Number(value);
 }
 
 export type QueryValue = string | number | boolean | null | undefined;
@@ -120,6 +148,7 @@ async function readError(response: Response): Promise<AdminApiError> {
     code: error?.code,
     errors: error?.fields,
     serverMessage: error?.message,
+    retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')),
   });
 }
 

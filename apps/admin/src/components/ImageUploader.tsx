@@ -6,6 +6,7 @@ import Dashboard from '@uppy/react/dashboard';
 import { useEffect, useRef, useState } from 'react';
 import { adminHttp } from '../api/http.ts';
 import { adminPaths } from '../api/resources.ts';
+import { wireAttach } from '../lib/uppy-attach.ts';
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGE_BYTES,
@@ -59,7 +60,10 @@ export interface ImageUploaderProps {
   multiple?: boolean;
   note?: string;
   height?: number;
-  /** Файл загружен в S3: привязать `uploadKey` к записи. Ошибка — уведомление, файл остаётся. */
+  /**
+   * Файл загружен в S3: привязать `uploadKey` к записи. Ошибка — уведомление компонента (своё
+   * уведомление вызывающий отключает), файл уходит с панели, чтобы его можно было выбрать снова.
+   */
   onUploaded: (uploadKey: string) => Promise<unknown>;
 }
 
@@ -80,41 +84,15 @@ export function ImageUploader({
     // Экземпляр — в эффекте, а не в инициализаторе useState: StrictMode монтирует дважды, и
     // уничтоженный в cleanup экземпляр иначе остался бы в состоянии.
     const instance = createUppy(multiple);
-    const attaching = new Set<Promise<unknown>>();
-    let attachFailed = false;
-
-    instance.on('upload-success', (file, response) => {
-      const key = response.body?.key;
-      if (!file || !key) {
-        return;
-      }
-      const task: Promise<unknown> = onUploadedRef
-        .current(key)
-        .catch((error: unknown) => {
-          attachFailed = true;
-          openRef.current?.({
-            type: 'error',
-            message: `Фото «${file.name ?? ''}» загружено, но не привязано — загрузите его ещё раз`,
-            description: error instanceof Error ? error.message : String(error),
-          });
-        })
-        .finally(() => attaching.delete(task));
-      attaching.add(task);
-    });
-
-    instance.on('complete', (result) => {
-      if ((result.failed?.length ?? 0) > 0) {
-        return;
-      }
-      // Всё загружено и привязано — очищаем панель для следующих фото. Если привязка не
-      // удалась, файлы остаются на панели: модератор видит, что именно не прошло.
-      void Promise.allSettled([...attaching]).then(() => {
-        const idle = Object.keys(instance.getState().currentUploads).length === 0;
-        if (idle && !attachFailed) {
-          instance.clear();
-        }
-        attachFailed = false;
-      });
+    wireAttach(instance, {
+      attach: (uploadKey) => onUploadedRef.current(uploadKey),
+      onAttachError: (fileName, error) => {
+        openRef.current?.({
+          type: 'error',
+          message: `Фото «${fileName}» загружено, но не привязано — выберите его ещё раз`,
+          description: error instanceof Error ? error.message : String(error),
+        });
+      },
     });
 
     setUppy(instance);

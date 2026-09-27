@@ -2,6 +2,7 @@ import { ADMIN_SESSION_COOKIE, adminRoutes as adminContracts } from '@tema/contr
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adminSessionKey } from '../../src/admin/session.ts';
 import { totpCode } from '../../src/admin/totp.ts';
+import { registeredRoutes } from '../../src/app.ts';
 import {
   ADMIN_PASSWORD,
   type AdminTestContext,
@@ -158,7 +159,7 @@ describe('вход', () => {
     expect((await t.request('POST', LOGIN, { body: loginBody(who) })).statusCode).toBe(401);
   });
 
-  it('блокировка после N неудачных попыток: 429 с Retry-After даже с верными данными', async () => {
+  it('блокировка пары (email, IP) после N неудач: 429 с Retry-After даже с верными данными', async () => {
     const who = await t.createAdmin('moderator');
     t.clock.advance();
     for (let i = 0; i < t.config.login.maxAttemptsPerEmail; i++) {
@@ -174,11 +175,13 @@ describe('вход', () => {
     expect(Number(blocked.headers['retry-after'])).toBeLessThanOrEqual(
       t.config.login.windowSeconds,
     );
-    // Счётчик — по email: другой админ с того же адреса входит.
+    // Счётчик — по паре: другой админ с того же адреса входит…
     await expect(t.login(moderator)).resolves.toMatch(/^tema_admin=/);
+    // …и этот же админ со своего адреса тоже: знающий только email не отключит его извне.
+    await expect(t.login(who, { remoteAddress: '203.0.113.5' })).resolves.toMatch(/^tema_admin=/);
   });
 
-  it('успешный вход обнуляет счётчик email', async () => {
+  it('успешный вход обнуляет счётчик пары (email, IP)', async () => {
     const who = await t.createAdmin('moderator');
     for (let round = 0; round < 3; round++) {
       t.clock.advance();
@@ -231,6 +234,41 @@ describe('защита от перебора по IP', () => {
       remoteAddress: '198.51.100.20',
     });
     expect(other.statusCode).toBe(401);
+  });
+});
+
+describe('перебор одного email с разных адресов', () => {
+  let spread: AdminTestContext;
+  beforeAll(async () => {
+    spread = await createAdminTestContext({
+      env: { ADMIN_LOGIN_MAX_ATTEMPTS_EMAIL: '2', ADMIN_LOGIN_ALERT_FAILURES_EMAIL: '4' },
+    });
+  });
+  afterAll(async () => {
+    await spread?.close();
+  });
+
+  it('вход не блокируется; на пороге неудач — одна запись журнала и предупреждение в лог', async () => {
+    const who = await spread.createAdmin('admin');
+    spread.clock.advance();
+    for (let i = 0; i < 6; i++) {
+      const response = await spread.request('POST', LOGIN, {
+        body: { email: who.email, password: `wrong password ${i}`, totp: '000000' },
+        remoteAddress: `198.51.100.${i + 1}`,
+      });
+      expect(response.statusCode, `попытка ${i + 1}`).toBe(401);
+    }
+    const alerts = (await auditOf(spread.db, { entity: 'admin_auth', entityId: who.id })).filter(
+      (entry) => entry.action === 'login_failures_threshold',
+    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ actor_id: null, diff: { failures: 4 } });
+    expect(spread.logs.text()).toContain('много неудачных входов на один email');
+    expect(spread.logs.text()).not.toContain(who.email);
+    // Настоящий админ со своего адреса входит.
+    await expect(spread.login(who, { remoteAddress: '203.0.113.5' })).resolves.toMatch(
+      /^tema_admin=/,
+    );
   });
 });
 
@@ -303,11 +341,17 @@ describe('роли', () => {
       expect(response.statusCode, url).toBe(403);
       expect(json(response)).toMatchObject({ error: { code: 'forbidden' } });
     }
+    // Значение, отличное от текущего: разрешённый PATCH что-то поменял бы.
+    const starsOf = async () =>
+      (await t.db.selectFrom('app_settings').select('stars_enabled').executeTakeFirstOrThrow())
+        .stars_enabled;
+    const starsBefore = await starsOf();
     const patch = await t.request('PATCH', '/api/admin/v1/settings', {
       cookie,
-      body: { stars_enabled: false },
+      body: { stars_enabled: !starsBefore },
     });
     expect(patch.statusCode).toBe(403);
+    expect(await starsOf()).toBe(starsBefore);
   });
 
   it('admin: всё', async () => {
@@ -322,6 +366,20 @@ describe('роли', () => {
       expect(t.app.hasRoute({ method: contract.method, url: contract.path }), name).toBe(true);
     }
   });
+
+  it('и наоборот: каждый маршрут /api/admin/* — из реестра adminRoutes', () => {
+    // Маршрут мимо реестра не попал бы в проверки ролей, CSRF и IP allowlist этого файла.
+    const known = new Set(
+      Object.values(adminContracts).map((contract) => `${contract.method} ${contract.path}`),
+    );
+    const admin = registeredRoutes(t.app).filter(
+      (route) => route.url.startsWith('/api/admin/') && route.method !== 'HEAD',
+    );
+    expect(admin.length).toBeGreaterThan(0);
+    expect(
+      admin.map((route) => `${route.method} ${route.url}`).filter((r) => !known.has(r)),
+    ).toEqual([]);
+  });
 });
 
 describe('CSRF', () => {
@@ -334,11 +392,14 @@ describe('CSRF', () => {
     expect(foreign.statusCode).toBe(403);
     expect(json(foreign)).toMatchObject({ error: { code: 'forbidden' } });
 
+    const starsBefore = (
+      await t.db.selectFrom('app_settings').select('stars_enabled').executeTakeFirstOrThrow()
+    ).stars_enabled;
     const noOrigin = await t.app.inject({
       method: 'PATCH',
       url: '/api/admin/v1/settings',
       headers: { host: 'admin.example.test', cookie },
-      payload: { stars_enabled: false },
+      payload: { stars_enabled: !starsBefore },
     });
     expect(noOrigin.statusCode).toBe(403);
 
@@ -355,7 +416,7 @@ describe('CSRF', () => {
       .selectFrom('app_settings')
       .select('stars_enabled')
       .executeTakeFirstOrThrow();
-    expect(settings.stars_enabled).toBe(true);
+    expect(settings.stars_enabled).toBe(starsBefore);
   });
 
   it('без Origin, но Sec-Fetch-Site: same-origin — пропускается; GET без Origin — тоже', async () => {

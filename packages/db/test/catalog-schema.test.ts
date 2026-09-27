@@ -294,6 +294,45 @@ describe('дерево категорий: 2 уровня (триггеры)', (
 });
 
 describe('tiles', () => {
+  it('плитка ведёт только на корневую категорию; категория с плиткой остаётся корневой', async () => {
+    const { root, sub } = await catalogBase();
+    await expect(
+      db
+        .insertInto('tiles')
+        .values({ title: 'Платья', target_type: 'category', target_id: sub })
+        .execute(),
+    ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'tiles_target_root_check' });
+    const tile = await db
+      .insertInto('tiles')
+      .values({ title: 'Женщинам', target_type: 'category', target_id: root })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await expect(
+      db.updateTable('tiles').set({ target_id: sub }).where('id', '=', tile.id).execute(),
+    ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'tiles_target_root_check' });
+    // Корневая без подкатегорий и поставщиков, но с плиткой — не переносится в подкатегории.
+    const lonely = await insertCategory({ title: 'Новый Год' });
+    await db
+      .insertInto('tiles')
+      .values({ title: 'Новый Год', target_type: 'category', target_id: lonely })
+      .execute();
+    await expect(
+      db.updateTable('categories').set({ parent_id: root }).where('id', '=', lonely).execute(),
+    ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'tiles_target_root_check' });
+    // Правка плитки без смены цели триггер не трогает; несуществующая цель — ошибка FK.
+    await db.updateTable('tiles').set({ title: 'Женщинам!' }).where('id', '=', tile.id).execute();
+    await expect(
+      db
+        .insertInto('tiles')
+        .values({
+          title: 'x',
+          target_type: 'category',
+          target_id: '00000000-0000-7000-8000-000000000000',
+        })
+        .execute(),
+    ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+  });
+
   it('target_id задан только для category', async () => {
     const category = await insertCategory();
     await expect(
@@ -611,7 +650,7 @@ describe('избранное и журнал контактов', () => {
 describe('faq_items', () => {
   it('answer_blocks — jsonb-массив, пишется строкой JSON', async () => {
     const blocks: FaqAnswerBlock[] = [
-      { type: 'paragraph', text: 'БАЗА — это каталог поставщиков, а не интернет-магазин.' },
+      { type: 'paragraph', text: '{BRAND} — это каталог поставщиков, а не интернет-магазин.' },
       { type: 'bullets', items: ['Откройте пост поставщика.', 'Перейдите по ссылке в посте.'] },
     ];
     const row = await db
@@ -669,9 +708,10 @@ describe('строки по умолчанию: тариф и настройки
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       id: true,
-      yookassa_enabled_in_bot: true,
-      yookassa_enabled_in_miniapp: true,
-      stars_enabled: true,
+      // Флаги оплаты выключены до решения админа (§8.2, §20).
+      yookassa_enabled_in_bot: false,
+      yookassa_enabled_in_miniapp: false,
+      stars_enabled: false,
       kzt_markup_percent: '0.00',
       duplicate_policy: 'refund',
       rate_limit_per_min: 120,
@@ -849,6 +889,67 @@ describe('версия каталога (§6.4): триггер bump_catalog_ver
       .values({ user_id: user.id, supplier_id: supplier })
       .execute();
     expect(await version()).toBe(before);
+  });
+
+  it('ожидаемая загрузка картинки (*_upload_key) версию не поднимает, но меняет updated_at', async () => {
+    const category = await insertCategory({ title: 'С картинкой' });
+    const supplier = await insertSupplier('С аватаром');
+    const tile = await db
+      .insertInto('tiles')
+      .values({ title: 'Плитка', target_type: 'promo' })
+      .returning(['id', 'updated_at'])
+      .executeTakeFirstOrThrow();
+    const stamp = await db
+      .selectFrom('categories')
+      .select('updated_at')
+      .where('id', '=', category)
+      .executeTakeFirstOrThrow();
+    const before = await version();
+
+    // Привязка загрузки и её сброс (ошибка обработки) — служебные поля, не публичный каталог.
+    await db
+      .updateTable('categories')
+      .set({ image_upload_key: 'uploads/a.png' })
+      .where('id', '=', category)
+      .execute();
+    await db
+      .updateTable('suppliers')
+      .set({ avatar_upload_key: 'uploads/b.png' })
+      .where('id', '=', supplier)
+      .execute();
+    await db
+      .updateTable('tiles')
+      .set({ image_upload_key: 'uploads/c.png' })
+      .where('id', '=', tile.id)
+      .execute();
+    await db
+      .updateTable('tiles')
+      .set({ image_upload_key: null })
+      .where('id', '=', tile.id)
+      .execute();
+    expect(await version()).toBe(before);
+    const touched = await db
+      .selectFrom('categories')
+      .select('updated_at')
+      .where('id', '=', category)
+      .executeTakeFirstOrThrow();
+    expect(touched.updated_at.getTime()).toBeGreaterThan(stamp.updated_at.getTime());
+
+    // Запись результата (worker) — видимая правка: версия +1 на транзакцию.
+    await db
+      .updateTable('categories')
+      .set({ image_key: 'images/x.webp', image_upload_key: null })
+      .where('id', '=', category)
+      .execute();
+    expect(await version()).toBe(before + 1);
+    await db
+      .updateTable('suppliers')
+      .set({ name: 'Новое имя' })
+      .where('id', '=', supplier)
+      .execute();
+    expect(await version()).toBe(before + 2);
+    await db.deleteFrom('tiles').where('id', '=', tile.id).execute();
+    expect(await version()).toBe(before + 3);
   });
 
   it('updated_at настроек меняется от правки настроек, но не от версии каталога', async () => {

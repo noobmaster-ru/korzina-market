@@ -1,4 +1,12 @@
-import { ADMIN_ONLY, adminRoutes, CATALOG_ROLES } from '@tema/contracts';
+import {
+  ADMIN_ONLY,
+  adminAuditListQuerySchema,
+  adminProductListQuerySchema,
+  adminRoutes,
+  adminSupplierListQuerySchema,
+  adminUserListQuerySchema,
+  CATALOG_ROLES,
+} from '@tema/contracts';
 import { describe, expect, it } from 'vitest';
 import { canAccess, createAccessControlProvider } from '../src/api/access-control.ts';
 import { ADMIN_API_BASE } from '../src/api/http.ts';
@@ -10,6 +18,7 @@ import {
   ADMIN_ONLY as UI_ADMIN_ONLY,
   CATALOG_ROLES as UI_CATALOG_ROLES,
 } from '../src/api/resources.ts';
+import { AUDIT_FILTER_MAX_LENGTH, SEARCH_MAX_LENGTH } from '../src/lib/limits.ts';
 
 // Админка подключает контракты только типами (без zod в бандле), поэтому пути и роли
 // повторены в src/api/resources.ts. Этот тест держит их в согласии с @tema/contracts.
@@ -122,5 +131,28 @@ describe('доступ по ролям в интерфейсе', () => {
       enableAccessControl: true,
       hideIfUnauthorized: true,
     });
+  });
+});
+
+describe('длины фильтров совпадают со схемами admin API', () => {
+  // Длиннее — 400 с английским текстом zod; поля ввода обрезают раньше (src/lib/limits.ts).
+  it('поиск ?q= — SEARCH_MAX_LENGTH', () => {
+    for (const schema of [
+      adminUserListQuerySchema,
+      adminSupplierListQuerySchema,
+      adminProductListQuerySchema,
+    ]) {
+      expect(schema.safeParse({ q: 'я'.repeat(SEARCH_MAX_LENGTH) }).success).toBe(true);
+      expect(schema.safeParse({ q: 'я'.repeat(SEARCH_MAX_LENGTH + 1) }).success).toBe(false);
+    }
+  });
+
+  it('фильтры журнала — AUDIT_FILTER_MAX_LENGTH', () => {
+    for (const field of ['entity', 'entity_id']) {
+      const ok = { [field]: 'x'.repeat(AUDIT_FILTER_MAX_LENGTH) };
+      const tooLong = { [field]: 'x'.repeat(AUDIT_FILTER_MAX_LENGTH + 1) };
+      expect(adminAuditListQuerySchema.safeParse(ok).success).toBe(true);
+      expect(adminAuditListQuerySchema.safeParse(tooLong).success).toBe(false);
+    }
   });
 });

@@ -61,14 +61,20 @@ import {
 // - нормализует тексты: имена поставщиков — NFC (§6.2, CHECK в БД), остальные тексты тоже NFC,
 //   чтобы поиск (§6.3) не зависел от способа ввода;
 // - проверяет контакты поставщика (`validateContact`) и ищет контакты в тексте товара
-//   (`findContactsInText`, §6.2 п. 4) — это предупреждение модератору, запись не блокируется;
+//   (`findContactsInText`, §6.2 п. 4) и в имени поставщика (оно видно без доступа) — это
+//   предупреждение модератору, запись не блокируется;
 // - пишет правку, задачу `images.process` (§10) и `audit_log` (§11) в ОДНОЙ транзакции;
 // - версию кэша каталога (§6.4) поднимает триггер БД `bump_catalog_version` при COMMIT
 //   (миграция 20260927100100) — ровно один раз на транзакцию, вручную не нужно.
 //
 // Несколько операций в одной транзакции (пакет импорта) — `writer.transaction(async (w) => …)`.
-// Картинки: writer только ставит задачу; `image_key`/`avatar_*`/строку `product_images`
-// заполняет worker после обработки (apps/worker/src/jobs/images-process.ts).
+// Картинки: writer ставит задачу; `image_key`/`avatar_*`/строку `product_images` заполняет worker
+// после обработки (apps/worker/src/images/process-job.ts). У аватара, картинки категории и плитки
+// своей строки нет — ожидаемую загрузку (`avatar_upload_key`/`image_upload_key`, миграция
+// 20260927100300) writer пишет в строку сущности в той же транзакции, что и задачу, а удаление
+// картинки её обнуляет: worker пишет результат, только если загрузка всё ещё ожидается, и старая
+// задача не перезапишет более новую или удалённую картинку. Товар стал Hot — задача
+// `product_hot` прогревает пресет `hot` у готовых фото (§5.4).
 
 // Всё для вызывающего кода — из этого модуля: ошибки, актор, постановка задач.
 export {
@@ -119,12 +125,19 @@ export interface ProductWriteResult {
   readonly contact_warnings: ContactWarning[];
 }
 
+/** Контакт в имени поставщика — то же предупреждение, что у товара, но по полю `name`. */
+export interface SupplierContactWarning extends Omit<ContactWarning, 'field'> {
+  readonly field: 'name';
+}
+
 export interface SupplierWriteResult {
   readonly supplier: Supplier;
   /** Корневые категории [9315], в порядке id. */
   readonly category_ids: string[];
   /** Контакты в порядке показа (нормализованные ссылки). */
   readonly contacts: SupplierContact[];
+  /** Контакты в имени поставщика — показать модератору (см. `supplierContactWarnings`). */
+  readonly contact_warnings: SupplierContactWarning[];
 }
 
 export interface CatalogWriter {
@@ -285,6 +298,22 @@ export function productContactWarnings(product: {
   return warnings;
 }
 
+/**
+ * Предупреждения модератору: `@username`, `t.me/`, `tg://`, телефоны в имени поставщика. Имя
+ * видно и без доступа — в карточке товара (`supplier {id, name}`, §19 п. 17), поэтому контакт в
+ * нём ушёл бы мимо paywall [решение 5]. Расширение правила 4 §6.2 (там — только текст товара)
+ * по ревью безопасности этапа 1 [уточнить у заказчика]; запись не блокируется, как и у товара.
+ */
+export function supplierContactWarnings(supplier: {
+  readonly name: string;
+}): SupplierContactWarning[] {
+  return findContactsInText(supplier.name).map((found) => ({
+    field: 'name',
+    kind: found.kind,
+    match: found.match,
+  }));
+}
+
 function normalizeContacts(
   contacts: readonly { readonly type: ContactType; readonly value: string }[],
 ): { type: ContactType; value: string }[] {
@@ -309,6 +338,21 @@ function uuidOf(id: string, field = 'id'): string {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw badRequest('Неверный идентификатор', { [field]: 'ожидается uuid' });
   return parsed.data;
+}
+
+/**
+ * Журнал удаления картинки: ключ обработанной картинки и/или ожидаемая загрузка (её задача в
+ * очереди после удаления уже ничего не запишет).
+ */
+function removedImageDiff(
+  key: string | null,
+  uploadKey: string | null,
+  keyField: 'image_key' | 'avatar_key' = 'image_key',
+): AuditDiff {
+  return {
+    ...(key === null ? {} : { [keyField]: [key, null] }),
+    ...(uploadKey === null ? {} : { upload_key: [uploadKey, null] }),
+  };
 }
 
 const siblingsScope = (parentId: string | null): OrderScope => ({
@@ -422,6 +466,20 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
     }
   }
 
+  /** На категорию не ведёт ни одна плитка — иначе она должна остаться корневой. */
+  async function assertNoTiles(trx: Kysely<DB>, categoryId: string): Promise<void> {
+    const tile = await trx
+      .selectFrom('tiles')
+      .select('id')
+      .where('target_id', '=', categoryId)
+      .executeTakeFirst();
+    if (tile !== undefined) {
+      throw badRequest('На категорию ведёт плитка: она должна остаться корневой', {
+        parent_id: 'на категорию ведёт плитка — сначала перенаправьте или удалите плитку',
+      });
+    }
+  }
+
   /** Корневые категории: существуют и корневые [9315]. */
   async function assertRootCategories(
     trx: Kysely<DB>,
@@ -487,7 +545,12 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       .orderBy('sort_order')
       .orderBy('id')
       .execute();
-    return { supplier, category_ids: categories.map((row) => row.category_id), contacts };
+    return {
+      supplier,
+      category_ids: categories.map((row) => row.category_id),
+      contacts,
+      contact_warnings: supplierContactWarnings(supplier),
+    };
   }
 
   async function replaceSupplierCategories(
@@ -534,7 +597,11 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
    * должна остаться корневой, с товарами — подкатегорией (триггер categories_check_tree).
    */
   const categoryContext: CatalogErrorContext = {
-    fields: { supplier_categories_root_check: 'parent_id', products_category_check: 'parent_id' },
+    fields: {
+      supplier_categories_root_check: 'parent_id',
+      products_category_check: 'parent_id',
+      tiles_target_root_check: 'parent_id',
+    },
   };
 
   /** Правка товара по изменённым полям: ссылки, пара цен, аудит, предупреждения. */
@@ -562,6 +629,11 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       .where('id', '=', before.id)
       .returning(PRODUCT_COLUMNS)
       .executeTakeFirstOrThrow();
+    if (!before.is_hot && product.is_hot) {
+      // Фото, обработанные до Hot, не прогреты в пресете карусели `hot` (9326). Новые фото
+      // прогреет их собственная задача: worker читает is_hot уже после записи фото.
+      await enqueue(trx, { target: 'product_hot', product_id: product.id });
+    }
     await writeAudit(trx, actor, {
       action: 'update',
       entity: 'products',
@@ -614,7 +686,14 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
           ...data,
           ...(data.title === undefined ? {} : { title: text(data.title) }),
         });
-        if (changed.parent_id != null) await assertParent(trx, changed.parent_id, before.id);
+        if (changed.parent_id != null) {
+          await assertParent(trx, changed.parent_id, before.id);
+          // Плитка открывает экран корневой категории с подкатегориями [9298]: цель плитки
+          // остаётся корневой (как в createTile/updateTile). Подкатегории и поставщики
+          // проверяет триггер categories_check_tree, плитки — он же с миграции 20260927100200;
+          // здесь — понятный текст для формы до записи.
+          await assertNoTiles(trx, before.id);
+        }
         if (Object.keys(changed).length === 0) return before;
         const row = await trx
           .updateTable('categories')
@@ -642,13 +721,17 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
             (SELECT count(*)::int FROM tiles WHERE target_id = ${before.id}) AS tiles
         `.execute(trx);
         const refs = rows[0] ?? { children: 0, products: 0, tiles: 0 };
-        const blockers = [
-          refs.children > 0 ? `подкатегорий: ${refs.children}` : null,
-          refs.products > 0 ? `товаров: ${refs.products}` : null,
-          refs.tiles > 0 ? `плиток: ${refs.tiles}` : null,
-        ].filter((item) => item !== null);
-        if (blockers.length > 0) {
-          throw conflict(`Категорию нельзя удалить — ${blockers.join(', ')}`);
+        // Причины — и в `fields`: админка показывает их модератору рядом со своей подсказкой.
+        const blockers: Record<string, string> = {
+          ...(refs.children > 0 ? { children: `подкатегорий: ${refs.children}` } : {}),
+          ...(refs.products > 0 ? { products: `товаров: ${refs.products}` } : {}),
+          ...(refs.tiles > 0 ? { tiles: `плиток: ${refs.tiles}` } : {}),
+        };
+        if (Object.keys(blockers).length > 0) {
+          throw conflict(
+            `Категорию нельзя удалить — ${Object.values(blockers).join(', ')}`,
+            blockers,
+          );
         }
         await trx.deleteFrom('categories').where('id', '=', before.id).execute();
         await writeAudit(trx, actor, {
@@ -684,6 +767,12 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       const key = uploadKeyOf(uploadKey);
       return run(async (trx) => {
         const category = await lockCategory(trx, id);
+        // Ожидаемая загрузка — до задачи и в той же транзакции: worker запишет только её.
+        await trx
+          .updateTable('categories')
+          .set({ image_upload_key: key })
+          .where('id', '=', category.id)
+          .execute();
         await enqueue(trx, { target: 'category_image', category_id: category.id, upload_key: key });
         await writeAudit(trx, actor, {
           action: 'image_upload',
@@ -697,10 +786,11 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
     async removeCategoryImage(actor, id) {
       return run(async (trx) => {
         const before = await lockCategory(trx, id);
-        if (before.image_key === null) return before;
+        // Удаление снимает и ожидаемую загрузку: задача в очереди её уже не запишет.
+        if (before.image_key === null && before.image_upload_key === null) return before;
         const row = await trx
           .updateTable('categories')
-          .set({ image_key: null })
+          .set({ image_key: null, image_upload_key: null })
           .where('id', '=', before.id)
           .returningAll()
           .executeTakeFirstOrThrow();
@@ -708,7 +798,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
           action: 'image_remove',
           entity: 'categories',
           entityId: before.id,
-          diff: { image_key: [before.image_key, null] },
+          diff: removedImageDiff(before.image_key, before.image_upload_key),
         });
         return row;
       });
@@ -807,6 +897,11 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       const key = uploadKeyOf(uploadKey);
       return run(async (trx) => {
         const tile = await lockTile(trx, id);
+        await trx
+          .updateTable('tiles')
+          .set({ image_upload_key: key })
+          .where('id', '=', tile.id)
+          .execute();
         await enqueue(trx, { target: 'tile_image', tile_id: tile.id, upload_key: key });
         await writeAudit(trx, actor, {
           action: 'image_upload',
@@ -820,10 +915,10 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
     async removeTileImage(actor, id) {
       return run(async (trx) => {
         const before = await lockTile(trx, id);
-        if (before.image_key === null) return before;
+        if (before.image_key === null && before.image_upload_key === null) return before;
         const row = await trx
           .updateTable('tiles')
-          .set({ image_key: null })
+          .set({ image_key: null, image_upload_key: null })
           .where('id', '=', before.id)
           .returningAll()
           .executeTakeFirstOrThrow();
@@ -831,7 +926,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
           action: 'image_remove',
           entity: 'tiles',
           entityId: before.id,
-          diff: { image_key: [before.image_key, null] },
+          diff: removedImageDiff(before.image_key, before.image_upload_key),
         });
         return row;
       });
@@ -1017,6 +1112,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
         if (Number(products.count) > 0) {
           throw conflict(
             `У поставщика есть товары (${products.count}): удалите их или выключите поставщика`,
+            { products: `товаров: ${products.count}` },
           );
         }
         const current = await supplierResult(trx, before);
@@ -1052,6 +1148,11 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       const key = uploadKeyOf(uploadKey);
       return run(async (trx) => {
         const supplier = await lockSupplier(trx, id);
+        await trx
+          .updateTable('suppliers')
+          .set({ avatar_upload_key: key })
+          .where('id', '=', supplier.id)
+          .execute();
         await enqueue(trx, {
           target: 'supplier_avatar',
           supplier_id: supplier.id,
@@ -1069,10 +1170,18 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
     async removeSupplierAvatar(actor, id) {
       return run(async (trx) => {
         const before = await lockSupplier(trx, id);
-        if (before.avatar_key === null) return supplierResult(trx, before);
+        if (before.avatar_key === null && before.avatar_upload_key === null) {
+          return supplierResult(trx, before);
+        }
         const supplier = await trx
           .updateTable('suppliers')
-          .set({ avatar_key: null, avatar_w: null, avatar_h: null, avatar_thumbhash: null })
+          .set({
+            avatar_key: null,
+            avatar_w: null,
+            avatar_h: null,
+            avatar_thumbhash: null,
+            avatar_upload_key: null,
+          })
           .where('id', '=', before.id)
           .returningAll()
           .executeTakeFirstOrThrow();
@@ -1080,7 +1189,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
           action: 'image_remove',
           entity: 'suppliers',
           entityId: before.id,
-          diff: { avatar_key: [before.avatar_key, null] },
+          diff: removedImageDiff(before.avatar_key, before.avatar_upload_key, 'avatar_key'),
         });
         return supplierResult(trx, supplier);
       });

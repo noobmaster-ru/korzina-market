@@ -49,9 +49,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     // Всегда true: в таблице ровно одна строка.
     .addColumn('id', 'boolean', (col) => col.primaryKey().defaultTo(true))
     // Флаги оплаты (§8.2): работают без релиза — страховка на случай предупреждения Telegram.
-    .addColumn('yookassa_enabled_in_bot', 'boolean', (col) => col.notNull().defaultTo(true))
-    .addColumn('yookassa_enabled_in_miniapp', 'boolean', (col) => col.notNull().defaultTo(true))
-    .addColumn('stars_enabled', 'boolean', (col) => col.notNull().defaultTo(true))
+    // По умолчанию выключены, включает админ в админке: ЮKassa — когда готов этап 5, Stars —
+    // ещё и после юридической оценки (§20, §19 п. 28 [уточнить у юриста]).
+    .addColumn('yookassa_enabled_in_bot', 'boolean', (col) => col.notNull().defaultTo(false))
+    .addColumn('yookassa_enabled_in_miniapp', 'boolean', (col) => col.notNull().defaultTo(false))
+    .addColumn('stars_enabled', 'boolean', (col) => col.notNull().defaultTo(false))
     // Наценка на курс ЦБ в процентах: 13 = +13% (у конкурента), по умолчанию 0 (§8.5, §19 п. 14).
     .addColumn('kzt_markup_percent', sql`numeric(6, 2)`, (col) => col.notNull().defaultTo(0))
     // Дубль оплаты: возврат (по умолчанию) или +период (§8.3 п. 8, §19 п. 9).
@@ -111,8 +113,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('email', 'text', (col) => col.notNull().unique())
     // PHC-строка argon2id (@node-rs/argon2).
     .addColumn('password_hash', 'text', (col) => col.notNull())
-    // Секрет TOTP (base32). Обязателен: вход без второго фактора не предусмотрен (§11).
-    // [уточнить] шифрование секрета ключом из sops — по решению агента админки.
+    // Секрет TOTP. Обязателен: вход без второго фактора не предусмотрен (§11). Шифруется
+    // AES-256-GCM ключом ADMIN_TOTP_KEY (apps/api/src/admin/totp.ts); без ключа (только dev) —
+    // base32 как есть. На серверах ключ обязателен (infra/compose.prod.yaml).
     .addColumn('totp_secret', 'text', (col) => col.notNull())
     // Последний принятый шаг TOTP: один код не принимается дважды (RFC 6238 §5.2).
     .addColumn('totp_last_step', 'bigint')

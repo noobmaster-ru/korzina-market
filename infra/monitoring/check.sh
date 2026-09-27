@@ -142,7 +142,8 @@ lines=$(grep -c '' "${here}/alloy/testdata/redact-input.log")
 [[ $entries -eq $lines ]] || { cat "${tmp}/echo.log"; fail "Alloy вернул ${entries} строк из ${lines}"; }
 for secret in 279058397 Vladislav vlad_tg c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2 \
 	AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawx sess_q9Xk2mWbV7yR4tP1zL8nC3dF6hJ0gS5a live_hgE3b8sM2XJx0Z7xk \
-	ivan.petrov example.co.uk relay-secret-0123456789abcdef hunter2 zL-ucjNyREiHDE8aihFwpfR9agg; do
+	ivan.petrov example.co.uk relay-secret-0123456789abcdef hunter2 zL-ucjNyREiHDE8aihFwpfR9agg \
+	Zx9-TestPass-123 JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU 'ops%40' ops@; do
 	if grep -q -- "$secret" "${tmp}/echo.log"; then
 		grep -- "$secret" "${tmp}/echo.log" >&2
 		fail "в логе осталось «${secret}»"

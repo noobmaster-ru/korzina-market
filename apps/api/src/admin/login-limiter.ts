@@ -2,13 +2,21 @@ import { createHash } from 'node:crypto';
 import type { Valkey } from '../valkey.ts';
 import type { AdminLoginLimits } from './config.ts';
 
-// Защита входа в админку от перебора (PLAN §11, §15): счётчики попыток в Valkey по email и по
-// IP с фиксированным окном. Попытка «занимает» место в обоих счётчиках ДО проверки пароля
-// (INCR первым): иначе тысяча параллельных запросов прошла бы проверку лимита раньше, чем
-// первый из них увеличит счётчик. Успешный вход обнуляет счётчик email; счётчик IP остаётся
-// до конца окна — с одного адреса нельзя чередовать свой верный вход с перебором чужого.
+// Защита входа в админку от перебора (PLAN §11, §15): счётчики в Valkey с фиксированным окном.
 //
-// В ключе — sha256 email, а не сам email: адреса в Valkey не хранятся (§13.4).
+// Жёсткие лимиты (429 без проверки пароля) — по паре (email, IP) и по IP. Попытка «занимает»
+// место в обоих счётчиках ДО проверки пароля (INCR первым): иначе тысяча параллельных запросов
+// прошла бы проверку лимита раньше, чем первый из них увеличит счётчик. Верный вход обнуляет
+// счётчик пары; счётчик IP остаётся до конца окна — с одного адреса нельзя чередовать свой
+// верный вход с перебором чужого.
+//
+// Глобального жёсткого лимита по email нет: он срабатывал до проверки пароля, и посторонний,
+// зная только email, держал бы админа без входа сколько угодно — 5 запросов раз в 15 минут
+// (ревью безопасности этапа 1). От распределённого перебора защищает обязательный TOTP, а
+// неудачи по email только считаются: на пороге — запись в журнал и предупреждение в лог для
+// алерта (§13.4), вход не блокируется.
+//
+// В ключах — sha256, а не email: адреса в Valkey не хранятся (§13.4).
 
 const KEY_PREFIX = 'admin:login:';
 
@@ -20,34 +28,47 @@ export interface LoginAttempt {
 }
 
 export interface LoginLimiter {
-  /** Засчитать попытку входа. */
+  /** Засчитать попытку входа с адреса `ip`. */
   attempt(email: string, ip: string): Promise<LoginAttempt>;
-  /** Верный вход: обнулить счётчик email. */
-  succeeded(email: string): Promise<void>;
+  /**
+   * Засчитать неудачу по email с любого адреса. `true` — неудач за окно ровно столько, сколько
+   * порог журнала (`alertFailuresPerEmail`): вызывающий пишет журнал один раз за окно.
+   */
+  failed(email: string): Promise<boolean>;
+  /** Верный вход: обнулить счётчик пары (email, IP). */
+  succeeded(email: string, ip: string): Promise<void>;
 }
 
-function emailKey(email: string): string {
-  return `${KEY_PREFIX}email:${createHash('sha256').update(email).digest('base64url')}`;
+function digest(text: string): string {
+  return createHash('sha256').update(text).digest('base64url');
+}
+
+function pairKey(email: string, ip: string): string {
+  return `${KEY_PREFIX}pair:${digest(`${email}\n${ip}`)}`;
 }
 
 function ipKey(ip: string): string {
   return `${KEY_PREFIX}ip:${ip}`;
 }
 
+function failuresKey(email: string): string {
+  return `${KEY_PREFIX}email-failures:${digest(email)}`;
+}
+
 export function createLoginLimiter(valkey: Valkey, limits: AdminLoginLimits): LoginLimiter {
   const window = limits.windowSeconds;
   return {
     async attempt(email, ip) {
-      const byEmail = emailKey(email);
+      const byPair = pairKey(email, ip);
       const byIp = ipKey(ip);
       // Одна транзакция: счётчики и срок окна (NX — окно не сдвигается новыми попытками).
       const results = await valkey
         .multi()
-        .incr(byEmail)
-        .expire(byEmail, window, 'NX')
+        .incr(byPair)
+        .expire(byPair, window, 'NX')
         .incr(byIp)
         .expire(byIp, window, 'NX')
-        .ttl(byEmail)
+        .ttl(byPair)
         .ttl(byIp)
         .exec();
       if (results === null) throw new Error('valkey: транзакция счётчиков входа прервана');
@@ -56,16 +77,22 @@ export function createLoginLimiter(valkey: Valkey, limits: AdminLoginLimits): Lo
         if (error) throw error;
         return Number(result);
       };
-      const emailCount = value(0);
-      const ipCount = value(2);
-      const emailBlocked = emailCount > limits.maxAttemptsPerEmail;
-      const ipBlocked = ipCount > limits.maxAttemptsPerIp;
-      const ttl = Math.max(emailBlocked ? value(4) : 0, ipBlocked ? value(5) : 0, 1);
-      return { allowed: !emailBlocked && !ipBlocked, retryAfterSeconds: ttl };
+      const pairBlocked = value(0) > limits.maxAttemptsPerEmail;
+      const ipBlocked = value(2) > limits.maxAttemptsPerIp;
+      const ttl = Math.max(pairBlocked ? value(4) : 0, ipBlocked ? value(5) : 0, 1);
+      return { allowed: !pairBlocked && !ipBlocked, retryAfterSeconds: ttl };
     },
 
-    async succeeded(email) {
-      await valkey.del(emailKey(email));
+    async failed(email) {
+      const key = failuresKey(email);
+      const results = await valkey.multi().incr(key).expire(key, window, 'NX').exec();
+      const [error, count] = results?.[0] ?? [new Error('valkey: нет ответа'), null];
+      if (error) throw error;
+      return Number(count) === limits.alertFailuresPerEmail;
+    },
+
+    async succeeded(email, ip) {
+      await valkey.del(pairKey(email, ip));
     },
   };
 }
