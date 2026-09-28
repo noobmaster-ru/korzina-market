@@ -5,6 +5,7 @@ import * as m20260927100100 from './20260927100100_settings_and_admin.ts';
 import * as m20260927100200 from './20260927100200_tiles_target_root.ts';
 import * as m20260927100300 from './20260927100300_pending_image_uploads.ts';
 import * as m20260928100000 from './20260928100000_identity_avatars.ts';
+import * as m20260928110000 from './20260928110000_image_checks_is_true.ts';
 
 /**
  * Явный реестр миграций. Прод-бандл Vite не видит папку на диске, поэтому и kysely-ctl,
@@ -23,4 +24,5 @@ export const migrations: Readonly<Record<string, Migration>> = {
   '20260927100200_tiles_target_root': m20260927100200,
   '20260927100300_pending_image_uploads': m20260927100300,
   '20260928100000_identity_avatars': m20260928100000,
+  '20260928110000_image_checks_is_true': m20260928110000,
 };

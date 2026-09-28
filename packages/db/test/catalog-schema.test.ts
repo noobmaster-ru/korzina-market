@@ -367,6 +367,14 @@ describe('suppliers', () => {
     await expect(
       db.insertInto('suppliers').values({ name: 'A', avatar_key: 'k' }).execute(),
     ).rejects.toMatchObject(CHECK_VIOLATION);
+    // Ключ и ThumbHash без размеров: `avatar_w > 0` при NULL — NULL, CHECK его пропускал
+    // (миграция 20260928110000).
+    await expect(
+      db
+        .insertInto('suppliers')
+        .values({ name: 'A', avatar_key: 'k', avatar_thumbhash: Buffer.from([1, 2, 3]) })
+        .execute(),
+    ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'suppliers_avatar_check' });
     await db
       .insertInto('suppliers')
       .values({
@@ -578,6 +586,18 @@ describe('product_images', () => {
       db
         .insertInto('product_images')
         .values({ product_id: product.id, status: 'ready', upload_key: 'uploads/x' })
+        .execute(),
+    ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'product_images_ready_check' });
+    // ready с ключом и ThumbHash, но без размеров (NULL в CHECK — не «да», 20260928110000).
+    await expect(
+      db
+        .insertInto('product_images')
+        .values({
+          product_id: product.id,
+          status: 'ready',
+          s3_key: 'b'.repeat(64),
+          thumbhash: Buffer.from([0x1f, 0x08]),
+        })
         .execute(),
     ).rejects.toMatchObject({ ...CHECK_VIOLATION, constraint: 'product_images_ready_check' });
     await expect(
