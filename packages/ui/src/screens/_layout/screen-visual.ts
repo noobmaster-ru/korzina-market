@@ -61,6 +61,22 @@ export function screenCornerMasks(reason = SCREEN_CORNER_REASON): Masks {
   return masks;
 }
 
+/**
+ * Полоса нав-бара на экранах без доступа [9325, 9328] (compareOnly манифеста 622–718,67). Сквозь
+ * бар и вокруг него конкурент показывает сетку, размытую под замком, а мы — саму сетку
+ * [решение 5]: у нас в полосе резкие подписи и фото плиток, у эталона — ни одной границы. Сам бар
+ * на этих эталонах сверяют истории BottomNav Home9325 и Catalog9328 — без контента под баром.
+ */
+export const NAV_OVER_LOCKED_GRID: Masks[number] = {
+  x: 0,
+  y: 622,
+  width: 390,
+  height: 96.67,
+  reason:
+    'Сетка сквозь нав-бар и вокруг него: у конкурента размыта под замком, у нас видна ' +
+    '[решение 5]; бар сверяют истории BottomNav Home9325 / Catalog9328',
+};
+
 export interface ScreenVisualOptions {
   /** Маски поверх масок манифеста и углов экрана — каждая с объяснимым `reason`. */
   masks?: Masks;

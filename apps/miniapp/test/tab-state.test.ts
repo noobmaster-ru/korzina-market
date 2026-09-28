@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { TAB_ROOTS, tabOfPath } from '../src/navigation/tabs.ts';
+import {
+  applyScreen,
+  INITIAL_TABS_STATE,
+  type ResolvedScreen,
+  type TabsState,
+  withoutSheet,
+} from '../src/shell/tab-state.ts';
+
+function at(
+  pathname: string,
+  key: string,
+  extra: Partial<Omit<ResolvedScreen, 'pathname' | 'key'>> = {},
+): ResolvedScreen {
+  return {
+    key,
+    pathname,
+    routeId: extra.routeId ?? pathname,
+    searchStr: extra.searchStr ?? '',
+    params: extra.params ?? {},
+    search: extra.search ?? {},
+    notFound: extra.notFound ?? false,
+  };
+}
+
+function go(...steps: ResolvedScreen[]): TabsState {
+  return steps.reduce(applyScreen, INITIAL_TABS_STATE);
+}
+
+describe('tabOfPath (§5.1)', () => {
+  it.each([
+    ['/home', 'home'],
+    ['/catalog', 'catalog'],
+    ['/catalog/p/1', 'catalog'],
+    ['/favorites/s/7', 'favorites'],
+    ['/profile', 'profile'],
+    ['/profile/faq', 'profile'],
+    ['/home/c/1/2', 'home'],
+  ])('%s → %s', (pathname, tab) => {
+    expect(tabOfPath(pathname)).toBe(tab);
+  });
+
+  it.each(['/', '/unknown', '/settings/s/1', '', '/Home'])('%j — не таб', (pathname) => {
+    expect(tabOfPath(pathname)).toBeUndefined();
+  });
+
+  it('корни табов — это пути табов', () => {
+    for (const [tab, root] of Object.entries(TAB_ROOTS)) {
+      expect(tabOfPath(root)).toBe(tab);
+    }
+  });
+});
+
+describe('withoutSheet', () => {
+  it.each([
+    ['', ''],
+    ['?sheet=contacts', ''],
+    ['?q=iphone%2015&sheet=sort', '?q=iphone%2015'],
+    ['?sheet=sort&q=a+b', '?q=a+b'],
+    ['?sheetish=1&sheet', '?sheetish=1'],
+    ['?q=1', '?q=1'],
+  ])('%j → %j', (input, output) => {
+    expect(withoutSheet(input)).toBe(output);
+  });
+});
+
+describe('applyScreen', () => {
+  it('первый переход открывает таб с ключом записи истории', () => {
+    const state = go(at('/home', 'k1'));
+    expect(state.active).toBe('home');
+    expect(state.entries.home).toMatchObject({ key: 'k1', pathname: '/home', href: '/home' });
+  });
+
+  it('другой таб — своя запись, прежний таб не меняется', () => {
+    const state = go(
+      at('/home', 'k1'),
+      at('/catalog/p/1', 'k2', { routeId: '/$tab/p/$productId' }),
+    );
+    expect(state.active).toBe('catalog');
+    expect(state.entries.home?.key).toBe('k1');
+    expect(state.entries.catalog).toMatchObject({ key: 'k2', routeId: '/$tab/p/$productId' });
+  });
+
+  it('тот же путь с другим search — тот же экземпляр экрана (поиск на месте, ?q=)', () => {
+    const state = go(
+      at('/home', 'k1'),
+      at('/home', 'k2', { searchStr: '?q=abc', search: { q: 'abc' } }),
+    );
+    expect(state.entries.home).toMatchObject({ key: 'k1', href: '/home?q=abc' });
+    expect(state.entries.home?.search).toEqual({ q: 'abc' });
+  });
+
+  it('возврат на таб по его href — тот же экземпляр', () => {
+    const state = go(
+      at('/catalog/c/1', 'k1', { routeId: '/$tab/c/$categoryId/' }),
+      at('/home', 'k2'),
+      at('/catalog/c/1', 'k3', { routeId: '/$tab/c/$categoryId/' }),
+    );
+    expect(state.active).toBe('catalog');
+    expect(state.entries.catalog?.key).toBe('k1');
+  });
+
+  it('новый путь в табе — новый экземпляр с ключом новой записи', () => {
+    const state = go(
+      at('/catalog', 'k1'),
+      at('/catalog/c/1', 'k2', { routeId: '/$tab/c/$categoryId/' }),
+    );
+    expect(state.entries.catalog?.key).toBe('k2');
+  });
+
+  it('«назад» — ключ прежней записи (по нему вернётся прокрутка)', () => {
+    const state = go(
+      at('/catalog', 'k1'),
+      at('/catalog/c/1', 'k2', { routeId: '/$tab/c/$categoryId/' }),
+      at('/catalog', 'k1'),
+    );
+    expect(state.entries.catalog?.key).toBe('k1');
+  });
+
+  it('шторка не попадает в href таба', () => {
+    const state = go(
+      at('/catalog/p/1', 'k1', {
+        routeId: '/$tab/p/$productId',
+        searchStr: '?sheet=contacts',
+        search: { sheet: 'contacts' },
+      }),
+    );
+    expect(state.entries.catalog?.href).toBe('/catalog/p/1');
+    // Сам search экрана шторку видит: её открывает экран (§5.1).
+    expect(state.entries.catalog?.search).toEqual({ sheet: 'contacts' });
+  });
+
+  it('«не найдено» снимает активный таб и не трогает записи', () => {
+    const before = go(at('/home', 'k1'));
+    const state = applyScreen(before, at('/home/settings', 'k2', { notFound: true }));
+    expect(state.active).toBeUndefined();
+    expect(state.entries).toBe(before.entries);
+    expect(applyScreen(before, at('/unknown', 'k3')).active).toBeUndefined();
+  });
+});

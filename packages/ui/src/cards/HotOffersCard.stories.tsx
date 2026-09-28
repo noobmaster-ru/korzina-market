@@ -1,82 +1,9 @@
 // Истории HotOffersCard и HotCarousel: «Горячие предложения» на главной без доступа [9326].
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { CSSProperties } from 'react';
 import type { VisualParams } from '../../visual/harness/shared.ts';
-import { hotCardMasks } from '../_fixtures/masks.ts';
+import { CARDS_9326, HotCards9326, MASKS_9326, SCROLL_9326 } from '../_fixtures/hot-9326.tsx';
 import { HotCarousel, HotOffersCard } from './HotOffersCard.tsx';
-import { ProductCardCompact, ProductCardCompactSkeleton } from './ProductCardCompact.tsx';
-
-/**
- * Полоса фото у края карусели: фикстура — только видимая часть, поэтому без масштабирования
- * (`object-fit: none`, `3x` — 1 CSS px на 3 px файла), прижата к нужному краю фото.
- */
-const edge = (name: string, side: 'left' | 'right') => (
-  <img
-    src={`/fixtures/${name}.png`}
-    srcSet={`/fixtures/${name}.png 3x`}
-    alt=""
-    style={{ objectFit: 'none', objectPosition: `${side} top` } satisfies CSSProperties}
-  />
-);
-const photo = (name: string) => <img src={`/fixtures/${name}.webp`} alt="" />;
-
-/**
- * Карточки 9326. Цены 2–4-й — со скриншота; названия — под нав-баром («Костюм с / объемными…»,
- * «Укороченное / пальто», «Шерстяной / свитер»). 1-я карточка за левым краем: видна полоса фото,
- * её цена и название за кадром (условные). 5-я — за правым краем.
- */
-const CARDS = [
-  { key: '1', image: edge('hot-photo-1-edge', 'right'), price: '450 ₽', name: 'Платье' },
-  { key: '2', image: photo('hot-photo-2'), price: '499 ₽', name: 'Костюм с объемными рукавами' },
-  { key: '3', image: photo('hot-photo-3'), price: '600 ₽', name: 'Укороченное пальто' },
-  { key: '4', image: edge('hot-photo-4-edge', 'left'), price: '750 ₽', name: 'Шерстяной свитер' },
-  { key: '5', image: undefined, price: '550 ₽', name: 'Рубашка' },
-];
-
-/** Карточки карусели: ♡ пустые, Hot у всех — как на 9326. */
-function Cards({ cards }: { cards: typeof CARDS }) {
-  return cards.map(({ key, ...card }) => (
-    <ProductCardCompact
-      key={key}
-      {...card}
-      hot="Hot"
-      favorite={false}
-      favoriteLabel="В избранное"
-      href="#"
-    />
-  ));
-}
-
-/**
- * Прокрутка карусели как на 9326: правый край рамки фото 1-й карточки — 30, то есть её левый
- * край на −94 при начале карусели 21 — прокручено на 115.
- */
-const SCROLL_9326 = 115;
-
-/**
- * Фикстуры фото вырезаны из эталона, где у краёв карусели фото уже погашено маской
- * (HotCarousel, α 0,35 у края → 1 с 36 px: слева до 57, справа с 333). В кадре маска гасит эти
- * пиксели второй раз: 9326, y 560 — x 367 эталон #D6D2D1, кадр #EEEDED; x 50, y 520 — #5E5F5D
- * против #727271. Закрыта только внутренность фото в зоне гашения; рамки фото, бейджи Hot
- * и цены остаются в сравнении, и край маски проверяют цены «499 ₽» (42–101) и «750 ₽» (314–369):
- * они гаснут один раз и в эталоне, и в кадре.
- */
-const DOUBLE_FADE =
-  'фикстура вырезана из эталона уже погашенной маской края карусели, в кадре маска гасит фото второй раз';
-const MASKS_9326 = [
-  // 1-я карточка: видимая полоса фото 21–29 целиком в зоне гашения; рамка 29–30 — вне маски
-  // с поясом 2 px.
-  { x: 21, y: 449.33, width: 6.33, height: 143, reason: `1-я карточка: ${DOUBLE_FADE}` },
-  // 2-я карточка: фото с 42,67 (рамка 41,67), гашение до 57; ниже бейджа Hot (низ 473,33).
-  { x: 44.67, y: 476.33, width: 10.33, height: 116, reason: `2-я карточка: ${DOUBLE_FADE}` },
-  // 4-я карточка: гашение с 333 до края карусели 369; ниже бейджа Hot (низ 473,33).
-  { x: 335, y: 476.33, width: 34, height: 116, reason: `4-я карточка: ${DOUBLE_FADE}` },
-  // Фото 2–4-й карточек: внутренность — фикстура из этого же эталона (открыты рамки с углами,
-  // Hot и ♡ ± 6), внутренность ♡ — «сквозь стекло» (`hotCardMasks`).
-  ...hotCardMasks(41.67),
-  ...hotCardMasks(177.33),
-  ...hotCardMasks(313),
-];
+import { ProductCardCompactSkeleton } from './ProductCardCompact.tsx';
 
 const meta = {
   title: 'Cards/HotOffersCard',
@@ -90,7 +17,7 @@ const meta = {
           if (el) el.scrollLeft = SCROLL_9326;
         }}
       >
-        <Cards cards={CARDS} />
+        <HotCards9326 />
       </HotCarousel>
     </HotOffersCard>
   ),
@@ -136,7 +63,7 @@ export const AtStart: Story = {
   render: (args) => (
     <HotOffersCard {...args}>
       <HotCarousel>
-        <Cards cards={CARDS.slice(1)} />
+        <HotCards9326 cards={CARDS_9326.slice(1)} />
       </HotCarousel>
     </HotOffersCard>
   ),
@@ -148,7 +75,7 @@ export const PressedHeader: Story = {
   render: (args) => (
     <HotOffersCard {...args} className="[&_h2_button]:scale-97 [&_h2_button]:brightness-96">
       <HotCarousel>
-        <Cards cards={CARDS.slice(1)} />
+        <HotCards9326 cards={CARDS_9326.slice(1)} />
       </HotCarousel>
     </HotOffersCard>
   ),

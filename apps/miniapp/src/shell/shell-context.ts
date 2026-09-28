@@ -1,0 +1,23 @@
+import { createContext, use } from 'react';
+import type { Tab } from '../navigation/tabs.ts';
+
+/** Действия каркаса для экранов (shell/AppShell.tsx). */
+export interface ShellContextValue {
+  /**
+   * Открыть таб так же, как его открывает нав-бар: там, где его оставили (§5.1). Например, кнопка
+   * избранного в синем хедере главной [9294].
+   */
+  selectTab: (tab: Tab) => void;
+}
+
+const ShellContext = createContext<ShellContextValue | null>(null);
+
+export const ShellProvider = ShellContext.Provider;
+
+export function useShell(): ShellContextValue {
+  const shell = use(ShellContext);
+  if (!shell) {
+    throw new Error('Экран рендерится вне каркаса (shell/AppShell.tsx)');
+  }
+  return shell;
+}

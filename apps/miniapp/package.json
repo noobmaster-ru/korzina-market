@@ -8,13 +8,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "routes": "node tooling/generate-routes.ts",
-    "typecheck": "node tooling/generate-routes.ts && tsc --noEmit -p . && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run"
+    "typecheck": "node tooling/generate-routes.ts && tsc --noEmit -p . && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p e2e",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.0",
     "@tanstack/react-router": "^1.170.39",
     "@tema/contracts": "workspace:*",
+    "@tema/domain": "workspace:*",
     "@tema/ui": "workspace:*",
     "@tema/ui-tokens": "workspace:*",
     "@tma.js/sdk-react": "catalog:",
@@ -22,6 +24,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-plugin": "^1.168.40",
     "@tema/config": "workspace:*",

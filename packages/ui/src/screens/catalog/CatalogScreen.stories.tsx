@@ -2,7 +2,7 @@
 // (+ BottomNav, активен каталог), сверка всего кадра. Тексты — TEXTS.md.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ScreenStory } from '../_layout/ScreenStory.tsx';
-import { screenVisual } from '../_layout/screen-visual.ts';
+import { NAV_OVER_LOCKED_GRID, screenVisual } from '../_layout/screen-visual.ts';
 import { CatalogScreen } from './CatalogScreen.tsx';
 import { catalogTiles } from './story-data.tsx';
 
@@ -30,10 +30,11 @@ export const Catalog9297: Story = {
 
 /**
  * Каталог без доступа [9328]: экран тот же, что с доступом — сетка видна, замка и размытия нет
- * [решение 5]. Манифест эталона сравнивает только поиск (0–86) и полосу нав-бара (622–718,67).
+ * [решение 5]. Манифест эталона сравнивает только поиск (0–86) и полосу нав-бара (622–718,67);
+ * полоса закрыта — сквозь бар у конкурента размытая сетка (`NAV_OVER_LOCKED_GRID`).
  */
 export const CatalogNoAccess9328: Story = {
   name: 'Каталог без доступа (9328)',
   tags: ['visual'],
-  parameters: { visual: screenVisual('9328') },
+  parameters: { visual: screenVisual('9328', { masks: [NAV_OVER_LOCKED_GRID] }) },
 };

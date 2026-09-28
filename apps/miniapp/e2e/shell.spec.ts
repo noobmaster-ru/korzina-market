@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+import { FOUND, mockApi } from './mock-api.ts';
+
+// Каркас (этап 3.1, PLAN §5.1): табы живут в <Activity>, прокрутка экранов сохраняется.
+// В happy-dom этого не проверить — нет раскладки и прокрутки.
+
+const homeScreen = '[data-tab-pane="home"] [data-tab-screen]';
+
+test('возврат на таб — прокрутка экрана на месте', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/home?q=Штаны');
+  await expect(page.getByText(FOUND.at(-1)?.title ?? '', { exact: true })).toBeAttached();
+  const screen = page.locator(homeScreen);
+  await screen.evaluate((element) => {
+    element.scrollTop = 500;
+  });
+
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(screen).toBeHidden();
+
+  await page.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(page).toHaveURL(/\/home\?q=/);
+  await expect.poll(() => screen.evaluate((element) => element.scrollTop)).toBe(500);
+});
+
+test('«назад» из товара — список там же, где его оставили', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/home?q=Штаны');
+  const last = FOUND.at(-1);
+  if (!last) throw new Error('пустая выдача');
+  await expect(page.getByText(last.title, { exact: true })).toBeAttached();
+  const screen = page.locator(homeScreen);
+  await screen.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const bottom = await screen.evaluate((element) => element.scrollTop);
+  expect(bottom).toBeGreaterThan(0);
+
+  await page.locator(`a[href="/home/p/${last.id}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/home/p/${last.id}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/home\?q=/);
+  await expect.poll(() => page.locator(homeScreen).evaluate((el) => el.scrollTop)).toBe(bottom);
+});
+
+test('новый переход на тот же путь — экран сверху', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/home?q=Штаны');
+  await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeAttached();
+  await page.locator(homeScreen).evaluate((element) => {
+    element.scrollTop = 400;
+  });
+  const first = FOUND[0];
+  if (!first) throw new Error('пустая выдача');
+  // Переход вглубь и обратно по нав-бару: нажатие на активный таб ведёт к корню таба.
+  await page.locator(`a[href="/home/p/${first.id}"]`).click();
+  await page.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect.poll(() => page.locator(homeScreen).evaluate((el) => el.scrollTop)).toBe(0);
+});

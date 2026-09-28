@@ -29,8 +29,11 @@ export interface HomeNoAccessContent {
   mode: 'no-access';
   /** Карточка «Оформить подписку» (TEXTS.md «Главная, нет доступа», ⚠️ конфликт #5). */
   subscribe: SubscribeCardProps;
-  /** «Горячие предложения»: заголовок и `HotCarousel` с `ProductCardCompact` в `children`. */
-  hotOffers: HotOffersCardProps;
+  /**
+   * «Горячие предложения»: заголовок и `HotCarousel` с `ProductCardCompact` в `children`.
+   * Нет горячих товаров — карточки нет: пустую карусель на скриншотах не показывают [уточнить].
+   */
+  hotOffers?: HotOffersCardProps | undefined;
   /** Плитки разделов — `CategoryTile`, как с доступом, без замка и размытия [решение 5]. */
   tiles: ReactNode;
 }
@@ -43,6 +46,8 @@ export interface HomeNoAccessContent {
 export interface HomeSearchContent {
   mode: 'search';
   results: ReactNode;
+  /** Под сеткой: подгрузка следующей страницы (скелетоны, датчик прокрутки). */
+  footer?: ReactNode;
 }
 
 export type HomeContent = HomeAccessContent | HomeNoAccessContent | HomeSearchContent;
@@ -55,7 +60,8 @@ export interface HomeScreenProps
    * `search` — со значением запроса). Хедер `sticky` и сворачивается по прокрутке экрана [9325].
    */
   header: AppHeaderProps;
-  content: HomeContent;
+  /** Нет — данных старта ещё нет (bootstrap): только хедер. */
+  content?: HomeContent | undefined;
 }
 
 export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
@@ -65,7 +71,7 @@ export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
     // на всю высоту, поэтому закрепление держится до конца прокрутки. Поля — у блоков: карточки
     // 10, «Горячие» 6, сетки — свои (плитки 10, выдача 12).
     <TabScreen header={<AppHeader {...header} />} {...props}>
-      {content.mode === 'access' && (
+      {content?.mode === 'access' && (
         <>
           {/* InfoCard 10–380 × 148–351: 10 под хедером (138 → 148), §12.5 [9294]. */}
           <InfoCard {...content.info} className="mx-10 mt-10" />
@@ -75,12 +81,12 @@ export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
           </CategoryGrid>
         </>
       )}
-      {content.mode === 'no-access' && (
+      {content?.mode === 'no-access' && (
         <>
           {/* SubscribeCard 10–380 × 148–374,33: 10 под хедером, §12.5 [9326]. */}
           <SubscribeCard {...content.subscribe} className="mx-10 mt-10" />
           {/* HotOffersCard 6–384 с 388,33: зазор 14, §12.5 [9326]. */}
-          <HotOffersCard {...content.hotOffers} className="mx-6 mt-14" />
+          {content.hotOffers && <HotOffersCard {...content.hotOffers} className="mx-6 mt-14" />}
           {/* Плитки после «Горячих»: на 9326 они под нав-баром и за кадром, на 9325 — размыты
               с замком. Зазор взят как у карточек (14) [ждём скрин: продолжение главной]. */}
           <CategoryGrid variant="home" className="mt-14">
@@ -88,11 +94,14 @@ export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
           </CategoryGrid>
         </>
       )}
-      {content.mode === 'search' && (
-        // Выдача с 166 (28 под хедером 138), поля 12, §12.5 [9319].
-        <ProductGrid gutter={12} className="mt-28">
-          {content.results}
-        </ProductGrid>
+      {content?.mode === 'search' && (
+        <>
+          {/* Выдача с 166 (28 под хедером 138), поля 12, §12.5 [9319]. */}
+          <ProductGrid gutter={12} className="mt-28">
+            {content.results}
+          </ProductGrid>
+          {content.footer}
+        </>
       )}
     </TabScreen>
   );

@@ -30,10 +30,12 @@ src/
   misc/               Badge (nav / tab / hero), Chip, StatusChip, LabelChip, ImportantPill,
                       HotBadge, DiscountBadge (+ discountTone, discountLabel), OldPrice, EmptyState,
                       Skeleton, InfoPlaque, StateText (StateTitle, StateDesc)
-  screens/            экранные шаблоны этапа 2, шаг 3 (раздел «Экраны»): _layout/ — каркас
+  screens/            экранные шаблоны (раздел «Экраны»), вход для приложения — index.ts
+                      (`@tema/ui/screens`): _layout/ — каркас
                       (TabScreen) и хелперы историй (ScreenStory, screen-visual.ts);
                       <группа>/<Экран>.tsx + истории
-  _fixtures/          только для историй: reference.ts (REF_BRAND), masks.ts (общие маски сверки)
+  _fixtures/          только для историй: reference.ts (REF_BRAND), masks.ts (общие маски сверки),
+                      hot-9326.tsx (карусель «Горячих» 9326 — HotOffersCard и главная)
 test/                 юнит-тесты компонентов (happy-dom + Testing Library)
 .storybook/           main.ts — Vite + Tailwind; preview.tsx — кадр 390×718,67 и параметр visual
 visual/
@@ -105,8 +107,8 @@ export const Back9301: Story = {
 
 Экранные композиции эталонов (этап 2, шаг 3; критерий этапа — «оверлей со скриншотами расходится не больше чем на 1–2 px»). Образец — `src/screens/favorites-empty/` (9295): шаблон, история и `test/FavoritesEmptyScreen.test.tsx`.
 
-- **Шаблон экрана** — `src/screens/<группа>/<Экран>.tsx`, презентационный: только пропсы (данные, тексты TEXTS.md, колбэки, слоты). Роутера, запросов, стора и `useState` бизнес-состояния нет — их подставит приложение (этап 3). Корень шаблона — `TabScreen`, внутри — компоненты §12.7 с отступами по замерам §12.5 (комментарий-источник, как в компонентах). Компонент чужой группы не правим: нужна правка — запрос владельцу.
-- **`TabScreen`** (`src/screens/_layout`, в приложение уходит через `_layout/index.ts`) — скролл-контейнер таба (§5.1):
+- **Шаблон экрана** — `src/screens/<группа>/<Экран>.tsx`, презентационный: только пропсы (данные, тексты TEXTS.md, колбэки, слоты). Роутера, запросов, стора и `useState` бизнес-состояния нет — их подставит приложение (этап 3). Корень шаблона — `TabScreen`, внутри — компоненты §12.7 с отступами по замерам §12.5 (комментарий-источник, как в компонентах). Компонент чужой группы не правим: нужна правка — запрос владельцу. В приложение шаблоны уходят через `@tema/ui/screens` (`src/screens/index.ts`), `ref` шаблона — корень `TabScreen`: на него приложение вешает память прокрутки.
+- **`TabScreen`** (`src/screens/_layout`, в приложение уходит через `@tema/ui/screens`) — скролл-контейнер таба (§5.1):
   - свой скролл, `overscroll-behavior-y: none`, полоса прокрутки скрыта (на iOS она оверлейная);
   - фон `gradient-page` и `padding-bottom: 106` (16 + 74 + 16) — на обёртке контента, прокручиваются вместе с ним; фон кадра стенда под экраном не виден;
   - слоты: `header` — уезжает при прокрутке, `pinned` — `sticky; top: 0` в слое `z-sticky` (полоса поиска главной, 9325), `children` — контент (SearchField и ScreenHeader прокручиваются с ним, §5.1); `contentClassName` — поля экрана (`px-10`);
