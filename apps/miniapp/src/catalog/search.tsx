@@ -13,15 +13,16 @@ import { productGridContent } from './product-grid.tsx';
 
 /**
  * Поле поиска, связанное с `?q=` экрана: текст печатается сразу, в адрес уходит с задержкой
- * (`commit` — навигация с replace).
+ * (`commit` — навигация с replace). Плейсхолдер — «Поиск», в избранном — «Найти в избранном».
  */
 export function useSearchField(
   q: string | undefined,
   commit: (q: string | undefined) => void,
+  placeholder: string = SEARCH_PLACEHOLDER,
 ): SearchFieldProps {
   const search = useSearchText(q, commit);
   return {
-    placeholder: SEARCH_PLACEHOLDER,
+    placeholder,
     value: search.text,
     // Длиннее API не примет (400 выглядел бы как сбой сети): поле не даёт набрать и вставить
     // больше.

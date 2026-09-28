@@ -4,6 +4,8 @@ import type {
   BootstrapResponse,
   CategoryNodeDto,
   CategoryResponse,
+  FavoriteCounts,
+  FavoritesSummary,
   PhotoDto,
   ProductCardDto,
   ProductDetailDto,
@@ -130,18 +132,23 @@ export const SUPPLIERS: SupplierDto[] = Array.from({ length: 45 }, (_, i) => ({
   description: i % 3 === 0 ? 'Прямой поставщик ТК Садовод' : null,
   avatar: i % 5 === 4 ? null : photo(`s${i}`),
 }));
-const SUPPLIERS_PAGE = 30;
+/** Страница по 30 (§6.2). Курсор — смещение: для мока keyset не нужен. */
+const PAGE_SIZE = 30;
+
+function offsetPage<T>(list: readonly T[], url: URL): { items: T[]; next_cursor: string | null } {
+  const start = Number(url.searchParams.get('cursor') ?? 0);
+  const end = start + PAGE_SIZE;
+  return {
+    items: list.slice(start, end),
+    next_cursor: end < list.length ? String(end) : null,
+  };
+}
 
 function suppliersPage(url: URL): SupplierPage {
   const categories = url.searchParams.get('categories');
   const list =
     categories === null ? SUPPLIERS : categories.includes(WOMEN) ? SUPPLIERS.slice(0, 5) : [];
-  const start = Number(url.searchParams.get('cursor') ?? 0);
-  const end = start + SUPPLIERS_PAGE;
-  return {
-    items: list.slice(start, end),
-    next_cursor: end < list.length ? String(end) : null,
-  };
+  return offsetPage(list, url);
 }
 
 /** Шапка страницы поставщика [9317]: портрет `supplier-hero`. */
@@ -153,17 +160,68 @@ export const CONTACTS: SupplierContactsResponse = {
   contacts: [{ type: 'telegram', value: 'https://t.me/saladin113' }],
 };
 
+/** Все товары мока: страница товара и списки избранного. */
+const PRODUCTS = [...HOT, ...FOUND, ...LIST, ...PROMO];
+
 /** Страница товара [9301]: любой товар мока с описанием и поставщиком. */
 function productDetail(id: string): ProductDetailDto | undefined {
-  const card = [...HOT, ...FOUND, ...LIST, ...PROMO].find((item) => item.id === id);
+  const card = PRODUCTS.find((item) => item.id === id);
   return card && { ...card, description: 'Единый размер 48-50-52-54-56', supplier: SUPPLIER };
+}
+
+/** Избранное пользователя: id товаров и поставщиков мока, последние добавленные — первыми. */
+export interface SavedFavorites {
+  products: string[];
+  suppliers: string[];
 }
 
 export interface MockOptions {
   access?: AccessStateName;
+  /** Избранное на старте. PUT и DELETE его меняют, списки «Избранного» отдают его (§6.2). */
+  favorites?: Partial<SavedFavorites>;
 }
 
-export function bootstrap({ access = 'trial' }: MockOptions = {}): BootstrapResponse {
+/** Счётчики и наборы id: без доступа поставщики не отдаются ни в каком виде (правило paywall 1). */
+function favoritesSummary(saved: SavedFavorites, access: AccessStateName): FavoritesSummary {
+  const suppliers = access === 'inactive' ? [] : saved.suppliers;
+  return {
+    products: saved.products.length,
+    suppliers: suppliers.length,
+    total: saved.products.length + suppliers.length,
+    product_ids: saved.products,
+    supplier_ids: suppliers,
+  };
+}
+
+/**
+ * «Найти в избранном» — подстрока без учёта регистра; «Дешевле» и «Дороже» — по цене, «Новинки» —
+ * последние добавленные сначала, как на сервере (§19 п. 47).
+ */
+function favoriteProducts(saved: SavedFavorites, url: URL): ProductPage {
+  const q = url.searchParams.get('q')?.toLowerCase();
+  const items = saved.products
+    .map((id) => PRODUCTS.find((item) => item.id === id))
+    .filter((item): item is ProductCardDto => item !== undefined)
+    .filter((item) => q === undefined || item.title.toLowerCase().includes(q));
+  const sort = url.searchParams.get('sort');
+  if (sort === 'price_asc') items.sort((a, b) => a.price - b.price);
+  if (sort === 'price_desc') items.sort((a, b) => b.price - a.price);
+  return offsetPage(items, url);
+}
+
+function favoriteSuppliers(saved: SavedFavorites, url: URL): SupplierPage {
+  const q = url.searchParams.get('q')?.toLowerCase();
+  const items = saved.suppliers
+    .map((id) => SUPPLIERS.find((item) => item.id === id))
+    .filter((item): item is SupplierDto => item !== undefined)
+    .filter((item) => q === undefined || item.name.toLowerCase().includes(q));
+  return offsetPage(items, url);
+}
+
+export function bootstrap(
+  { access = 'trial', favorites }: MockOptions = {},
+  saved: SavedFavorites = { products: [], suppliers: [], ...favorites },
+): BootstrapResponse {
   const until = access === 'inactive' ? null : new Date(Date.now() + 86_400_000).toISOString();
   return {
     session: { token: 'e2e-session', expires_at: new Date(Date.now() + 86_400_000).toISOString() },
@@ -188,7 +246,7 @@ export function bootstrap({ access = 'trial' }: MockOptions = {}): BootstrapResp
           ? { started_at: new Date().toISOString(), ends_at: until }
           : null,
     },
-    favorites: { products: 0, suppliers: 0, total: 0, product_ids: [], supplier_ids: [] },
+    favorites: favoritesSummary(saved, access),
     catalog: { version: 1, tiles: TILES, categories: CATEGORIES },
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },
     payments: {
@@ -209,6 +267,15 @@ export function bootstrap({ access = 'trial' }: MockOptions = {}): BootstrapResp
 /** Подменяет `/api/v1/*` и `/img/*` страницы; возвращает журнал запросов к API. */
 export async function mockApi(page: Page, options: MockOptions = {}): Promise<string[]> {
   const calls: string[] = [];
+  const access = options.access ?? 'trial';
+  const saved: SavedFavorites = {
+    products: [...(options.favorites?.products ?? [])],
+    suppliers: [...(options.favorites?.suppliers ?? [])],
+  };
+  const counts = (): FavoriteCounts => {
+    const { products, suppliers, total } = favoritesSummary(saved, access);
+    return { products, suppliers, total };
+  };
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -216,9 +283,33 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const page = (items: ProductCardDto[]): ProductPage => ({ items, next_cursor: null });
+    // Без доступа — 402 с данными шторки оплаты (§6.2, правило paywall 5).
+    const paymentRequired = () =>
+      json(
+        {
+          error: { code: 'payment_required', message: 'Нужна подписка' },
+          paywall: bootstrap(options).payments,
+        },
+        402,
+      );
+
+    // Избранное (§6.2): товары — и без доступа, поставщики — только с доступом.
+    const [, , , section, kind, id] = url.pathname.split('/');
+    if (section === 'favorites' && (kind === 'products' || kind === 'suppliers')) {
+      if (kind === 'suppliers' && access === 'inactive') return paymentRequired();
+      if (id === undefined) {
+        return json(
+          kind === 'products' ? favoriteProducts(saved, url) : favoriteSuppliers(saved, url),
+        );
+      }
+      const rest = saved[kind].filter((item) => item !== id);
+      saved[kind] = request.method() === 'PUT' ? [id, ...rest] : rest;
+      return json(counts());
+    }
+
     switch (url.pathname) {
       case '/api/v1/bootstrap':
-        return json(bootstrap(options));
+        return json(bootstrap(options, saved));
       case '/api/v1/hot/products':
         return json(page(HOT));
       case '/api/v1/search':
@@ -240,32 +331,14 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
           const detail = productDetail(url.pathname.split('/').at(-1) ?? '');
           if (detail) return json(detail);
         }
-        if (
-          url.pathname.startsWith('/api/v1/suppliers') ||
-          url.pathname.startsWith('/api/v1/favorites/suppliers/')
-        ) {
-          // Без доступа — 402 с данными шторки оплаты (§6.2, правило paywall 5).
-          if (options.access === 'inactive') {
-            return json(
-              {
-                error: { code: 'payment_required', message: 'Нужна подписка' },
-                paywall: bootstrap(options).payments,
-              },
-              402,
-            );
-          }
+        if (url.pathname.startsWith('/api/v1/suppliers')) {
+          if (access === 'inactive') return paymentRequired();
           if (url.pathname === '/api/v1/suppliers') return json(suppliersPage(url));
-          if (url.pathname.startsWith('/api/v1/favorites/suppliers/')) {
-            return json({ products: 0, suppliers: request.method() === 'PUT' ? 1 : 0, total: 1 });
-          }
           const [, , , , id, part] = url.pathname.split('/');
           if (part === 'contacts' && id === SUPPLIER.id) return json(CONTACTS);
           if (part === 'products') return json(page(LIST));
           const detail = supplierDetail(id ?? '');
           if (part === undefined && detail) return json(detail);
-        }
-        if (url.pathname.startsWith('/api/v1/favorites/products/')) {
-          return json({ products: 1, suppliers: 0, total: 1 });
         }
         return json({ error: { code: 'not_found', message: 'e2e: нет мока' } }, 404);
     }

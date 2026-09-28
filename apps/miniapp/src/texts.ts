@@ -125,6 +125,15 @@ export const SUPPLIERS_TEXTS = {
   favoriteLabel: 'В избранное',
 } as const;
 
+/** Избранное [9295, 9321, 9322]: TEXTS.md «Общие элементы» и «Избранное». */
+export const FAVORITES_TEXTS = {
+  searchPlaceholder: 'Найти в избранном',
+  tabs: { products: 'Товары', suppliers: 'Поставщики' },
+  /** Подпись табов для скринридера: на скриншотах её нет — как у таба нав-бара [уточнить]. */
+  tabsLabel: 'Избранное',
+  empty: 'В избранном пока пусто',
+} as const;
+
 /** Шторка контактов [9303]: заголовок; подзаголовок — имя поставщика (TEXTS.md). */
 export const CONTACTS_TEXTS = {
   title: 'Контакты поставщика',

@@ -46,15 +46,25 @@ export interface ProductCardsOptions {
    * зависит у конкурента, по скриншотам не понять [уточнить].
    */
   dots?: 'sm' | 'xs';
+  /** Нажатие на сердце карточки — до переключения избранного (экран «Избранное»). */
+  onFavoriteToggle?: (id: string) => void;
 }
 
-export function useProductCards(tab: Tab, { dots }: ProductCardsOptions = {}): ProductCards {
+export function useProductCards(
+  tab: Tab,
+  { dots, onFavoriteToggle }: ProductCardsOptions = {},
+): ProductCards {
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
   const api = useApi();
   const price = usePrice();
   const favorites = useProductFavorites();
+
+  const toggle = (id: string) => () => {
+    onFavoriteToggle?.(id);
+    favorites.toggle(id);
+  };
 
   // Ссылка остаётся ссылкой (href — для «открыть» и доступности), переход — через роутер.
   const open = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
@@ -83,7 +93,7 @@ export function useProductCards(tab: Tab, { dots }: ProductCardsOptions = {}): P
         hot={item.is_hot ? PRODUCT_TEXTS.hot : undefined}
         favorite={favorites.isFavorite(item.id)}
         favoriteLabel={PRODUCT_TEXTS.favorite}
-        onToggleFavorite={() => favorites.toggle(item.id)}
+        onToggleFavorite={toggle(item.id)}
         href={productHref(tab, item.id)}
         onOpen={open(item.id)}
         onPointerDown={prefetch(item.id)}
@@ -100,7 +110,7 @@ export function useProductCards(tab: Tab, { dots }: ProductCardsOptions = {}): P
           hot={item.is_hot ? PRODUCT_TEXTS.hot : undefined}
           favorite={favorites.isFavorite(item.id)}
           favoriteLabel={PRODUCT_TEXTS.favorite}
-          onToggleFavorite={() => favorites.toggle(item.id)}
+          onToggleFavorite={toggle(item.id)}
           href={productHref(tab, item.id)}
           onOpen={open(item.id)}
           onPointerDown={prefetch(item.id)}

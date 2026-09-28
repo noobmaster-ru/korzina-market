@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { isPaymentRequired } from '../api/access.ts';
 import { bootstrapQueryKey, useBootstrap } from '../api/bootstrap.ts';
 import { useApi } from '../api/catalog.ts';
+import { type FavoriteKind, favoritesListKey } from '../api/favorites.ts';
 import { useShell } from '../shell/shell-context.ts';
 
 // Избранное (PLAN §6.1 п. 2, §6.2): товары и поставщики. Наборы id и счётчики живут в ответе
@@ -11,8 +12,6 @@ import { useShell } from '../shell/shell-context.ts';
 // сразу (оптимистично), запросы PUT/DELETE по одной записи идут строго по очереди: иначе при
 // быстрых нажатиях «добавить» и «убрать» могли бы прийти на сервер в обратном порядке.
 // Поставщики — только с доступом (§6.2): ответ 402 откатывает нажатие и открывает шторку оплаты.
-
-export type FavoriteKind = 'products' | 'suppliers';
 
 /** Набор id вида в bootstrap. */
 const IDS = {
@@ -22,11 +21,6 @@ const IDS = {
 
 /** Общий префикс ключей мутаций избранного — и товаров, и поставщиков. */
 const FAVORITES_MUTATIONS = ['favorites'] as const;
-
-/** Списки экрана «Избранное» (этап 3.6) — перечитать после изменения. */
-export function favoritesListKey(kind: FavoriteKind) {
-  return ['favorites', kind, 'list'] as const;
-}
 
 /** Bootstrap с записью `id` в избранном (`on`) или без неё; счётчики сдвигаются на 1. */
 export function withFavorite(
@@ -68,11 +62,19 @@ export interface Favorites {
   toggle: (id: string) => void;
 }
 
+/**
+ * Набор id избранного вида из bootstrap — по нему ставятся сердца и счётчики, по нему же экран
+ * «Избранное» решает, какие карточки списка показать.
+ */
+export function useFavoriteIds(kind: FavoriteKind): ReadonlySet<string> {
+  const ids = useBootstrap().data?.favorites[IDS[kind]];
+  return useMemo(() => new Set(ids), [ids]);
+}
+
 function useFavorites(kind: FavoriteKind, onPaymentRequired?: () => void): Favorites {
   const api = useApi();
   const queryClient = useQueryClient();
-  const ids = useBootstrap().data?.favorites[IDS[kind]];
-  const favorites = useMemo(() => new Set(ids), [ids]);
+  const favorites = useFavoriteIds(kind);
 
   const setBoot = (update: (boot: BootstrapResponse) => BootstrapResponse) =>
     queryClient.setQueryData<BootstrapResponse>(bootstrapQueryKey, (boot) =>
@@ -100,7 +102,11 @@ function useFavorites(kind: FavoriteKind, onPaymentRequired?: () => void): Favor
         setBoot((boot) => ({ ...boot, favorites: { ...boot.favorites, ...counts } }));
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: favoritesListKey(kind) }),
+    // Список «Избранного» перечитается, когда его покажут снова (табы, «назад», поиск). Открытый
+    // сейчас не трогаем: снятое там сердце оставляет карточку на месте — её можно вернуть, и сетка
+    // не сдвигается под пальцем (у конкурента не видно; решение заказчика, §19 п. 45).
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: favoritesListKey(kind), refetchType: 'none' }),
   });
 
   return {

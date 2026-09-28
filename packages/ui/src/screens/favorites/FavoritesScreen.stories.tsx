@@ -1,17 +1,16 @@
-// Истории экрана «Избранное» (этап 2, шаг 3): товары [9321], поставщики [9322] и пусто [9295] —
-// тот же шаблон FavoritesScreen, сверка всего кадра (ScreenStory + BottomNav, screenVisual).
-// Тексты — TEXTS.md «Избранное»; контент (товары, поставщики) — как на скриншотах, данные —
-// ./favorites-data.tsx. Фото товаров — фикстуры из 9321 со стёртыми оверлеями (загрузчик
-// `erasedFixtureUrls`, как у ProductGrid), аватары — фикстуры 9322.
+// Истории экрана «Избранное» (этап 2, шаг 3; состояния — этап 3.6): товары [9321], поставщики
+// [9322] и пусто [9295] — тот же шаблон FavoritesScreen, сверка всего кадра (ScreenStory +
+// BottomNav, screenVisual). Тексты — TEXTS.md «Избранное»; контент (товары, поставщики) — как на
+// скриншотах, данные — ./favorites-data.tsx. Фото товаров — фикстуры из 9321 со стёртыми
+// оверлеями (загрузчик `erasedFixtureUrls`, как у ProductGrid), аватары — фикстуры 9322.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   erasedFixtureUrls,
   PHOTO_OVERLAYS,
   photoMasks,
 } from '../../../visual/fixtures-manifest/product.ts';
-import { ProductCard } from '../../cards/ProductCard.tsx';
-import { ProductGrid } from '../../cards/ProductGrid.tsx';
-import { SupplierList, SupplierRow } from '../../cards/SupplierList.tsx';
+import { ProductCard, ProductCardSkeleton } from '../../cards/ProductCard.tsx';
+import { SupplierRow } from '../../cards/SupplierList.tsx';
 import { ScreenStory } from '../_layout/ScreenStory.tsx';
 import { screenVisual } from '../_layout/screen-visual.ts';
 import { FavoritesScreen } from './FavoritesScreen.tsx';
@@ -32,7 +31,6 @@ const meta = {
     tabs: favoritesTabs(2, 2),
     tab: 'products',
     tabsLabel: FAVORITES_TEXTS.tabsLabel,
-    emptyText: FAVORITES_TEXTS.empty,
   },
 } satisfies Meta<typeof FavoritesScreen>;
 
@@ -71,20 +69,18 @@ export const Products9321: Story = {
     return (
       <ScreenStory nav={{ active: 'favorites', favoritesCount: 4 }}>
         <FavoritesScreen {...args}>
-          <ProductGrid>
-            {PRODUCTS_9321.map((item) => (
-              <ProductCard
-                key={item.id}
-                href="#"
-                favorite
-                favoriteLabel={FAVORITE_LABEL}
-                price={item.price}
-                name={item.name}
-                hot={item.hot}
-                photos={item.photos.map((url) => erased[url] ?? url)}
-              />
-            ))}
-          </ProductGrid>
+          {PRODUCTS_9321.map((item) => (
+            <ProductCard
+              key={item.id}
+              href="#"
+              favorite
+              favoriteLabel={FAVORITE_LABEL}
+              price={item.price}
+              name={item.name}
+              hot={item.hot}
+              photos={item.photos.map((url) => erased[url] ?? url)}
+            />
+          ))}
         </FavoritesScreen>
       </ScreenStory>
     );
@@ -108,11 +104,9 @@ export const Suppliers9322: Story = {
   render: (args) => (
     <ScreenStory nav={{ active: 'favorites', favoritesCount: 4 }}>
       <FavoritesScreen {...args}>
-        <SupplierList>
-          {SUPPLIERS_9322.map((row) => (
-            <SupplierRow key={row.id} {...row} favorite favoriteLabel={FAVORITE_LABEL} />
-          ))}
-        </SupplierList>
+        {SUPPLIERS_9322.map(({ id, ...row }) => (
+          <SupplierRow key={id} {...row} favorite favoriteLabel={FAVORITE_LABEL} />
+        ))}
       </FavoritesScreen>
     </ScreenStory>
   ),
@@ -120,12 +114,13 @@ export const Suppliers9322: Story = {
 };
 
 /**
- * Пусто [9295] — тот же шаблон без контента (образец infra — Screens/FavoritesEmpty, та же сверка).
+ * Пусто [9295] — тот же шаблон с текстом состояния (образец infra — Screens/FavoritesEmpty, та же
+ * сверка).
  */
 export const Empty9295: Story = {
   name: 'Избранное: пусто (9295)',
   tags: ['visual'],
-  args: { tabs: favoritesTabs(0, 0) },
+  args: { tabs: favoritesTabs(0, 0), stateText: FAVORITES_TEXTS.empty },
   render: (args) => (
     <ScreenStory nav={{ active: 'favorites', favoritesCount: 0 }}>
       <FavoritesScreen {...args} />
@@ -137,7 +132,54 @@ export const Empty9295: Story = {
 /** Поставщиков нет, товары есть: пустое состояние на «Поставщиках». [ждём скрин] */
 export const SuppliersEmpty: Story = {
   name: 'Поставщики: пусто',
-  args: { tab: 'suppliers', tabs: favoritesTabs(2, 0) },
+  args: { tab: 'suppliers', tabs: favoritesTabs(2, 0), stateText: FAVORITES_TEXTS.empty },
+  render: (args) => (
+    <ScreenStory nav={{ active: 'favorites', favoritesCount: 2 }}>
+      <FavoritesScreen {...args} />
+    </ScreenStory>
+  ),
+};
+
+/** Загрузка первой страницы (§12.7 loading): ряд скелетонов карточек. [уточнить] Скриншота нет. */
+export const Loading: Story = {
+  name: 'Загрузка',
+  args: { busy: true },
+  render: (args) => (
+    <ScreenStory nav={{ active: 'favorites', favoritesCount: 4 }}>
+      <FavoritesScreen {...args}>
+        {[1, 2, 3, 4].map((key) => (
+          <ProductCardSkeleton key={key} />
+        ))}
+      </FavoritesScreen>
+    </ScreenStory>
+  ),
+};
+
+/**
+ * «Найти в избранном» без результатов: заглушка приложения (TEXTS.md) на месте пустого
+ * состояния [9295]. [уточнить] Скриншота нет.
+ */
+export const SearchEmpty: Story = {
+  name: 'Поиск: ничего не нашлось',
+  args: {
+    search: { placeholder: FAVORITES_TEXTS.searchPlaceholder, defaultValue: 'пальто' },
+    stateText: FAVORITES_TEXTS.searchEmpty,
+  },
+  render: (args) => (
+    <ScreenStory nav={{ active: 'favorites', favoritesCount: 4 }}>
+      <FavoritesScreen {...args} />
+    </ScreenStory>
+  ),
+};
+
+/**
+ * Поставщики без доступа (решение 5): вместо списка — SubscribeCard [9326] с кнопкой оплаты,
+ * счётчик поставщиков 0 (без доступа сервер их не отдаёт, §6.2). [уточнить] Скриншота нет,
+ * тексты — заглушки приложения (TEXTS.md).
+ */
+export const SuppliersLocked: Story = {
+  name: 'Поставщики: без доступа',
+  args: { tab: 'suppliers', tabs: favoritesTabs(2, 0), locked: FAVORITES_TEXTS.locked },
   render: (args) => (
     <ScreenStory nav={{ active: 'favorites', favoritesCount: 2 }}>
       <FavoritesScreen {...args} />

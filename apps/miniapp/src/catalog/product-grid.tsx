@@ -31,12 +31,14 @@ export interface ProductGridTexts {
 /**
  * Карточки или состояние списка. Ошибка первой страницы и пустой список — текст вместо сетки;
  * ошибка следующей страницы — строка под уже загруженными карточками (подгрузка останавливается:
- * датчик снова сработал бы сразу же и повторял запрос без конца).
+ * датчик снова сработал бы сразу же и повторял запрос без конца). `visible` — какие из
+ * загруженных карточек показать (избранное прячет снятые с него товары).
  */
 export function productGridContent(
   query: UseInfiniteQueryResult<InfiniteData<ProductPage>>,
   card: (item: ProductCardDto, index: number) => ReactNode,
   texts: ProductGridTexts,
+  visible?: (item: ProductCardDto) => boolean,
 ): ProductGridContent {
   if (query.isPending) {
     return {
@@ -44,7 +46,8 @@ export function productGridContent(
       busy: true,
     };
   }
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const loaded = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = visible ? loaded.filter(visible) : loaded;
   if (items.length === 0) {
     return {
       results: null,
@@ -63,8 +66,10 @@ export function productGridContent(
       <EmptyState className="mt-24 px-10">{errorText(query.error)}</EmptyState>
     ) : (
       <LoadMore
-        enabled={query.hasNextPage && !query.isFetchingNextPage}
-        loaded={items.length}
+        // Пока виден прежний список (`keepPreviousData` при смене запроса), его курсор новому
+        // запросу не годится.
+        enabled={query.hasNextPage && !query.isFetchingNextPage && !query.isPlaceholderData}
+        loaded={loaded.length}
         onLoad={() => void query.fetchNextPage()}
       />
     ),

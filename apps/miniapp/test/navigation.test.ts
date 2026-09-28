@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiClient } from '../src/api/client.ts';
 import {
   filterCategoryIds,
+  validateFavoritesSearch,
   validateQuerySearch,
   validateSheetSearch,
   validateSortSearch,
@@ -66,6 +67,21 @@ describe('search-параметры', () => {
     expect(validateSupplierFilterSearch({})).toEqual({ categories: undefined });
     expect(filterCategoryIds('a,b')).toEqual(['a', 'b']);
     expect(filterCategoryIds(undefined)).toEqual([]);
+  });
+
+  it('избранное: ?kind=suppliers — таб «Поставщики», «Товары» и мусор — без параметра', () => {
+    expect(validateFavoritesSearch({ kind: 'suppliers', q: 'костюм', sort: 'price_asc' })).toEqual({
+      kind: 'suppliers',
+      q: 'костюм',
+      sort: 'price_asc',
+    });
+    for (const kind of ['products', 'Suppliers', 1, undefined]) {
+      expect(validateFavoritesSearch({ kind })).toEqual({
+        kind: undefined,
+        q: undefined,
+        sort: undefined,
+      });
+    }
   });
 });
 

@@ -6,7 +6,6 @@ import {
 } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { ProductPage, ProductSort } from '@tema/contracts';
-import type { SortOption } from '@tema/ui';
 import { ProductListScreen } from '@tema/ui/screens';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useBootstrap } from '../../api/bootstrap.ts';
@@ -19,6 +18,7 @@ import {
 import { findCategory } from '../../catalog/categories.ts';
 import { useProductCards } from '../../catalog/product-cards.tsx';
 import { type ProductGridTexts, productGridContent } from '../../catalog/product-grid.tsx';
+import { SORT_OPTIONS } from '../../catalog/sort.ts';
 import type { Sheet, Sort } from '../../navigation/search.ts';
 import { type Screen, useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
@@ -29,13 +29,6 @@ import { SortSheet } from '../../ui/sheets.tsx';
 // один экран. Порядок — `?sort=` (по умолчанию «Новинки», §19 п. 35), выбирается в шторке
 // `?sheet=sort` [9320]. Шторка открывается и закрывается заменой адреса: это состояние экрана,
 // а не шаг истории — «назад» на экране ведёт к предыдущему экрану таба, а не закрывает шторку.
-
-/** Пункты шторки в порядке показа (TEXTS.md «Акции и сортировка»). */
-const SORT_OPTIONS: SortOption[] = [
-  { value: 'price_asc', label: SORT_TEXTS.options.price_asc },
-  { value: 'price_desc', label: SORT_TEXTS.options.price_desc },
-  { value: 'new', label: SORT_TEXTS.options.new },
-];
 
 interface ListSearch {
   sort?: Sort | undefined;

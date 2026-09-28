@@ -36,6 +36,15 @@ export interface SupplierFilterSearch {
   categories?: string | undefined;
 }
 
+export interface FavoritesSearch extends QuerySearch, SortSearch {
+  /**
+   * Таб «Избранного»: `?kind=suppliers` [9322], без параметра — «Товары» [9295, 9321]. Живёт
+   * в адресе, как `?sort=`: «назад» со страницы поставщика возвращает тот же таб. `?q=` — «Найти
+   * в избранном» в выбранном табе, `?sort=` — порядок товаров (на «Поставщиках» его нет, §6.2).
+   */
+  kind?: 'suppliers' | undefined;
+}
+
 /** Роутер превращает `?q=123` и `?q=true` в число и boolean — возвращаем строку. */
 function toText(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -59,6 +68,14 @@ export function validateQuerySearch(search: Record<string, unknown>): QuerySearc
 export function validateSortSearch(search: Record<string, unknown>): SortSearch {
   const sort = toText(search.sort);
   return { sort: SORTS.find((known) => known === sort) };
+}
+
+export function validateFavoritesSearch(search: Record<string, unknown>): FavoritesSearch {
+  return {
+    ...validateQuerySearch(search),
+    ...validateSortSearch(search),
+    kind: toText(search.kind) === 'suppliers' ? 'suppliers' : undefined,
+  };
 }
 
 /**

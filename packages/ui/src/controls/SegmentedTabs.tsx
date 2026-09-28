@@ -12,6 +12,8 @@ export interface SegmentedTab<V extends string = string> {
   label: ReactNode;
   /** Число в счётчике (Badge tab). */
   count: number;
+  /** id кнопки таба — на него ссылается панель (`aria-labelledby`). */
+  id?: string;
   /** id панели этого таба — для aria-controls. */
   panelId?: string;
 }
@@ -100,6 +102,7 @@ export function SegmentedTabs<V extends string = string>({
             ref={(node) => {
               refs.current[index] = node;
             }}
+            id={tab.id}
             type="button"
             role="tab"
             aria-selected={selected}
