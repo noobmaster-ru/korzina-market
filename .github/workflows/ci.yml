@@ -55,9 +55,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # setup-node v5 сам включает кэш менеджера из packageManager и зовёт `pnpm store path`
+      # раньше, чем pnpm установлен (шаг ниже), — job падал на этом шаге. Store кэширует
+      # actions/cache ниже.
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+          package-manager-cache: false
 
       # Версия pnpm — из packageManager. corepack есть в Node 24 (из Node 25+ его убрали).
       - name: pnpm
