@@ -111,11 +111,13 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 **Ключ CI.** Отдельная пара только для пользователя `deploy`, не личный ключ и не ключ root:
 ```sh
 ssh-keygen -t ed25519 -N '' -C 'github-actions tema-staging' -f ~/.ssh/tema_ci_staging
-ssh root@<хост> 'cat >> /home/deploy/.ssh/authorized_keys' < ~/.ssh/tema_ci_staging.pub
-ssh-keyscan -t ed25519 <хост>        # → DEPLOY_SSH_KNOWN_HOSTS; отпечаток сверить на сервере:
+ssh deploy@<хост> 'cat >> ~/.ssh/authorized_keys' < ~/.ssh/tema_ci_staging.pub
+ssh -i ~/.ssh/tema_ci_staging -o IdentitiesOnly=yes deploy@<хост> 'echo ok'   # проверка: ok
+ssh-keyscan -t ed25519 <хост>        # → DEPLOY_SSH_KNOWN_HOSTS целиком: «<хост> ssh-ed25519 <ключ>»;
+                                     #   отпечаток сверить на сервере:
                                      #   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
-В `DEPLOY_SSH_KEY` — содержимое `~/.ssh/tema_ci_staging` целиком, со строками `BEGIN`/`END`. Повторный `prepare-server.sh` перезаписывает `authorized_keys` пользователя `deploy` ключами root — CI-ключ после него нужно добавить заново.
+В `DEPLOY_SSH_KEY` — содержимое `~/.ssh/tema_ci_staging` целиком, со строками `BEGIN`/`END`. Если ключа нет в `authorized_keys` пользователя `deploy`, шаг «Выкатка релиза» падает с `Permission denied (publickey)`, код 255. Повторный `prepare-server.sh` перезаписывает `authorized_keys` пользователя `deploy` ключами root — CI-ключ после него нужно добавить заново.
 
 `REGISTRY` в `infra/deploy/<env>.env` должен совпадать с `vars.REGISTRY`. На сервере нужна учётка registry **только на чтение**: `REGISTRY_USERNAME` и `REGISTRY_PASSWORD` в секретах окружения или разовый `docker login`.
 
