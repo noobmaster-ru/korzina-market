@@ -80,7 +80,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # Пакеты — по одному: у приватного репозитория раннер на 2 vCPU, и 14 пакетов разом душили
+      # друг друга (сравнение кадров в @tema/ui шло по 10–25 с при лимите 5 с). Локально
+      # последовательный прогон тоже стабильнее параллельного.
+      - run: pnpm test --concurrency=1
 
       # Закоммиченные типы БД (packages/db/src/generated/db.ts) совпадают со схемой, которую
       # дают миграции: иначе tsc проверяет код по устаревшей схеме (packages/db/scripts/codegen.ts).

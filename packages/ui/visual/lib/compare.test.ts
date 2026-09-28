@@ -70,7 +70,9 @@ afterAll(() => {
   for (const dir of outDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-describe('compareImages', () => {
+// Каждый тест — попиксельное сравнение кадров 1170×900 на чистом JS: локально 0,2–2,7 с, на
+// раннере GitHub (2 vCPU у приватного репозитория) — до 25 с. Лимит — как у регрессии ниже.
+describe('compareImages', { timeout: 30_000 }, () => {
   it('одинаковые картинки: ноль разницы и границы совпадают', async () => {
     const res = await compareImages(scene(), scene());
     expect(res.diffPixels).toBe(0);
