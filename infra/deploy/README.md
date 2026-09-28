@@ -81,7 +81,7 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 
 | Имя | Тип | Что |
 |---|---|---|
-| `REGISTRY` | variable | полный префикс образов, напр. `cr.yandex/<id>/tema` или `registry.<domain>/tema` [уточнить] |
+| `REGISTRY` | variable | полный префикс образов: `tema-registry.registry.twcstorage.ru/tema` (Timeweb), тот же, что в `infra/deploy/<env>.env` |
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | secret | учётка с правом push |
 | `NODE_IMAGE`, `CADDY_IMAGE`, `POSTGRES_IMAGE` | variable | базовые образы через зеркало, необязательно |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | variable / secret | авторизованный pull с Docker Hub, необязательно |
@@ -100,10 +100,22 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 
 | Имя | Тип | Что |
 |---|---|---|
+| `DEPLOY_TARGET_ENV` | variable | `staging` или `prod` — для какого окружения эти настройки; выкатка в другое окружение отказывает (`deploy.yml`, «Проверка параметров») |
 | `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_PORT` | variable | куда деплоить |
 | `DEPLOY_SSH_KNOWN_HOSTS` | variable | вывод `ssh-keyscan -t ed25519 <host>`, сверенный с отпечатком на сервере |
 | `DEPLOY_DIR` | variable | по умолчанию `/opt/tema/<env>` |
 | `DEPLOY_SSH_KEY` | secret | приватный ключ пользователя `deploy` |
+
+**Пока репозиторий приватный на бесплатном тарифе (с 28.09.2026)** окружений и защиты веток нет: GitHub отвечает «Upgrade to GitHub Pro». Все имена из таблиц выше задаются на уровне репозитория (Settings → Secrets and variables → Actions), `DEPLOY_TARGET_ENV=staging`. CI выкатывает staging, а прод из GitHub не выкатить, пока не будет Pro и окружения `prod` со своими настройками. Ключ деплоя при этом доступен workflow из любой ветки — то есть любому, кто может пушить в репозиторий.
+
+**Ключ CI.** Отдельная пара только для пользователя `deploy`, не личный ключ и не ключ root:
+```sh
+ssh-keygen -t ed25519 -N '' -C 'github-actions tema-staging' -f ~/.ssh/tema_ci_staging
+ssh root@<хост> 'cat >> /home/deploy/.ssh/authorized_keys' < ~/.ssh/tema_ci_staging.pub
+ssh-keyscan -t ed25519 <хост>        # → DEPLOY_SSH_KNOWN_HOSTS; отпечаток сверить на сервере:
+                                     #   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+В `DEPLOY_SSH_KEY` — содержимое `~/.ssh/tema_ci_staging` целиком, со строками `BEGIN`/`END`. Повторный `prepare-server.sh` перезаписывает `authorized_keys` пользователя `deploy` ключами root — CI-ключ после него нужно добавить заново.
 
 `REGISTRY` в `infra/deploy/<env>.env` должен совпадать с `vars.REGISTRY`. На сервере нужна учётка registry **только на чтение**: `REGISTRY_USERNAME` и `REGISTRY_PASSWORD` в секретах окружения или разовый `docker login`.
 

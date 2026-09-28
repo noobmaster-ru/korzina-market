@@ -11,7 +11,10 @@
 #     на Pro/Team/Enterprise [уточнить: тариф и git-хостинг, PLAN §13.3];
 #   - main: изменения только через PR с зелёным CI.
 #
-# Настройки каждого окружения (Settings → Environments → staging | prod):
+# Настройки каждого окружения (Settings → Environments → staging | prod). Пока репозиторий
+# приватный на бесплатном тарифе, окружений нет — те же имена задаются на уровне репозитория,
+# и выкатывать можно только в окружение из vars.DEPLOY_TARGET_ENV (infra/deploy/README.md):
+#   vars.DEPLOY_TARGET_ENV        staging | prod — для какого окружения эти настройки
 #   vars.DEPLOY_SSH_HOST, vars.DEPLOY_SSH_USER, vars.DEPLOY_SSH_PORT (22 по умолчанию)
 #   vars.DEPLOY_SSH_KNOWN_HOSTS   строка(и) known_hosts сервера: ssh-keyscan -t ed25519 <host>
 #   vars.DEPLOY_DIR               по умолчанию /opt/tema/<env>
@@ -66,8 +69,17 @@ jobs:
       DEPLOY_DIR: ${{ vars.DEPLOY_DIR || format('/opt/tema/{0}', inputs.environment) }}
     steps:
       - name: Проверка параметров
+        env:
+          # Для какого окружения заданы vars.DEPLOY_* и secrets.DEPLOY_SSH_KEY. Приватному
+          # репозиторию на бесплатном тарифе окружения недоступны: настройки — уровня репозитория,
+          # общие для staging и prod, и без проверки «Deploy → prod» ушёл бы на хост staging.
+          TARGET_ENV: ${{ vars.DEPLOY_TARGET_ENV }}
         run: |
           [[ "$DEPLOY_ENV" == staging || "$DEPLOY_ENV" == prod ]] || { echo "::error::окружение: staging | prod"; exit 1; }
+          [[ "$TARGET_ENV" == "$DEPLOY_ENV" ]] || {
+            echo "::error::настройки деплоя (vars.DEPLOY_TARGET_ENV) — для «${TARGET_ENV:-не задано}», а выкатка — в $DEPLOY_ENV"
+            exit 1
+          }
           [[ "$DEPLOY_ACTION" == deploy || "$DEPLOY_ACTION" == rollback ]] || { echo "::error::действие: deploy | rollback"; exit 1; }
           if [[ "$DEPLOY_ACTION" == deploy && ! "$REF" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::ref — полный SHA коммита (тег образов)"; exit 1
