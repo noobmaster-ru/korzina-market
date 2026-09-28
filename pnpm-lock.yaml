@@ -522,12 +522,18 @@ importers:
       '@tema/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@tema/telegram':
+        specifier: workspace:*
+        version: link:../../packages/telegram
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
       fast-xml-parser:
         specifier: ^5.11.1
         version: 5.11.1
+      grammy:
+        specifier: 'catalog:'
+        version: 1.46.0(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
         version: 0.29.6

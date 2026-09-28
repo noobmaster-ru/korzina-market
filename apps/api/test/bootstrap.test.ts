@@ -77,6 +77,8 @@ describe('GET /api/v1/bootstrap', () => {
       first_name: tgUser.first_name,
       last_name: tgUser.last_name,
       language_code: tgUser.language_code,
+      // Фото ещё не загружено (avatars.fetch, §5.4).
+      avatar: null,
     });
     expect(body.bot_started).toBe(false);
     expect(body.allows_write_to_pm).toBe(true);

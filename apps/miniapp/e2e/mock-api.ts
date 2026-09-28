@@ -4,6 +4,8 @@ import type {
   BootstrapResponse,
   CategoryNodeDto,
   CategoryResponse,
+  Currency,
+  FaqResponse,
   FavoriteCounts,
   FavoritesSummary,
   PhotoDto,
@@ -179,7 +181,38 @@ export interface MockOptions {
   access?: AccessStateName;
   /** Избранное на старте. PUT и DELETE его меняют, списки «Избранного» отдают его (§6.2). */
   favorites?: Partial<SavedFavorites>;
+  /** Валюта пользователя на старте; PATCH /v1/me/settings её меняет (§8.5). */
+  currency?: Currency;
+  /** Есть ли у пользователя фото профиля (§5.4): картинки мока — однотонная заглушка. */
+  avatar?: boolean;
 }
+
+/** FAQ приложения [9306–9313]: первые пункты TEXTS.md, бренд — плейсхолдером, как в сидах. */
+export const FAQ: FaqResponse = {
+  items: [
+    {
+      id: uuid(801),
+      question: 'Как оформить заказ?',
+      answer_blocks: [
+        { type: 'paragraph', text: '{BRAND} — это каталог поставщиков, а не интернет-магазин.' },
+        {
+          type: 'bullets',
+          items: ['Откройте пост поставщика.', 'Свяжитесь с поставщиком напрямую.'],
+        },
+      ],
+    },
+    {
+      id: uuid(802),
+      question: 'Почему доставка платная?',
+      answer_blocks: [{ type: 'paragraph', text: 'Мы не занимаемся доставкой товаров.' }],
+    },
+    {
+      id: uuid(803),
+      question: 'Кто принимает оплату за заказ?',
+      answer_blocks: [{ type: 'paragraph', text: 'Оплата производится напрямую поставщику.' }],
+    },
+  ],
+};
 
 /** Счётчики и наборы id: без доступа поставщики не отдаются ни в каком виде (правило paywall 1). */
 function favoritesSummary(saved: SavedFavorites, access: AccessStateName): FavoritesSummary {
@@ -219,7 +252,7 @@ function favoriteSuppliers(saved: SavedFavorites, url: URL): SupplierPage {
 }
 
 export function bootstrap(
-  { access = 'trial', favorites }: MockOptions = {},
+  { access = 'trial', favorites, currency = 'RUB', avatar = false }: MockOptions = {},
   saved: SavedFavorites = { products: [], suppliers: [], ...favorites },
 ): BootstrapResponse {
   const until = access === 'inactive' ? null : new Date(Date.now() + 86_400_000).toISOString();
@@ -227,13 +260,14 @@ export function bootstrap(
     session: { token: 'e2e-session', expires_at: new Date(Date.now() + 86_400_000).toISOString() },
     user: {
       id: uuid(900),
-      currency: 'RUB',
+      currency,
       identity: {
         platform: 'telegram',
         username: 'e2e',
         first_name: 'E2E',
         last_name: null,
         language_code: 'ru',
+        avatar: avatar ? { ...photo('avatar'), width: 640, height: 640 } : null,
       },
     },
     bot_started: true,
@@ -272,6 +306,8 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
     products: [...(options.favorites?.products ?? [])],
     suppliers: [...(options.favorites?.suppliers ?? [])],
   };
+  // Настройки пользователя: сохранённая валюта попадает в следующий bootstrap (перезагрузка).
+  let currency = options.currency ?? 'RUB';
   const counts = (): FavoriteCounts => {
     const { products, suppliers, total } = favoritesSummary(saved, access);
     return { products, suppliers, total };
@@ -309,7 +345,13 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
 
     switch (url.pathname) {
       case '/api/v1/bootstrap':
-        return json(bootstrap(options, saved));
+        return json(bootstrap({ ...options, currency }, saved));
+      case '/api/v1/faq':
+        return json(FAQ);
+      case '/api/v1/me/settings': {
+        currency = (request.postDataJSON() as { currency: Currency }).currency;
+        return json({ currency });
+      }
       case '/api/v1/hot/products':
         return json(page(HOT));
       case '/api/v1/search':

@@ -1,11 +1,14 @@
 import type { Currency, Database } from '@tema/db';
 import type { Platform, PlatformIdentity } from '@tema/platform';
+import type { StoredImage } from './catalog/photos.ts';
 
 /** Пользователь и его identity той платформы, через которую он вошёл (§4.1). */
 export interface SignedInUser {
   readonly id: string;
   readonly currency: Currency;
   readonly identity: {
+    /** `user_identities.id`: по нему worker загружает фото (`avatars.fetch`, §10). */
+    readonly id: string;
     readonly platform: Platform;
     readonly username: string | null;
     readonly firstName: string | null;
@@ -13,6 +16,10 @@ export interface SignedInUser {
     readonly languageCode: string | null;
     readonly allowsWriteToPm: boolean;
     readonly botStartedAt: Date | null;
+    /** Фото профиля в S3 (§5.4 «Аватар»); у пользователя без фото ключ — `null`. */
+    readonly avatar: StoredImage;
+    /** Когда worker последний раз спрашивал платформу о фото; `null` — ещё ни разу. */
+    readonly avatarCheckedAt: Date | null;
   };
   /** Пользователь создан этим вызовом. */
   readonly created: boolean;
@@ -61,6 +68,7 @@ function profileColumns(identity: PlatformIdentity) {
 }
 
 const IDENTITY_COLUMNS = [
+  'id as identity_id',
   'user_id',
   'platform',
   'username',
@@ -69,9 +77,15 @@ const IDENTITY_COLUMNS = [
   'language_code',
   'allows_write_to_pm',
   'bot_started_at',
+  'avatar_key',
+  'avatar_w',
+  'avatar_h',
+  'avatar_thumbhash',
+  'avatar_checked_at',
 ] as const;
 
 interface IdentityRow {
+  readonly identity_id: string;
   readonly platform: Platform;
   readonly username: string | null;
   readonly first_name: string | null;
@@ -79,6 +93,11 @@ interface IdentityRow {
   readonly language_code: string | null;
   readonly allows_write_to_pm: boolean;
   readonly bot_started_at: Date | null;
+  readonly avatar_key: string | null;
+  readonly avatar_w: number | null;
+  readonly avatar_h: number | null;
+  readonly avatar_thumbhash: Buffer | null;
+  readonly avatar_checked_at: Date | null;
 }
 
 function toSignedInUser(
@@ -90,6 +109,7 @@ function toSignedInUser(
     id: user.id,
     currency: user.currency,
     identity: {
+      id: identity.identity_id,
       platform: identity.platform,
       username: identity.username,
       firstName: identity.first_name,
@@ -97,6 +117,13 @@ function toSignedInUser(
       languageCode: identity.language_code,
       allowsWriteToPm: identity.allows_write_to_pm,
       botStartedAt: identity.bot_started_at,
+      avatar: {
+        key: identity.avatar_key,
+        width: identity.avatar_w,
+        height: identity.avatar_h,
+        thumbhash: identity.avatar_thumbhash,
+      },
+      avatarCheckedAt: identity.avatar_checked_at,
     },
     created,
   };
@@ -131,6 +158,12 @@ async function updateExisting(
       'identity.language_code',
       'identity.allows_write_to_pm',
       'identity.bot_started_at',
+      'identity.identity_id',
+      'identity.avatar_key',
+      'identity.avatar_w',
+      'identity.avatar_h',
+      'identity.avatar_thumbhash',
+      'identity.avatar_checked_at',
     ])
     .executeTakeFirst();
   return row ? toSignedInUser(row, row, false) : null;

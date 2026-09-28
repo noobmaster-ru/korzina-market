@@ -4,6 +4,7 @@
 // Замеры 9296: карточка 16–374 × 96–190 (h 94), фото 33–93 × 113–173.
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
+import { type CarouselPhoto, PhotoImage } from '../lib/photo.tsx';
 import { Chip } from '../misc/Chip.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
 
@@ -11,8 +12,11 @@ interface ProfileCardDataProps {
   loading?: false | undefined;
   /** Имя из Telegram (`first_name last_name`): одна строка, длинное режется «…». */
   name: string;
-  /** Фото профиля (`photo_url` из initData). Нет фото — нейтральная заглушка [уточнить]. */
-  avatarSrc?: string | undefined;
+  /**
+   * Фото профиля (пресет `avatar`, §5.4): адрес или источники `<picture>` — AVIF, затем WebP.
+   * Нет фото — пустая заглушка (решение заказчика 28.09.2026).
+   */
+  avatarSrc?: CarouselPhoto | undefined;
   /** Подпись чипа платформы (TEXTS.md): «Telegram». */
   platformLabel: ReactNode;
   /** «@username»; нет username в Telegram — чипа нет [уточнить]. */
@@ -119,17 +123,22 @@ export function ProfileCard({
   );
 }
 
-function ProfileAvatar({ src }: { src: string | undefined }) {
+function ProfileAvatar({ src }: { src: CarouselPhoto | undefined }) {
   // Под фото синее свечение `shadow-glow-avatar` (подбор по профилю под и справа от фото — JSDoc
   // токена), в §12.2 его нет [уточнить].
   const box = cx(AVATAR_BOX, 'shadow-glow-avatar');
   if (!src) {
-    // [уточнить] Пользователь без фото — скриншота нет: статичная заглушка `placeholder`
-    // (§12.1, «нет картинки»). Инициалы или иконку конкурента не придумываем.
+    // Фото нет — пустая заглушка `placeholder` (§12.1, «нет картинки»; решение заказчика
+    // 28.09.2026): без инициалов и иконки.
     return <Skeleton variant="placeholder" className={box} />;
   }
-  // Фото декоративное: имя пользователя рядом, поэтому alt пустой.
-  return <img src={src} alt="" className={cx(box, 'object-cover')} />;
+  return (
+    // Бокс 60 со скруглением и свечением — у обёртки: `<picture>` занимает её целиком.
+    // Фото декоративное: имя пользователя рядом, поэтому alt пустой. Первый экран — сразу.
+    <span className={cx(box, 'overflow-hidden')}>
+      <PhotoImage photo={src} alt="" priority className="size-full object-cover" />
+    </span>
+  );
 }
 
 export interface ProfileHeadingProps extends Omit<ComponentProps<'header'>, 'children' | 'title'> {

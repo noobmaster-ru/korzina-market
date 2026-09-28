@@ -1,0 +1,105 @@
+import { expect, test } from '@playwright/test';
+import { BLOUSES, LIST, mockApi, WOMEN } from './mock-api.ts';
+
+// «Профиль» и FAQ (этап 3.7, PLAN §2.2): пользователь, валюта RUB / KZT и курс [9296] — цены
+// каталога пересчитываются и после перезагрузки остаются в выбранной валюте (§8.5); FAQ
+// [9306–9313] — несколько раскрытых пунктов, «назад» — в «Профиль».
+
+const profilePane = '[data-tab-pane="profile"]';
+
+const [first] = LIST;
+if (!first) throw new Error('пустой список в моке');
+
+test('профиль [9296]: пользователь и курс; KZT — цены каталога сразу в тенге и после перезагрузки', async ({
+  page,
+}) => {
+  const calls = await mockApi(page);
+  // Список каталога уже открыт в своём табе: цены в рублях. Первый товар — 5 000 ₽.
+  expect(first.price).toBe(500_000);
+  await page.goto(`/catalog/c/${WOMEN}/${BLOUSES}`);
+  const catalogCard = page.locator('[data-tab-pane="catalog"] article').first();
+  await expect(catalogCard).toContainText(/5\s000\s₽/);
+
+  await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  const pane = page.locator(profilePane);
+  await expect(pane.getByRole('heading', { name: 'Профиль', level: 1 })).toBeVisible();
+  await expect(pane.getByText('Личный кабинет')).toBeVisible();
+  await expect(pane.getByText('E2E', { exact: true })).toBeVisible();
+  await expect(pane.getByText('@e2e')).toBeVisible();
+  await expect(pane.getByText('Telegram', { exact: true })).toBeVisible();
+  await expect(pane.getByText(/^1\s₽ = 5,94\s₸$/)).toBeVisible();
+
+  const currency = pane.getByRole('radiogroup', { name: 'Валюта товаров' });
+  await expect(currency.getByRole('radio', { name: /RUB/ })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await currency.getByRole('radio', { name: /KZT/ }).click();
+  await expect(currency.getByRole('radio', { name: /KZT/ })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect.poll(() => calls).toContain('PATCH /api/v1/me/settings');
+
+  // Тот же экран списка (таб живёт в <Activity>): цены пересчитаны по курсу из bootstrap без
+  // новых запросов — 5 000 ₽ × 5,94 = 29 700 ₸ (§8.5).
+  const before = calls.length;
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}/${BLOUSES}$`));
+  await expect(catalogCard).toContainText(/29\s700\s₸/);
+  expect(calls.slice(before).filter((call) => !call.includes('/products?'))).toEqual([]);
+
+  // Сохранилось на сервере: после перезагрузки bootstrap отдаёт KZT.
+  await page.reload();
+  await expect(page.locator('[data-tab-pane="catalog"] article').first()).toContainText(
+    /29\s700\s₸/,
+  );
+});
+
+test('FAQ [9306]: из профиля, все пункты закрыты, раскрываются по одному, «назад» — профиль', async ({
+  page,
+}) => {
+  const calls = await mockApi(page);
+  await page.goto('/profile');
+  const pane = page.locator(profilePane);
+  await pane.getByRole('button', { name: /FAQ/ }).click();
+  await expect(page).toHaveURL(/\/profile\/faq$/);
+  await expect(pane.getByRole('heading', { name: 'FAQ', level: 1 })).toBeVisible();
+  await expect(pane.getByText('Короткие ответы о каталоге, поставщиках и подписке.')).toBeVisible();
+  expect(calls).toContain('GET /api/v1/faq');
+
+  const order = pane.getByRole('button', { name: 'Как оформить заказ?' });
+  const delivery = pane.getByRole('button', { name: 'Почему доставка платная?' });
+  // При открытии все закрыты (решение заказчика, §19 п. 49).
+  await expect(order).toHaveAttribute('aria-expanded', 'false');
+  await expect(delivery).toHaveAttribute('aria-expanded', 'false');
+  await order.click();
+  await expect(order).toHaveAttribute('aria-expanded', 'true');
+  await expect(pane.getByText('Откройте пост поставщика.')).toBeVisible();
+  await delivery.click();
+  await expect(delivery).toHaveAttribute('aria-expanded', 'true');
+  await expect(pane.getByText('Мы не занимаемся доставкой товаров.')).toBeVisible();
+  await expect(order).toHaveAttribute('aria-expanded', 'true');
+
+  await pane.getByRole('button', { name: 'Назад' }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(pane.getByRole('heading', { name: 'Профиль', level: 1 })).toBeVisible();
+});
+
+test('фото профиля (§5.4) — грузится с нашего origin через /img', async ({ page }) => {
+  await mockApi(page, { avatar: true });
+  await page.goto('/profile');
+  const photo = page.locator(`${profilePane} section picture img`);
+  await expect(photo).toBeVisible();
+  // Картинка загрузилась и декодируется (мок /img/* отдаёт PNG 1×1): битая — `decode()` отклонит.
+  // naturalWidth не годится: он делится на плотность из srcset, и 1×1 по «3x» даёт 1/3 → 0.
+  const loaded = await photo.evaluate((img: HTMLImageElement) =>
+    img.decode().then(
+      () => img.currentSrc.replace(location.origin, ''),
+      (error: Error) => error.name,
+    ),
+  );
+  // Кадр @3x: браузер взял источник 3x пресета `avatar`, адрес — на нашем origin.
+  expect(loaded).toBe('/img/avatar@3x');
+});

@@ -79,6 +79,8 @@ export interface BootOptions {
   /** Избранные поставщики (только с доступом, §6.2). */
   favoriteSuppliers?: string[];
   currency?: 'RUB' | 'KZT';
+  /** Фото профиля (пресет `avatar`, §5.4); по умолчанию фото нет. */
+  avatar?: PhotoDto | null;
 }
 
 export function boot({
@@ -86,6 +88,7 @@ export function boot({
   favorites = [],
   favoriteSuppliers = [],
   currency = 'RUB',
+  avatar = null,
 }: BootOptions = {}) {
   const until = access === 'inactive' ? null : new Date(Date.now() + 86_400_000).toISOString();
   return {
@@ -99,6 +102,7 @@ export function boot({
         first_name: 'Dev',
         last_name: null,
         language_code: 'ru',
+        avatar,
       },
     },
     bot_started: true,

@@ -117,7 +117,10 @@ export class PermanentImageError extends Error {
 export interface ProcessedImage {
   readonly body: Buffer;
   readonly contentType: 'image/jpeg' | 'image/png';
-  /** Ключ объекта: `images/<sha256 содержимого>.<jpg|png>` (§9 `product_images.s3_key`). */
+  /**
+   * Ключ объекта: `<префикс><sha256 содержимого>.<jpg|png>` — `images/` у каталога
+   * (§9 `product_images.s3_key`), `avatars/` у фото профиля (§5.4).
+   */
   readonly key: string;
   readonly sha256: string;
   /** Размеры после поворота и уменьшения. */
@@ -127,9 +130,17 @@ export interface ProcessedImage {
   readonly thumbhash: Buffer;
 }
 
+/**
+ * Папка обработанных фото в бакете: каталог — `images/`, фото профиля пользователей —
+ * `avatars/` (отдельно: их удаляет `avatars.cleanup`, картинки каталога он не трогает).
+ */
+export type ImageKeyPrefix = 'images/' | 'avatars/';
+
 export interface ProcessImageOptions {
   /** Бюджет памяти декодера, байт. По умолчанию — `decodeBudget()` процесса. */
   readonly decodeBudget?: number;
+  /** Папка ключа; по умолчанию `images/`. */
+  readonly keyPrefix?: ImageKeyPrefix;
 }
 
 const INPUT_OPTIONS = {
@@ -257,10 +268,20 @@ export function processImage(
   input: Buffer,
   options: ProcessImageOptions = {},
 ): Promise<ProcessedImage> {
-  return oneAtATime(() => processExclusive(input, options.decodeBudget ?? DEFAULT_DECODE_BUDGET));
+  return oneAtATime(() =>
+    processExclusive(
+      input,
+      options.decodeBudget ?? DEFAULT_DECODE_BUDGET,
+      options.keyPrefix ?? 'images/',
+    ),
+  );
 }
 
-async function processExclusive(input: Buffer, budget: number): Promise<ProcessedImage> {
+async function processExclusive(
+  input: Buffer,
+  budget: number,
+  keyPrefix: ImageKeyPrefix,
+): Promise<ProcessedImage> {
   if (input.byteLength > IMAGE_MAX_UPLOAD_BYTES) {
     throw new PermanentImageError('too_large', `файл больше ${IMAGE_MAX_UPLOAD_BYTES} байт`);
   }
@@ -299,7 +320,7 @@ async function processExclusive(input: Buffer, budget: number): Promise<Processe
     return {
       body: data,
       contentType: transparent ? 'image/png' : 'image/jpeg',
-      key: `images/${sha256}.${extension}`,
+      key: `${keyPrefix}${sha256}.${extension}`,
       sha256,
       width: info.width,
       height: info.height,

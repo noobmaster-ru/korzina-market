@@ -18,6 +18,7 @@ import { createAccessHook } from './access.ts';
 import type { AdminDeps } from './admin/context.ts';
 import { adminRoutes } from './admin/routes.ts';
 import { createSessionHook, routeFromContract } from './auth.ts';
+import type { AvatarJobs } from './avatars.ts';
 import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
 import { installErrorHandlers } from './errors.ts';
@@ -66,6 +67,11 @@ export interface AppDeps {
   readonly now?: () => Date;
   /** Admin API (§11): собирает `createAdminDeps` в main.ts. Нет — маршруты админки не регистрируются. */
   readonly admin?: AdminDeps;
+  /**
+   * Постановка `avatars.fetch` (§5.4, §10): `pgBossAvatarJobs` в main.ts. Нет — bootstrap фото
+   * не запрашивает (тесты без pg-boss).
+   */
+  readonly avatars?: AvatarJobs;
 }
 
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
@@ -78,6 +84,8 @@ export interface RouteContext {
   readonly sessions: SessionStore;
   readonly imgproxy: ImgproxySigner;
   readonly admin: AdminDeps | null;
+  /** `avatars.fetch` (src/avatars.ts); `null` — не ставится. */
+  readonly avatars: AvatarJobs | null;
   readonly healthTimeoutMs: number;
   /** Лимит bootstrap в минуту на личность платформы (src/routes/bootstrap.ts). */
   readonly bootstrapRateLimitPerMin: number;
@@ -166,6 +174,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     sessions,
     imgproxy: deps.imgproxy,
     admin: deps.admin ?? null,
+    avatars: deps.avatars ?? null,
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
     bootstrapRateLimitPerMin: deps.bootstrapRateLimitPerMin ?? BOOTSTRAP_RATE_LIMIT_PER_MIN,
     now,

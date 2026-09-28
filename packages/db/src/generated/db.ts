@@ -65,6 +65,11 @@ export interface AuditLog {
   ip: string | null;
 }
 
+export interface AvatarCleanup {
+  key: string;
+  queued_at: Generated<Timestamp>;
+}
+
 export interface Categories {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -208,7 +213,12 @@ export interface Tiles {
 
 export interface UserIdentities {
   allows_write_to_pm: Generated<boolean>;
+  avatar_checked_at: Timestamp | null;
+  avatar_file_unique_id: string | null;
+  avatar_h: number | null;
   avatar_key: string | null;
+  avatar_thumbhash: Buffer | null;
+  avatar_w: number | null;
   bot_blocked_at: Timestamp | null;
   bot_started_at: Timestamp | null;
   created_at: Generated<Timestamp>;
@@ -240,6 +250,7 @@ export interface DB {
   admin_users: AdminUsers;
   app_settings: AppSettings;
   audit_log: AuditLog;
+  avatar_cleanup: AvatarCleanup;
   categories: Categories;
   contact_reveals: ContactReveals;
   faq_items: FaqItems;

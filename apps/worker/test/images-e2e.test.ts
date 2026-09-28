@@ -75,6 +75,7 @@ beforeAll(async () => {
       databaseUrl: testDb.connectionString,
       logLevel: 'silent',
       healthFile: undefined,
+      telegram: undefined,
       images: {
         s3: fake.config(),
         warmup: { imgcacheUrl: imgcache.url, imgproxy: TEST_IMGPROXY },

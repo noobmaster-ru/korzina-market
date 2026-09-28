@@ -38,8 +38,8 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 |---|---|---|
 | `POSTGRES_PASSWORD` | пароль БД | `openssl rand -hex 32` (только hex: пароль идёт в URL без экранирования) |
 | `VALKEY_PASSWORD` | пароль Valkey (`requirepass`) | `openssl rand -hex 32` |
-| `BOT_TOKEN` | токен бота из BotFather. У staging и прода **разные** боты (§13.3) | BotFather |
-| `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
+| `BOT_TOKEN` | токен бота из BotFather. У staging и прода **разные** боты (§13.3). Его используют бот и worker: задача `avatars.fetch` берёт фото профиля пользователя через Bot API (§5.4, §10) | BotFather |
+| `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот, worker (`avatars.fetch`) и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
 | `IMGPROXY_KEY`, `IMGPROXY_SALT` | подпись URL картинок; свои для каждого окружения | `openssl rand -hex 64` |
 | `TIMEWEB_DNS_TOKEN` | токен API Timeweb Cloud **только с правами на DNS** (раздел «API и Terraform»): Caddy выпускает сертификаты через DNS-01 (`infra/caddy/Caddyfile.prod`) | панель Timeweb Cloud |
 | `ADMIN_TOTP_KEY` | ключ шифрования TOTP-секретов админов (AES-256-GCM, §11). Без ключа API хранил бы секреты TOTP в БД открытым текстом, и дамп или бэкап БД выдал бы второй фактор, поэтому compose требует его (`${ADMIN_TOTP_KEY:?}`). Задать **до** создания первого админа. Если сменить ключ после этого, вход таких админов отвечает 500, пока каждому не выполнят `admin:create --reset` ([infra/deploy/README.md](../deploy/README.md), «Админка») | `openssl rand -hex 32` |
@@ -58,7 +58,7 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | учётка registry **только на чтение**; если её нет, `docker login` на сервере делают руками |
 | `IMGPROXY_S3_ACCESS_KEY_ID`, `IMGPROXY_S3_SECRET_ACCESS_KEY` | ключ S3 только на чтение бакета с оригиналами |
 | `DUMP2_AWS_ACCESS_KEY_ID`, `DUMP2_AWS_SECRET_ACCESS_KEY` | ключ второго провайдера S3 для копии дампов (прод) |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | ключ S3 с чтением и записью бакета `tema-<env>-images`: api подписывает загрузки Uppy, worker обрабатывает фото (§10, §11). Без него контейнеры стартуют, но загрузка фото в админке отвечает 500, а задачи `images.process` ждут в очереди. Для работы админки с фото ключ нужен |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | ключ S3 с чтением и записью бакета `tema-<env>-images`: api подписывает загрузки Uppy, worker обрабатывает фото, кладёт фото профиля пользователей и удаляет прежние (§5.4, §10, §11) — ключу нужно и право удаления объектов. Без него контейнеры стартуют, но загрузка фото в админке отвечает 500, а задачи `images.process`, `avatars.fetch` и `avatars.cleanup` ждут в очереди. Для работы админки с фото ключ нужен |
 
 Несекретные параметры бэкапов (бакеты, открытые ключи age `BACKUP_AGE_RECIPIENTS`) лежат в `infra/deploy/<env>.env`, подробности — в `infra/backup/README.md`. Закрытые ключи age для дампов в этот файл **не** кладём: они только в менеджере паролей, иначе взломанный сервер прочитал бы снятые дампы (§13.1).
 

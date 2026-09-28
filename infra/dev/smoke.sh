@@ -40,6 +40,17 @@ p=$(sign supplier-hero:x2 "test/smoke-$run.png" webp --plain)
 check 'plain URL (local:///)' '200 MISS image/webp' "$(req "$base$p")"
 check 'plain URL, повтор' '200 HIT image/webp' "$(req "$base$p")"
 
+# Фото профиля (пресет avatar, §5.4) — своя зона кэша: копии, которые не спрашивали 7 дней,
+# nginx удаляет (infra/nginx-imgcache). Файл кэша начинается с заголовка «KEY: <путь>».
+in_zone() { # зона, путь → сколько файлов кэша с этим ключом
+  "${compose[@]}" exec -T imgcache sh -c "grep -rlF 'KEY: $2' /var/cache/nginx/$1 | wc -l | tr -d ' '"
+}
+p=$(sign avatar:x3 "test/smoke-$run.png" avif)
+check 'фото профиля, первый запрос' '200 MISS image/avif' "$(req "$base$p")"
+check 'фото профиля, повтор' '200 HIT image/avif' "$(req "$base$p")"
+check 'фото профиля — в зоне avatar' '1' "$(in_zone avatar "$p")"
+check 'фото профиля — не в общей зоне' '0' "$(in_zone img "$p")"
+
 bad=$(sed -E 's#^/img/[^/]+/#/img/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/#' <<<"$p")
 check 'неверная подпись' '403' "$(req "$base$bad")"
 check 'без подписи (insecure)' '403' "$(req "$base/img/insecure/card/plain/local:///test/product.png@webp")"

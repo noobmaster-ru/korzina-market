@@ -54,9 +54,10 @@ x-env-images: &env-images
   IMGCACHE_URL: http://imgcache:80
 
 # S3 с оригиналами фото (§13.1): worker читает загрузки админки (uploads/) и пишет обработанные
-# оригиналы (images/, задача images.process §10), API подписывает загрузки Uppy (§11).
-# Ключ — чтение и запись этого бакета, в infra/secrets/<env>.env. Пока ключей нет, worker
-# не обрабатывает фото (задачи ждут в очереди), а не падает.
+# оригиналы (images/, задача images.process §10) и фото профиля пользователей (avatars/,
+# avatars.fetch; прежние удаляет avatars.cleanup, §5.4), API подписывает загрузки Uppy (§11).
+# Ключ — чтение, запись и удаление в этом бакете, в infra/secrets/<env>.env. Пока ключей нет,
+# worker не обрабатывает фото (задачи ждут в очереди), а не падает.
 x-env-s3: &env-s3
   S3_ENDPOINT: ${S3_ENDPOINT:?}
   S3_REGION: ${S3_REGION:?}

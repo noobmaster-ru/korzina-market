@@ -1,6 +1,8 @@
 import type { Database } from '@tema/db';
 import type { PgBoss } from 'pg-boss';
 import type { WorkerConfig } from './config.ts';
+import { registerAvatarsCleanup } from './jobs/avatars-cleanup.ts';
+import { registerAvatarsFetch } from './jobs/avatars-fetch.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
 import type { Logger } from './logger.ts';
@@ -23,7 +25,8 @@ export interface JobDeps {
  *   `outbox.dispatch` и `bot.faq` (4.6);
  * - этап 5: `yookassa.process_event`, `yookassa.reconcile_pending`, `yookassa.reconcile_daily` (5.2),
  *   `billing.charge_due`, `billing.dunning` (5.3), `stars.reconcile` (5.4);
- * - `avatars.fetch` — этап [уточнить]: в чек-листе CLAUDE.md не указан.
+ * - этап 3.7: `avatars.fetch` — фото профиля Telegram в S3, `avatars.cleanup` — прежние фото
+ *   из S3 (решение заказчика 28.09.2026).
  *
  * Очередь нужно создать (`boss.createQueue`, идемпотентно) до `send`/`schedule`: в pg-boss 12
  * очереди явные.
@@ -31,4 +34,6 @@ export interface JobDeps {
 export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   await registerImagesProcess(boss, deps);
   await registerFxFetch(boss, deps);
+  await registerAvatarsFetch(boss, deps);
+  await registerAvatarsCleanup(boss, deps);
 }

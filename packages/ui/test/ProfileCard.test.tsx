@@ -28,8 +28,27 @@ describe('ProfileCard', () => {
     const img = container.querySelector('img');
     expect(img?.getAttribute('src')).toBe('/avatar.webp');
     expect(img?.getAttribute('alt')).toBe('');
-    expect(img?.className).toContain('size-60');
-    expect(img?.className).toContain('rounded-20');
+    // Бокс 60 со скруглением — у обёртки фото.
+    expect(img?.parentElement?.className).toContain('size-60');
+    expect(img?.parentElement?.className).toContain('rounded-20');
+  });
+
+  it('фото из приложения — <picture>: AVIF, затем WebP, сразу (первый экран)', () => {
+    const { container } = render(
+      <ProfileCard
+        name="Kirill Kozlov"
+        avatarSrc={{
+          src: '/img/a.webp',
+          srcSet: '/img/a.webp 2x, /img/a3.webp 3x',
+          sources: [{ type: 'image/avif', srcSet: '/img/a.avif 2x, /img/a3.avif 3x' }],
+        }}
+        platformLabel="Telegram"
+      />,
+    );
+    const picture = container.querySelector('picture');
+    expect(picture?.querySelector('source')?.getAttribute('type')).toBe('image/avif');
+    expect(picture?.querySelector('img')?.getAttribute('loading')).toBe('eager');
+    expect(picture?.parentElement?.className).toContain('size-60');
   });
 
   it('без фото — заглушка, скрытая от скринридера; без username — только чип платформы', () => {

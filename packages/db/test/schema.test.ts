@@ -163,6 +163,81 @@ describe('user_identities', () => {
   });
 });
 
+describe('user_identities: фото профиля (миграция 20260928100000)', () => {
+  const avatar = (key: string) => ({
+    avatar_key: key,
+    avatar_w: 640,
+    avatar_h: 640,
+    avatar_thumbhash: Buffer.from([1, 2, 3]),
+    avatar_file_unique_id: `u-${key}`,
+  });
+  const NO_AVATAR = {
+    avatar_key: null,
+    avatar_w: null,
+    avatar_h: null,
+    avatar_thumbhash: null,
+    avatar_file_unique_id: null,
+  };
+
+  async function setAvatar(id: string, values: Record<string, unknown>) {
+    await db.updateTable('user_identities').set(values).where('id', '=', id).execute();
+  }
+
+  async function queued(): Promise<string[]> {
+    const rows = await db.selectFrom('avatar_cleanup').select('key').orderBy('key').execute();
+    return rows.map((row) => row.key);
+  }
+
+  beforeEach(async () => {
+    await sql`TRUNCATE avatar_cleanup`.execute(db);
+  });
+
+  it('CHECK: фото целиком или никак, ключ — только в avatars/', async () => {
+    const { id } = await insertIdentity(await insertUser(), 11);
+    await setAvatar(id, avatar('avatars/a.jpg'));
+    // Пустая ширина при ключе и ключ без остальных полей (NULL в CHECK — не «да»).
+    await expect(setAvatar(id, { avatar_w: null })).rejects.toMatchObject(CHECK_VIOLATION);
+    await expect(setAvatar(id, { avatar_key: null })).rejects.toMatchObject(CHECK_VIOLATION);
+    // Картинки каталога лежат в images/: на них фото профиля ссылаться не может.
+    await expect(setAvatar(id, avatar('images/a.jpg'))).rejects.toMatchObject(CHECK_VIOLATION);
+    await setAvatar(id, NO_AVATAR);
+    await expect(
+      db.insertInto('avatar_cleanup').values({ key: 'images/a.jpg' }).execute(),
+    ).rejects.toMatchObject(CHECK_VIOLATION);
+  });
+
+  it('строка перестала ссылаться на фото — ключ в очереди avatar_cleanup, один раз', async () => {
+    const a = await insertIdentity(await insertUser(), 12);
+    const b = await insertIdentity(await insertUser(), 13);
+    await setAvatar(a.id, avatar('avatars/1.jpg'));
+    await setAvatar(b.id, avatar('avatars/1.jpg'));
+    expect(await queued()).toEqual([]);
+
+    // То же значение и правки без ключа — не повод.
+    await setAvatar(a.id, avatar('avatars/1.jpg'));
+    await setAvatar(a.id, { avatar_checked_at: new Date() });
+    expect(await queued()).toEqual([]);
+
+    // Новое фото, затем «фото нет»; у второго то же прежнее фото — ключ в очереди один.
+    await setAvatar(a.id, avatar('avatars/2.jpg'));
+    await setAvatar(b.id, NO_AVATAR);
+    await setAvatar(a.id, NO_AVATAR);
+    expect(await queued()).toEqual(['avatars/1.jpg', 'avatars/2.jpg']);
+  });
+
+  it('удаление identity и каскадное удаление пользователя тоже ставят ключ', async () => {
+    const userA = await insertUser();
+    const a = await insertIdentity(userA, 14);
+    const b = await insertIdentity(await insertUser(), 15);
+    await setAvatar(a.id, avatar('avatars/a.jpg'));
+    await setAvatar(b.id, avatar('avatars/b.jpg'));
+
+    await db.deleteFrom('user_identities').where('id', '=', b.id).execute();
+    await db.deleteFrom('users').where('id', '=', userA).execute();
+    expect(await queued()).toEqual(['avatars/a.jpg', 'avatars/b.jpg']);
+  });
+});
+
 describe('парсеры типов pg', () => {
   it('int8 → number, вне safe integer — ошибка', async () => {
     const { rows } = await sql<{ n: number }>`SELECT 9007199254740991::int8 AS n`.execute(db);

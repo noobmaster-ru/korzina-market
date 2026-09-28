@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { PendingScreen } from '../../screens/PendingScreen.tsx';
+import { FaqPage } from '../../screens/profile/FaqPage.tsx';
 
-// FAQ [9306–9313] — только в профиле; экран — этап 3.7.
-export const Route = createFileRoute('/profile/faq')({ component: PendingScreen });
+// FAQ приложения [9306–9313] — только в профиле (этап 3.7).
+export const Route = createFileRoute('/profile/faq')({ component: FaqPage });

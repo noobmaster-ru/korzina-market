@@ -9,6 +9,7 @@ import { type IconSpec, iconStroke, icons } from '@tema/ui-tokens';
 import { ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
+import { Skeleton } from '../misc/Skeleton.tsx';
 
 export interface AccordionProps<Value = string>
   extends Omit<
@@ -125,5 +126,30 @@ export function AccordionItem({ question, children, className, ...props }: Accor
         </div>
       </BaseAccordion.Panel>
     </BaseAccordion.Item>
+  );
+}
+
+export interface AccordionItemSkeletonProps extends Omit<ComponentProps<'div'>, 'children'> {}
+
+/**
+ * Загрузка FAQ (§12.7 loading): закрытая карточка в 1 строку — 62 [9306]: рамка, заливка, радиус,
+ * тень и шапка min 60 — как у AccordionItem; на месте вопроса — скелетон строки. Занятость
+ * сообщает список (`aria-busy`). [уточнить] Скриншота нет: строка 70 % × 14 — как у скелетонов
+ * SupplierRow (классы общие — стили не растут, бюджет CSS §5.3).
+ */
+export function AccordionItemSkeleton({ className, ...props }: AccordionItemSkeletonProps) {
+  return (
+    <div
+      aria-hidden
+      className={cx(
+        'min-w-0 rounded-faq-card border border-white bg-faq-card-bg shadow-card',
+        className,
+      )}
+      {...props}
+    >
+      <div className="flex min-h-60 items-center pr-15 pl-15">
+        <Skeleton className="h-14 w-[70%] rounded-pill" />
+      </div>
+    </div>
   );
 }

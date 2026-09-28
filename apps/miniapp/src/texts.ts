@@ -134,6 +134,36 @@ export const FAVORITES_TEXTS = {
   empty: 'В избранном пока пусто',
 } as const;
 
+/** Профиль [9296]: TEXTS.md «Профиль». */
+export const PROFILE_TEXTS = {
+  overline: 'Личный кабинет',
+  title: 'Профиль',
+  /** Чип платформы (TEXTS.md «Профиль»: «Telegram»); MAX — задел §4.1, версии пока нет. */
+  platforms: { telegram: 'Telegram', max: 'MAX' },
+  currency: {
+    title: 'Валюта товаров',
+    caption: 'Цены каталога',
+    labels: { RUB: 'RUB', KZT: 'KZT' },
+    /** Курс ещё ни разу не получен (§8.5): у конкурента не видно — наша заглушка (TEXTS.md). */
+    rateUnavailable: 'Курс тенге пока недоступен',
+    /** Валюта не сохранилась (PATCH /v1/me/settings): наша заглушка (TEXTS.md). */
+    saveError: 'Не удалось сохранить валюту. Попробуйте ещё раз.',
+  },
+  settings: { title: 'Настройки', subtitle: 'Подписка и управление доступом' },
+  faq: { title: 'FAQ', subtitle: 'Ответы на частые вопросы' },
+} as const;
+
+/** «Настройки» [9305, 9327]: TEXTS.md «Настройки»; сам экран — этап 5.6. */
+export const SETTINGS_TEXTS = {
+  title: 'Настройки',
+} as const;
+
+/** FAQ приложения [9306–9313]: TEXTS.md «FAQ приложения»; вопросы и ответы — с сервера. */
+export const FAQ_TEXTS = {
+  title: 'FAQ',
+  subtitle: 'Короткие ответы о каталоге, поставщиках и подписке.',
+} as const;
+
 /** Шторка контактов [9303]: заголовок; подзаголовок — имя поставщика (TEXTS.md). */
 export const CONTACTS_TEXTS = {
   title: 'Контакты поставщика',
@@ -166,4 +196,6 @@ export const STATE_TEXTS = {
   supplierNotFound: 'Поставщик не найден. Возможно, его убрали из каталога.',
   /** У поставщика нет опубликованных товаров. */
   supplierProductsEmpty: 'У поставщика пока нет товаров.',
+  /** FAQ приложения пуст (все пункты сняты в админке). */
+  faqEmpty: 'Ответов на вопросы пока нет.',
 } as const;

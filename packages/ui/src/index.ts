@@ -7,6 +7,8 @@ export {
   Accordion,
   AccordionItem,
   type AccordionItemProps,
+  AccordionItemSkeleton,
+  type AccordionItemSkeletonProps,
   type AccordionProps,
 } from './cards/Accordion.tsx';
 export {

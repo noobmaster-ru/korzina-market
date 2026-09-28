@@ -72,6 +72,7 @@ const BOOTSTRAP_EXAMPLE = {
       first_name: 'Vladislav',
       last_name: null,
       language_code: 'ru',
+      avatar: { ...SOURCES, width: 640, height: 640, thumbhash: 'AQID' },
     },
   },
   bot_started: false,
@@ -117,6 +118,18 @@ describe('bootstrap', () => {
       fx: null,
     };
     expect(bootstrapResponseSchema.parse(value)).toEqual(value);
+  });
+
+  it('фото профиля (§5.4): null — фото нет; поле обязательно', () => {
+    const { avatar, ...withoutField } = BOOTSTRAP_EXAMPLE.user.identity;
+    expect(avatar).not.toBeNull();
+    const withIdentity = (identity: object) => ({
+      ...BOOTSTRAP_EXAMPLE,
+      user: { ...BOOTSTRAP_EXAMPLE.user, identity },
+    });
+    const noPhoto = withIdentity({ ...withoutField, avatar: null });
+    expect(bootstrapResponseSchema.parse(noPhoto)).toEqual(noPhoto);
+    expect(bootstrapResponseSchema.safeParse(withIdentity(withoutField)).success).toBe(false);
   });
 
   it('срезает поля, которых нет в контракте (например, external_id)', () => {

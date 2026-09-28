@@ -32,7 +32,14 @@ export {
 } from './env.ts';
 export { describeDbError, redactConnectionSecrets } from './errors.ts';
 export type * from './generated/db.ts';
-export { type FxFetchJob, type ImagesProcessJob, JOB_QUEUES, type JobQueue } from './jobs.ts';
+export {
+  type AvatarsCleanupJob,
+  type AvatarsFetchJob,
+  type FxFetchJob,
+  type ImagesProcessJob,
+  JOB_QUEUES,
+  type JobQueue,
+} from './jobs.ts';
 export type { FaqAnswerBlock } from './json.ts';
 export { createMigrator, MigrationError, migrateToLatest, migrationProvider } from './migrate.ts';
 export { migrations } from './migrations/index.ts';

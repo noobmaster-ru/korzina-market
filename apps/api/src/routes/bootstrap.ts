@@ -1,8 +1,10 @@
 import { type BootstrapResponse, bootstrapRoute, parseAuthorization } from '@tema/contracts';
 import { accessDto, loadAccess } from '../access.ts';
 import type { RouteModule } from '../app.ts';
+import { avatarStale } from '../avatars.ts';
 import { sharedCatalogCache } from '../catalog/cache.ts';
 import { loadFavoritesSummary } from '../catalog/favorites-summary.ts';
+import { photoDto } from '../catalog/photos.ts';
 import { consumeRateLimit } from '../catalog/rate-limit.ts';
 import { requestSettings } from '../catalog/settings.ts';
 import { cachedCatalogSnapshot } from '../catalog/snapshot.ts';
@@ -59,6 +61,14 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
       );
 
       const user = await upsertUserByIdentity(ctx.db, identity);
+      // Фото профиля (§5.4): не спрашивали или больше недели назад — задача worker. Сбой постановки
+      // bootstrap не роняет: фото подтянется на следующем входе.
+      const avatarJob =
+        ctx.avatars !== null && avatarStale(user.identity.avatarCheckedAt, ctx.now())
+          ? ctx.avatars.enqueue(user.identity.id).catch((err: unknown) => {
+              request.log.warn({ err }, 'bootstrap: не удалось поставить avatars.fetch');
+            })
+          : undefined;
       const [session, access, catalog, fx, payments] = await Promise.all([
         ctx.sessions.create({ userId: user.id, platform: user.identity.platform }),
         loadAccess(ctx.db, user.id, ctx.now()),
@@ -73,6 +83,7 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
         throw new Error('bootstrap: пользователь исчез после upsert');
       }
       const favorites = await loadFavoritesSummary(ctx.db, user.id, access.hasAccess);
+      await avatarJob;
       if (user.created) {
         request.log.info({ userId: user.id }, 'bootstrap: новый пользователь');
       }
@@ -90,6 +101,7 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
             first_name: user.identity.firstName,
             last_name: user.identity.lastName,
             language_code: user.identity.languageCode,
+            avatar: photoDto(ctx.imgproxy, user.identity.avatar, 'avatar'),
           },
         },
         bot_started: user.identity.botStartedAt !== null,

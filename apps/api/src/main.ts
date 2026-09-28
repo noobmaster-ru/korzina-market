@@ -4,6 +4,7 @@ import { createTelegramAuth } from '@tema/telegram';
 import { PgBoss } from 'pg-boss';
 import { createAdminDeps } from './admin/deps.ts';
 import { type App, buildApp } from './app.ts';
+import { pgBossAvatarJobs } from './avatars.ts';
 import { type ApiConfig, loadConfig } from './config.ts';
 import { createLogger } from './logger.ts';
 import { closeValkey, createValkey } from './valkey.ts';
@@ -40,8 +41,9 @@ const platformAuth = createTelegramAuth({
   maxAgeSeconds: config.initDataMaxAgeSeconds,
 });
 
-// pg-boss только как продюсер: CatalogWriter ставит images.process в своей транзакции (§10).
-// Очереди и расписания создаёт worker, поэтому supervise и schedule здесь выключены.
+// pg-boss только как продюсер: CatalogWriter ставит images.process в своей транзакции, bootstrap —
+// avatars.fetch (§10). Очереди и расписания создаёт worker, поэтому supervise и schedule здесь
+// выключены.
 const boss = new PgBoss({
   connectionString: config.databaseUrl,
   schema: 'pgboss',
@@ -72,6 +74,7 @@ try {
     platformAuth,
     logger,
     imgproxy,
+    avatars: pgBossAvatarJobs(boss),
     sessionTtlSeconds: config.sessionTtlSeconds,
     bootstrapRateLimitPerMin: config.bootstrapRateLimitPerMin,
     trustProxy: config.trustProxy,

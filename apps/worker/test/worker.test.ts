@@ -19,7 +19,7 @@ const schema = `pgboss_test_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 const logger = pino({ level: 'silent' });
 
 function workerConfig(healthFile?: string): WorkerConfig {
-  return { databaseUrl, logLevel: 'silent', healthFile, images: undefined };
+  return { databaseUrl, logLevel: 'silent', healthFile, telegram: undefined, images: undefined };
 }
 
 /** Удаляет схему через отдельный экземпляр pg-boss: у worker нет прямой зависимости от pg. */
@@ -49,9 +49,15 @@ describe('startWorker', () => {
 
     expect(await boss.isInstalled()).toBe(true);
     expect(await boss.schemaVersion()).toBeGreaterThan(0);
-    // Очереди этапа 1 созданы при старте: API может ставить задачи до появления обработчиков.
-    const queues = await boss.getQueues([JOB_QUEUES.imagesProcess, JOB_QUEUES.fxFetch]);
-    expect(queues.map((queue) => queue.name).sort()).toEqual(['fx.fetch', 'images.process']);
+    // Очереди созданы при старте, даже без S3: API может ставить задачи до появления
+    // обработчиков.
+    const queues = await boss.getQueues(Object.values(JOB_QUEUES));
+    expect(queues.map((queue) => queue.name).sort()).toEqual([
+      'avatars.cleanup',
+      'avatars.fetch',
+      'fx.fetch',
+      'images.process',
+    ]);
 
     // Задача «в работе» в момент остановки: graceful stop должен её дождаться.
     await boss.createQueue('test.slow');

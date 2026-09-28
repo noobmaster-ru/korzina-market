@@ -9,6 +9,14 @@ resolver 127.0.0.11 valid=10s ipv6=off;
 proxy_cache_path /var/cache/nginx/img levels=1:2 keys_zone=img:64m
                  max_size=${IMGCACHE_MAX_SIZE} inactive=365d use_temp_path=off;
 
+# Фото профиля пользователей (пресет avatar, PLAN §5.4) — персональные данные: своя зона, и копию,
+# которую не спрашивали 7 дней, nginx удаляет. После смены фото его прежний адрес приложение
+# больше не получает (bootstrap отдаёт новый), так что копии прежнего фото уходят не позже чем
+# через неделю, а оригинал в S3 удаляет задача avatars.cleanup (§10). Зона — в слое контейнера,
+# без тома: пересоздание imgcache её просто очищает. 16m ключей ≈ 128 тыс. копий (4 на фото).
+proxy_cache_path /var/cache/nginx/avatar levels=1:2 keys_zone=avatar:16m
+                 max_size=1g inactive=7d use_temp_path=off;
+
 upstream imgproxy {
   zone imgproxy 64k;
   server imgproxy:8080 resolve;
@@ -20,6 +28,12 @@ upstream imgproxy {
 # Берём сырой $request_uri: $uri нормализован (%-декодирование, склейка «//») и сломал бы подпись.
 map $request_uri $img_path {
   ~^(?<path>[^?]*) $path;
+}
+
+# Зона кэша по пресету из URL: /img/<подпись>/avatar[:x2|:x3]/… — фото профиля.
+map $img_path $img_cache_zone {
+  ~^/img/[^/]+/avatar(?::x[23])?/ avatar;
+  default img;
 }
 
 server {
@@ -43,7 +57,7 @@ server {
     proxy_set_header Connection "";
     proxy_read_timeout 30s;
 
-    proxy_cache img;
+    proxy_cache $img_cache_zone;
     proxy_cache_key $img_path;
     # Срок жизни задаём сами, заголовки imgproxy не учитываем (и Vary тоже: ключ — только URI).
     proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;

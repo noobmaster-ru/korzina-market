@@ -9,6 +9,10 @@ export const JOB_QUEUES = {
   imagesProcess: 'images.process',
   /** Курс KZT раз в час: ЦБ РФ, фолбэк Нацбанк РК (§8.5, этап 1.5). */
   fxFetch: 'fx.fetch',
+  /** Фото пользователя из Telegram → S3: первый вход и раз в неделю (§5.4, §10, этап 3.7). */
+  avatarsFetch: 'avatars.fetch',
+  /** Прежние фото пользователей — из S3, если на них больше никто не ссылается (§5.4, §10). */
+  avatarsCleanup: 'avatars.cleanup',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -42,3 +46,18 @@ export type ImagesProcessJob =
 
 /** `fx.fetch` без данных: запускается по расписанию (`boss.schedule`, раз в час). */
 export type FxFetchJob = Record<string, never>;
+
+/**
+ * Данные `avatars.fetch`: identity пользователя (`user_identities.id`). Ставит bootstrap, если
+ * фото ещё не проверяли или проверяли больше недели назад; worker спрашивает Telegram
+ * (`getUserProfilePhotos`), кладёт фото в S3 и пишет `avatar_*`, а без фото — очищает их.
+ */
+export interface AvatarsFetchJob {
+  readonly identity_id: string;
+}
+
+/**
+ * `avatars.cleanup` без данных: запускается по расписанию и разбирает таблицу `avatar_cleanup`
+ * (ключи ставит триггер БД, когда строка перестаёт ссылаться на фото; миграция 20260928100000).
+ */
+export type AvatarsCleanupJob = Record<string, never>;

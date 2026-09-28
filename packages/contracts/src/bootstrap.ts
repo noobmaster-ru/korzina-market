@@ -11,6 +11,7 @@ import {
 } from './common.ts';
 import { errorResponseSchema } from './errors.ts';
 import { favoriteCountsSchema } from './favorites.ts';
+import { photoSchema } from './images.ts';
 import { paywallSchema } from './paywall.ts';
 import { defineRoute } from './route.ts';
 
@@ -30,7 +31,12 @@ export const identitySchema = z.object({
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
   language_code: z.string().nullable(),
-  // avatar — с загрузкой аватара ботом в S3 (§5.4 «Аватар», воркер §10); до этого инициалы.
+  /**
+   * Фото профиля платформы (§5.4 «Аватар»): worker берёт его через Bot API и кладёт в S3, пресет
+   * `avatar` 60×60. `null` — фото нет (или ещё не загружено): в «Профиле» пустая заглушка
+   * (решение заказчика 28.09.2026).
+   */
+  avatar: photoSchema.nullable(),
 });
 
 export const bootstrapUserSchema = z.object({

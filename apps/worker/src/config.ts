@@ -1,4 +1,5 @@
 import type { ImgproxyConfig, S3Config } from '@tema/storage';
+import { parseApiRoots } from '@tema/telegram';
 import { z } from 'zod';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -11,6 +12,11 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const hexSchema = z.string().regex(/^(?:[0-9a-fA-F]{2})+$/, 'ожидается hex-строка');
 
+/** Как у apps/bot: `<id>:<секрет>` из BotFather. */
+const BOT_TOKEN_PATTERN = /^\d{5,}:[\w-]{30,}$/;
+/** Как у apps/bot: секрет ретранслятора (§13.2). */
+const MIN_RELAY_SECRET_LENGTH = 32;
+
 const envSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -22,7 +28,8 @@ const envSchema = z
     S3_BUCKET: optional(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)),
     S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
     S3_REGION: optional(z.string().min(1)),
-    // Ключ с правом чтения uploads/ и записи images/ в бакете (sops, infra/secrets).
+    // Ключ: чтение uploads/, запись images/ и avatars/, удаление в avatars/ (avatars.cleanup) —
+    // sops, infra/secrets.
     S3_ACCESS_KEY_ID: optional(z.string().min(1)),
     S3_SECRET_ACCESS_KEY: optional(z.string().min(1)),
     // path-style вместо virtual-host (локальный S3 без поддоменов бакетов).
@@ -35,6 +42,19 @@ const envSchema = z
     IMGPROXY_SALT: optional(hexSchema),
     IMG_SOURCE_PREFIX: optional(
       z.string().regex(/^[a-z][a-z0-9+.-]*:\/\/.*\/$/, 'ожидается local:/// или s3://<bucket>/'),
+    ),
+
+    // ─── avatars.fetch (§5.4, §10): Bot API через ретранслятор, как у apps/bot ───
+    // Включается BOT_TOKEN (и нужен S3). Значения секретов в текст ошибки не попадают.
+    NODE_ENV: optional(z.enum(['development', 'test', 'production'])),
+    BOT_TOKEN: optional(
+      z.string().regex(BOT_TOKEN_PATTERN, { error: 'не похож на токен BotFather (<id>:<секрет>)' }),
+    ),
+    TG_API_ROOTS: optional(z.string()),
+    TG_RELAY_SECRET: optional(
+      z
+        .string()
+        .min(MIN_RELAY_SECRET_LENGTH, { error: `короче ${MIN_RELAY_SECRET_LENGTH} символов` }),
     ),
   })
   .superRefine((env, ctx) => {
@@ -55,6 +75,13 @@ const envSchema = z
         code: 'custom',
         path: [env.S3_ACCESS_KEY_ID === undefined ? 'S3_ACCESS_KEY_ID' : 'S3_SECRET_ACCESS_KEY'],
         message: 'S3_ACCESS_KEY_ID и S3_SECRET_ACCESS_KEY задаются вместе',
+      });
+    }
+    if (env.BOT_TOKEN !== undefined && env.TG_API_ROOTS === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TG_API_ROOTS'],
+        message: 'обязателен при заданном BOT_TOKEN — корни Bot API через запятую (PLAN §13.2)',
       });
     }
     if (env.IMGCACHE_URL !== undefined) {
@@ -83,11 +110,25 @@ export interface ImagesConfig {
     | undefined;
 }
 
+/** Bot API для `avatars.fetch`: токен и корни, как у apps/bot (§13.2). */
+export interface TelegramConfig {
+  readonly botToken: string;
+  /** Корни по убыванию приоритета: ретранслятор NL, затем запасной. */
+  readonly apiRoots: readonly string[];
+  /** Секрет заголовка X-Relay-Key; `undefined` — прямой доступ (dev). */
+  readonly relaySecret: string | undefined;
+}
+
 export interface WorkerConfig {
   databaseUrl: string;
   logLevel: LogLevel;
   /** Куда писать пульс healthcheck (см. health-file.ts); `undefined` — не писать. */
   healthFile: string | undefined;
+  /**
+   * Bot API (`avatars.fetch`, §5.4). `undefined` — BOT_TOKEN не задан: обработчик фото не
+   * регистрируется, задачи ждут в очереди.
+   */
+  telegram: TelegramConfig | undefined;
   /**
    * `images.process` (§10). `undefined` — S3 не настроен: обработчик не регистрируется,
    * задачи ждут в очереди, пока worker не запустят с S3.
@@ -139,10 +180,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
           : undefined,
     };
   }
+  let telegram: TelegramConfig | undefined;
+  if (data.BOT_TOKEN !== undefined && data.TG_API_ROOTS !== undefined) {
+    try {
+      telegram = {
+        botToken: data.BOT_TOKEN,
+        // http:// — только loopback вне прода (фейковый Bot API в тестах), как у apps/bot.
+        apiRoots: parseApiRoots(data.TG_API_ROOTS, {
+          allowLoopbackHttp: data.NODE_ENV !== 'production',
+        }),
+        relaySecret: data.TG_RELAY_SECRET,
+      };
+    } catch (error) {
+      // Текст ошибки parseApiRoots уже без токена.
+      throw new Error(`Некорректное окружение apps/worker:\n✖ ${(error as Error).message}`);
+    }
+  }
   return {
     databaseUrl: data.DATABASE_URL,
     logLevel: data.LOG_LEVEL,
     healthFile: data.HEALTH_FILE,
+    telegram,
     images,
     ...(imagesDisabledReason === undefined ? {} : { imagesDisabledReason }),
   };
