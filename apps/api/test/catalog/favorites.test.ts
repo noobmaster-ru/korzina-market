@@ -87,8 +87,20 @@ describe('избранные товары', () => {
 
   it('список: сортировки, поиск по подстроке и словам, keyset; снятый с публикации — скрыт', async () => {
     const user = await signIn(ctx);
-    for (const id of [ids.red, ids.blue, ids.skirt]) {
+    // Порядок добавления — не порядок публикации (красное, синее, юбка): синее, юбка, красное.
+    const added: Array<[string | undefined, string]> = [
+      [ids.blue, '2020-01-10T00:00:00Z'],
+      [ids.skirt, '2020-01-11T00:00:00Z'],
+      [ids.red, '2020-01-12T00:00:00Z'],
+    ];
+    for (const [id, at] of added) {
       await call(ctx, user.token, 'PUT', `/api/v1/favorites/products/${id}`);
+      await ctx.db
+        .updateTable('favorite_products')
+        .set({ created_at: new Date(at) })
+        .where('user_id', '=', user.userId)
+        .where('target_id', '=', id as string)
+        .execute();
     }
     const list = async (query: Record<string, string | number> = {}) => {
       const response = await call(
@@ -103,7 +115,8 @@ describe('избранные товары', () => {
     };
     const titles = (page: { items: { title: string }[] }) => page.items.map((item) => item.title);
 
-    expect(titles(await list())).toEqual(['Юбка-карандаш', 'Платье синее', 'Платье красное']);
+    // «Новинки» — последние добавленные в избранное сначала (§19 п. 47), а не по публикации.
+    expect(titles(await list())).toEqual(['Платье красное', 'Юбка-карандаш', 'Платье синее']);
     expect(titles(await list({ sort: 'price_asc' }))).toEqual([
       'Платье синее',
       'Юбка-карандаш',
@@ -111,7 +124,7 @@ describe('избранные товары', () => {
     ]);
     // Подстрока без учёта регистра и слова с морфологией.
     expect(titles(await list({ q: 'КРАС' }))).toEqual(['Платье красное']);
-    expect(titles(await list({ q: 'платья' }))).toEqual(['Платье синее', 'Платье красное']);
+    expect(titles(await list({ q: 'платья' }))).toEqual(['Платье красное', 'Платье синее']);
     expect(titles(await list({ q: 'арандаш' }))).toEqual(['Юбка-карандаш']);
     // Пустой q — как без поиска.
     expect(titles(await list({ q: '' }))).toHaveLength(3);
@@ -120,10 +133,42 @@ describe('избранные товары', () => {
       list(cursor === null ? { limit: 1 } : { limit: 1, cursor }),
     );
     expect(titles({ items: paged.items })).toEqual([
+      'Платье красное',
       'Юбка-карандаш',
       'Платье синее',
+    ]);
+    const cheaper = await collectPages((cursor) =>
+      list(
+        cursor === null ? { sort: 'price_asc', limit: 1 } : { sort: 'price_asc', limit: 1, cursor },
+      ),
+    );
+    expect(titles({ items: cheaper.items })).toEqual([
+      'Платье синее',
+      'Юбка-карандаш',
       'Платье красное',
     ]);
+    // Курсор «Новинок» — время добавления, у «Дешевле» — цена: чужой курсор — 400.
+    const newest = (await list({ limit: 1 })).next_cursor;
+    const cheapest = (await list({ sort: 'price_asc', limit: 1 })).next_cursor;
+    expect(newest).not.toBeNull();
+    expect(cheapest).not.toBeNull();
+    for (const [sort, cursor] of [
+      ['price_asc', newest],
+      ['new', cheapest],
+    ] as const) {
+      const response = await call(
+        ctx,
+        user.token,
+        'GET',
+        withQuery('/api/v1/favorites/products', { sort, limit: 1, cursor: cursor ?? '' }),
+      );
+      expect(response.statusCode, `${sort} с чужим курсором`).toBe(400);
+    }
+
+    // Убрали и вернули — снова первым в «Новинках».
+    await call(ctx, user.token, 'DELETE', `/api/v1/favorites/products/${ids.blue}`);
+    await call(ctx, user.token, 'PUT', `/api/v1/favorites/products/${ids.blue}`);
+    expect(titles(await list())).toEqual(['Платье синее', 'Платье красное', 'Юбка-карандаш']);
 
     await ctx.db
       .updateTable('products')

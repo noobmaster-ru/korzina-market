@@ -3,7 +3,7 @@ import type { Database } from '@tema/db';
 import type { ImgproxySigner } from '@tema/storage';
 import { type RawBuilder, sql } from 'kysely';
 import { encodeFavoriteCursor, type FavoriteKey, type ProductKey } from './cursor.ts';
-import { listProductCards, microsUtc } from './products.ts';
+import { listProductCards, microsUtc, toProductCards } from './products.ts';
 import { prefixTsQuery, searchTerms } from './search.ts';
 import { supplierDto } from './suppliers.ts';
 import { productIsVisible, supplierIsVisible } from './visibility.ts';
@@ -24,34 +24,68 @@ function productTextFilter(q: string): RawBuilder<boolean> {
   return sql<boolean>`(${substring} OR p.search_tsv @@ to_tsquery('ru', ${prefixTsQuery(terms, '&')}))`;
 }
 
-export interface FavoriteProductsQuery {
+/** Курсор «Новинок» — время добавления в избранное, «Дешевле» и «Дороже» — цена (./cursor.ts). */
+export type FavoriteProductsQuery = {
   readonly userId: string;
   readonly q: string | undefined;
-  readonly sort: ProductSort;
-  readonly after: ProductKey | null;
   readonly limit: number;
-}
+} & (
+  | { readonly sort: 'new'; readonly after: FavoriteKey | null }
+  | { readonly sort: Exclude<ProductSort, 'new'>; readonly after: ProductKey | null }
+);
 
 /**
- * Избранные товары: только видимые, сортировки как в каталоге [9321]; «Новинки» — по дате
- * публикации товара [уточнить: или по времени добавления в избранное] (contracts/favorites.ts).
+ * Избранные товары [9321]: только видимые. «Новинки» — последние добавленные в избранное
+ * сначала (решение заказчика 28.09.2026, §19 п. 47), «Дешевле» и «Дороже» — как в каталоге.
  */
 export async function listFavoriteProducts(
   db: Database,
   imgproxy: ImgproxySigner,
   query: FavoriteProductsQuery,
 ): Promise<ProductPage> {
-  const favorite = sql<boolean>`p.id IN (SELECT f.target_id FROM favorite_products f WHERE f.user_id = ${query.userId})`;
-  return listProductCards(db, imgproxy, {
-    filter:
-      query.q === undefined
-        ? favorite
-        : sql<boolean>`${favorite} AND ${productTextFilter(query.q)}`,
-    sort: query.sort,
-    after: query.after,
-    limit: query.limit,
-    preset: 'card',
-  });
+  const text = query.q === undefined ? undefined : productTextFilter(query.q);
+  if (query.sort !== 'new') {
+    const favorite = sql<boolean>`p.id IN (SELECT f.target_id FROM favorite_products f WHERE f.user_id = ${query.userId})`;
+    return listProductCards(db, imgproxy, {
+      filter: text === undefined ? favorite : sql<boolean>`${favorite} AND ${text}`,
+      sort: query.sort,
+      after: query.after,
+      limit: query.limit,
+      preset: 'card',
+    });
+  }
+  // Keyset по (created_at, target_id) — как у поставщиков: последние добавленные сначала.
+  let select = db
+    .selectFrom('favorite_products as f')
+    .innerJoin('products as p', 'p.id', 'f.target_id')
+    .select([
+      'p.id',
+      'p.title',
+      'p.price_rub',
+      'p.old_price_rub',
+      'p.is_hot',
+      microsUtc('f.created_at').as('added_key'),
+    ])
+    .where('f.user_id', '=', query.userId)
+    .where(productIsVisible('p'))
+    .orderBy('f.created_at', 'desc')
+    .orderBy('f.target_id', 'desc');
+  if (text !== undefined) select = select.where(text);
+  if (query.after !== null) {
+    select = select.where(
+      sql<boolean>`(f.created_at, f.target_id) < (${query.after.addedAt}::timestamptz, ${query.after.id}::uuid)`,
+    );
+  }
+  const rows = await select.limit(query.limit + 1).execute();
+  const page = rows.slice(0, query.limit);
+  const last = page.at(-1);
+  return {
+    items: await toProductCards(db, imgproxy, page, 'card'),
+    next_cursor:
+      rows.length > query.limit && last !== undefined
+        ? encodeFavoriteCursor('products', { addedAt: last.added_key, id: last.id })
+        : null,
+  };
 }
 
 /** Добавить товар (идемпотентно). `false` — товара нет или он не виден (404). */
@@ -136,7 +170,7 @@ export async function listFavoriteSuppliers(
     items: page.map((row) => supplierDto(imgproxy, row, 'supplier-thumb')),
     next_cursor:
       rows.length > query.limit && last !== undefined
-        ? encodeFavoriteCursor({ addedAt: last.added_key, id: last.id })
+        ? encodeFavoriteCursor('suppliers', { addedAt: last.added_key, id: last.id })
         : null,
   };
 }

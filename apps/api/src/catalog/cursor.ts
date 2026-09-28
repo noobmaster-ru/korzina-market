@@ -110,21 +110,32 @@ export function decodeSupplierCursor(cursor: string | undefined): string | null 
   return uuid(id);
 }
 
-// ─── Избранные поставщики: последние добавленные сначала [9322] ────────────
+// ─── Избранное по времени добавления: поставщики [9322], «Новинки» товаров [9321] ───
+
+/** Список избранного: у каждого свой вид курсора, курсор одного другому не подойдёт (400). */
+export type FavoriteList = 'suppliers' | 'products';
+
+const FAVORITE_CURSOR_KINDS = {
+  suppliers: 'favorite',
+  products: 'favorite_product',
+} as const satisfies Record<FavoriteList, string>;
 
 export interface FavoriteKey {
-  /** `favorite_suppliers.created_at` в формате `TIMESTAMP_US`. */
+  /** `favorite_*.created_at` в формате `TIMESTAMP_US`. */
   readonly addedAt: string;
   readonly id: string;
 }
 
-export function encodeFavoriteCursor(key: FavoriteKey): string {
-  return encodeCursor(['favorite', key.addedAt, key.id]);
+export function encodeFavoriteCursor(list: FavoriteList, key: FavoriteKey): string {
+  return encodeCursor([FAVORITE_CURSOR_KINDS[list], key.addedAt, key.id]);
 }
 
-export function decodeFavoriteCursor(cursor: string | undefined): FavoriteKey | null {
+export function decodeFavoriteCursor(
+  list: FavoriteList,
+  cursor: string | undefined,
+): FavoriteKey | null {
   if (cursor === undefined) return null;
   const [kind, addedAt, id, ...rest] = values(cursor);
-  if (kind !== 'favorite' || rest.length > 0) invalidCursor();
+  if (kind !== FAVORITE_CURSOR_KINDS[list] || rest.length > 0) invalidCursor();
   return { addedAt: timestamp(addedAt), id: uuid(id) };
 }

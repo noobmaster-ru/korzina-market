@@ -306,9 +306,14 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
     handler: async (request, reply) => {
       const user = requireUser(request);
       const { q, sort, cursor, limit } = request.query;
-      const after = decodeProductCursor(cursor, sort);
+      const base = { userId: user.id, q, limit };
+      // «Новинки» — по времени добавления в избранное (§19 п. 47): свой курсор.
+      const query =
+        sort === 'new'
+          ? { ...base, sort, after: decodeFavoriteCursor('products', cursor) }
+          : { ...base, sort, after: decodeProductCursor(cursor, sort) };
       reply.header('cache-control', USER_CACHE_CONTROL);
-      return listFavoriteProducts(ctx.db, ctx.imgproxy, { userId: user.id, q, sort, after, limit });
+      return listFavoriteProducts(ctx.db, ctx.imgproxy, query);
     },
   });
 
@@ -404,7 +409,7 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
     handler: async (request) => {
       const user = requireUser(request);
       const { q, cursor, limit } = request.query;
-      const after = decodeFavoriteCursor(cursor);
+      const after = decodeFavoriteCursor('suppliers', cursor);
       return listFavoriteSuppliers(ctx.db, ctx.imgproxy, { userId: user.id, q, after, limit });
     },
   });

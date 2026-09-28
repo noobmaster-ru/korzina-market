@@ -28,8 +28,8 @@ const favoritesSearchSchema = optionalQuery(
 );
 
 /**
- * «Найти в избранном» и сортировка [9321]. `new` — по дате публикации товара, как в
- * каталоге [уточнить: или по времени добавления в избранное].
+ * «Найти в избранном» и сортировка [9321]. `new` — последние добавленные в избранное сначала
+ * (решение заказчика 28.09.2026, §19 п. 47); `price_asc` и `price_desc` — как в каталоге.
  */
 export const favoriteProductsQuerySchema = pageQuerySchema.extend({
   q: favoritesSearchSchema,
