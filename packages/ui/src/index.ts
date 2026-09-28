@@ -133,7 +133,11 @@ export {
   type SearchFieldProps,
   type SearchFieldVariant,
 } from './controls/SearchField.tsx';
-export { SecondaryButton, type SecondaryButtonProps } from './controls/SecondaryButton.tsx';
+export {
+  SecondaryButton,
+  type SecondaryButtonProps,
+  type SecondaryButtonVariant,
+} from './controls/SecondaryButton.tsx';
 export {
   SegmentedControl,
   type SegmentedControlProps,
@@ -182,6 +186,7 @@ export {
   type StateTitleProps,
 } from './misc/StateText.tsx';
 export { StatusChip, type StatusChipProps, type StatusChipVariant } from './misc/StatusChip.tsx';
+export { Toast, type ToastAction, type ToastProps } from './misc/Toast.tsx';
 // ── navigation/ ──────────────────────────────────────────────────────────────────────────────
 export {
   AppHeader,

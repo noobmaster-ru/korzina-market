@@ -27,6 +27,15 @@ export interface SortSearch {
   sort?: Sort | undefined;
 }
 
+export interface SupplierFilterSearch {
+  /**
+   * Фильтр поставщиков [9315]: корневые категории через запятую, `?categories=<id>,<id>`
+   * (как у API, §6.2). Нет — все поставщики. Попадает сюда по кнопке «Применить» (§19 п. 34)
+   * и живёт в адресе, как `?sort=`: «назад» со страницы поставщика возвращает тот же фильтр.
+   */
+  categories?: string | undefined;
+}
+
 /** Роутер превращает `?q=123` и `?q=true` в число и boolean — возвращаем строку. */
 function toText(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -50,4 +59,21 @@ export function validateQuerySearch(search: Record<string, unknown>): QuerySearc
 export function validateSortSearch(search: Record<string, unknown>): SortSearch {
   const sort = toText(search.sort);
   return { sort: SORTS.find((known) => known === sort) };
+}
+
+/**
+ * `?categories=`: id через запятую, без пустых и повторов. Какие из них — действующие корневые
+ * категории, решает экран по дереву bootstrap: устаревшая ссылка не должна давать 400.
+ */
+export function validateSupplierFilterSearch(
+  search: Record<string, unknown>,
+): SupplierFilterSearch {
+  const ids = filterCategoryIds(toText(search.categories));
+  return { categories: ids.length > 0 ? ids.join(',') : undefined };
+}
+
+/** id категорий фильтра из `?categories=`. */
+export function filterCategoryIds(categories: string | undefined): string[] {
+  if (categories === undefined) return [];
+  return [...new Set(categories.split(',').map((id) => id.trim()))].filter((id) => id !== '');
 }

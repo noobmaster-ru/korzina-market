@@ -30,3 +30,9 @@ export {
   type HomeSearchContent,
 } from './home/HomeScreen.tsx';
 export { ProductScreen, type ProductScreenProps } from './product/ProductScreen.tsx';
+export {
+  type SupplierHeader,
+  SupplierScreen,
+  type SupplierScreenProps,
+} from './suppliers/SupplierScreen.tsx';
+export { SuppliersScreen, type SuppliersScreenProps } from './suppliers/SuppliersScreen.tsx';

@@ -4,6 +4,7 @@ import type {
   CategoryNodeDto,
   PhotoDto,
   ProductCardDto,
+  SupplierDto,
   TileDto,
 } from '@tema/contracts';
 
@@ -61,13 +62,31 @@ export function product(
   } satisfies ProductCardDto;
 }
 
+/** Поставщик списка [9314]: аватар — пресет `supplier-thumb` (квадрат). */
+export function supplier(n: number, name: string, extra: Partial<SupplierDto> = {}) {
+  return {
+    id: uuid(700 + n),
+    name,
+    description: null,
+    avatar: photo(`s${n}`),
+    ...extra,
+  } satisfies SupplierDto;
+}
+
 export interface BootOptions {
   access?: AccessStateName;
   favorites?: string[];
+  /** Избранные поставщики (только с доступом, §6.2). */
+  favoriteSuppliers?: string[];
   currency?: 'RUB' | 'KZT';
 }
 
-export function boot({ access = 'trial', favorites = [], currency = 'RUB' }: BootOptions = {}) {
+export function boot({
+  access = 'trial',
+  favorites = [],
+  favoriteSuppliers = [],
+  currency = 'RUB',
+}: BootOptions = {}) {
   const until = access === 'inactive' ? null : new Date(Date.now() + 86_400_000).toISOString();
   return {
     session: { token: 'test-session', expires_at: new Date(Date.now() + 86_400_000).toISOString() },
@@ -94,10 +113,10 @@ export function boot({ access = 'trial', favorites = [], currency = 'RUB' }: Boo
     },
     favorites: {
       products: favorites.length,
-      suppliers: 0,
-      total: favorites.length,
+      suppliers: favoriteSuppliers.length,
+      total: favorites.length + favoriteSuppliers.length,
       product_ids: favorites,
-      supplier_ids: [],
+      supplier_ids: favoriteSuppliers,
     },
     catalog: { version: 1, tiles: TILES, categories: CATEGORIES },
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },

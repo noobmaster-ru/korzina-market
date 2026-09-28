@@ -5,7 +5,7 @@ import { ProductCard, ProductCardCompact } from '@tema/ui';
 import { type MouseEvent, type ReactNode, useCallback } from 'react';
 import { useBootstrap } from '../api/bootstrap.ts';
 import { productQuery, useApi } from '../api/catalog.ts';
-import { useProductFavorites } from '../favorites/product-favorites.ts';
+import { useProductFavorites } from '../favorites/favorites.ts';
 import { formatPrice } from '../format.ts';
 import type { Tab } from '../navigation/tabs.ts';
 import { PRODUCT_TEXTS } from '../texts.ts';

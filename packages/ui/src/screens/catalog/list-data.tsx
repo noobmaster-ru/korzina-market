@@ -130,8 +130,9 @@ const ROW3_REASON =
 /**
  * Маски фото третьего ряда (с `top`): как у фото с фикстурой — открыты рамка, углы, сердце и
  * бейджи ± 6; `hot` — Hot у левой карточки (слева 8,33, сверху 8,67 от внешнего края фото).
+ * `reason` — для ряда под нав-баром другого экрана (второй ряд страницы поставщика 9317).
  */
-export function row3Masks(top: number, hot: boolean): Masks {
+export function row3Masks(top: number, hot: boolean, reason = ROW3_REASON): Masks {
   const photo = (x: number) => ({ x, y: top, width: 180, height: 219.67, radius: 16 });
   const heart = (x: number) => ({ x: x + 180 - 9 - 35.67, y: top + 9, size: 35.67, ring: 0 });
   const cards: PhotoOverlays[] = [10, 200].map((x) => ({
@@ -143,5 +144,5 @@ export function row3Masks(top: number, hot: boolean): Masks {
         ? [{ x: x + 8.33, y: top + 8.67, width: 62.67, height: 25.67, radius: 12.83 }]
         : [],
   }));
-  return cards.flatMap((overlays) => photoMasks(overlays, ROW3_REASON));
+  return cards.flatMap((overlays) => photoMasks(overlays, reason));
 }

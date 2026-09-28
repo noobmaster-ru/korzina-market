@@ -3,9 +3,11 @@ import { createMemoryHistory, isNotFound } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
 import type { ApiClient } from '../src/api/client.ts';
 import {
+  filterCategoryIds,
   validateQuerySearch,
   validateSheetSearch,
   validateSortSearch,
+  validateSupplierFilterSearch,
 } from '../src/navigation/search.ts';
 import { isTab, parseTabParams, TABS } from '../src/navigation/tabs.ts';
 import { createAppRouter } from '../src/router.ts';
@@ -53,6 +55,17 @@ describe('search-параметры', () => {
     expect(validateSortSearch({ sort: 'new' })).toEqual({ sort: undefined });
     expect(validateSortSearch({ sort: 'cheap' })).toEqual({ sort: undefined });
     expect(validateSortSearch({})).toEqual({ sort: undefined });
+  });
+
+  it('?categories= — фильтр поставщиков: id через запятую, без пустых и повторов (§19 п. 34)', () => {
+    expect(validateSupplierFilterSearch({ categories: 'a,b' })).toEqual({ categories: 'a,b' });
+    expect(validateSupplierFilterSearch({ categories: 'a,,b,a, ' })).toEqual({
+      categories: 'a,b',
+    });
+    expect(validateSupplierFilterSearch({ categories: ',' })).toEqual({ categories: undefined });
+    expect(validateSupplierFilterSearch({})).toEqual({ categories: undefined });
+    expect(filterCategoryIds('a,b')).toEqual(['a', 'b']);
+    expect(filterCategoryIds(undefined)).toEqual([]);
   });
 });
 

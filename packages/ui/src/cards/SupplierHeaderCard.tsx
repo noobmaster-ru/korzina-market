@@ -3,6 +3,7 @@
 // на экране, имя — заголовок страницы (h1).
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
+import type { CarouselPhoto } from '../lib/photo.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
 import { BackPill } from '../navigation/BackPill.tsx';
 import { SupplierAvatar } from './SupplierAvatar.tsx';
@@ -12,8 +13,11 @@ export interface SupplierHeaderCardProps extends Omit<ComponentProps<'section'>,
   name: ReactNode;
   /** Описание поставщика; нет — блока нет. */
   description?: ReactNode;
-  /** Аватар (пресет `supplier-hero`, §5.4); нет — плейсхолдер `store`. */
-  avatarSrc?: string | null;
+  /**
+   * Аватар (пресет `supplier-hero`, §5.4): адрес или источники `<picture>`; нет — плейсхолдер
+   * `store`. Шапка — первый экран страницы: картинка грузится сразу (§5.3).
+   */
+  avatarSrc?: CarouselPhoto | null;
   /** Пропорции аватара, ширина / высота (`avatar {w, h}`, §6.2); не задано — как на 9317. */
   avatarAspectRatio?: number;
   /** Подпись пилюли (TEXTS.md): «Назад». */
@@ -60,7 +64,7 @@ export function SupplierHeaderCard({
       {/* Аватар 94,33–164,33 — на 18 ниже пилюли (низ 76,33). Имя — по центру аватара по высоте
           (блок 2 строк 107,1–151,1 при центре аватара 129,33), глифы с x 97,67: зазор 14. */}
       <div className="mt-18 flex w-full items-center gap-14">
-        <SupplierAvatar src={avatarSrc} shape="portrait" aspectRatio={avatarAspectRatio} />
+        <SupplierAvatar src={avatarSrc} priority shape="portrait" aspectRatio={avatarAspectRatio} />
         {/* Имя `type-supplier-page-name` 21,33/900/22 — замер (в §12.5 `title-md` 20/900: cap
             14,67 против 14,1 — JSDoc токена), [уточнить]. Шаг строк 22 (базовые линии 125,33 /
             147,33), `text-primary`. */}

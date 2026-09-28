@@ -20,6 +20,26 @@ describe('SupplierAvatar', () => {
     expect(root.querySelector('svg')).toBeNull();
   });
 
+  it('источники <picture> — AVIF, затем WebP (§5.3); лениво, первый экран — сразу', () => {
+    const photo = {
+      src: '/img/a.webp',
+      srcSet: '/img/a@2x.webp 2x, /img/a@3x.webp 3x',
+      sources: [
+        { type: 'image/avif', srcSet: '/img/a@2x.avif 2x, /img/a@3x.avif 3x' },
+        { type: 'image/webp', srcSet: '/img/a@2x.webp 2x, /img/a@3x.webp 3x' },
+      ],
+    };
+    const { container, rerender } = render(<SupplierAvatar src={photo} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.dataset.state).toBe('image');
+    const types = [...root.querySelectorAll('picture source')].map((s) => s.getAttribute('type'));
+    expect(types).toEqual(['image/avif', 'image/webp']);
+    expect(root.querySelector('img')?.getAttribute('loading')).toBe('lazy');
+    rerender(<SupplierAvatar src={photo} priority />);
+    expect(root.querySelector('img')?.getAttribute('loading')).toBe('eager');
+    expect(root.querySelector('img')?.getAttribute('fetchpriority')).toBe('high');
+  });
+
   it('портрет по умолчанию — пропорции 9317, 49,67×70 с рамкой; подпись картинки — пропсом', () => {
     const { container } = render(<SupplierAvatar src="/p.png" shape="portrait" alt="ISMAT" />);
     const root = container.firstElementChild as HTMLElement;

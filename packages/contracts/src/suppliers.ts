@@ -46,7 +46,7 @@ export const SUPPLIER_FILTER_MAX_CATEGORIES = 50;
 
 /**
  * `?categories=<id,…>`: корневые категории через запятую (или повтором параметра). Логика
- * ИЛИ, применяется сразу (§19 п. 34). Пусто — все поставщики. Порядок: `sort_order`, имя
+ * ИЛИ (§19 п. 34). Пусто — все поставщики. Порядок: `sort_order`, имя
  * (§19 п. 36).
  */
 export const supplierCategoriesQuerySchema = z.preprocess((value) => {

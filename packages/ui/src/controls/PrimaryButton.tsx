@@ -1,14 +1,18 @@
-// PrimaryButton (PLAN §12.1, §12.3, §12.7): синяя кнопка с белым текстом. Два варианта:
-// «Фильтры» в FilterCard [9314] и «Оформить подписку» в SubscribeCard [9326]; тот же стиль —
-// у кнопок способов оплаты в PaywallSheet (§12.7). Ширина — по содержимому; растянуть на
-// ширину родителя можно снаружи (`className="w-full"`: своей ширины у кнопки нет).
+// PrimaryButton (PLAN §12.1, §12.3, §12.7): синяя кнопка с белым текстом. Варианты: «Фильтры»
+// в FilterCard [9314], «Оформить подписку» в SubscribeCard [9326] (тот же стиль — у кнопок
+// способов оплаты в PaywallSheet, §12.7) и «Применить» в шторке «Категории» (скриншота нет,
+// решение заказчика 28.09.2026). Ширина — по содержимому; растянуть на ширину родителя можно
+// снаружи (`className="w-full"`: своей ширины у кнопки нет).
 import { iconStroke, icons } from '@tema/ui-tokens';
 import { SlidersHorizontal } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
 
-/** filter — «Фильтры» с иконкой [9314]; cta — «Оформить подписку» [9326]. */
-export type PrimaryButtonVariant = 'filter' | 'cta';
+/**
+ * filter — «Фильтры» с иконкой [9314]; cta — «Оформить подписку» [9326]; sheet — «Применить»
+ * внизу шторки (без иконки).
+ */
+export type PrimaryButtonVariant = 'filter' | 'cta' | 'sheet';
 
 export interface PrimaryButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
   /** Текст кнопки (TEXTS.md): «Фильтры», «Оформить подписку». */
@@ -40,6 +44,12 @@ const VARIANTS = {
   // Поля 17 / 17,5: глиф с 44,67, правый край рамки — 229.
   cta: {
     box: 'h-47 rounded-cta recipe-cta pr-[17.5px] pl-[17px] type-cta',
+    icon: false,
+  },
+  // «Применить» в шторке «Категории»: скриншота нет [уточнить] — геометрия и рецепт «Фильтров»
+  // (h 48, r ≈17, `recipe-button-primary`, `type-btn-primary`) без иконки, поля 16.
+  sheet: {
+    box: 'h-48 rounded-button-primary recipe-button-primary px-16 type-btn-primary',
     icon: false,
   },
 } as const satisfies Record<PrimaryButtonVariant, { box: string; icon: boolean }>;

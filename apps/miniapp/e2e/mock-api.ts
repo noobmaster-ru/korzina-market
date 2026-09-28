@@ -9,6 +9,8 @@ import type {
   ProductDetailDto,
   ProductPage,
   SupplierContactsResponse,
+  SupplierDto,
+  SupplierPage,
   TileDto,
 } from '@tema/contracts';
 
@@ -116,6 +118,37 @@ export const FOUND = Array.from({ length: 12 }, (_, i) => product(10 + i, `Шт�
 
 /** Поставщик товаров мока и его контакт [9302, 9303]. */
 export const SUPPLIER = { id: uuid(701), name: 'Женская и мужская одежда' };
+
+/**
+ * Список поставщиков [9314] длиннее двух экранов и двух страниц: 45 строк, страницы по 30 (§6.2) —
+ * проверка виртуализации и подгрузки. Первый — поставщик товаров мока; у каждого третьего
+ * описание, у каждого пятого нет аватара [9316]. «Женщинам» в фильтре — только первые пять.
+ */
+export const SUPPLIERS: SupplierDto[] = Array.from({ length: 45 }, (_, i) => ({
+  id: i === 0 ? SUPPLIER.id : uuid(702 + i),
+  name: i === 0 ? SUPPLIER.name : `Поставщик ${i + 1}`,
+  description: i % 3 === 0 ? 'Прямой поставщик ТК Садовод' : null,
+  avatar: i % 5 === 4 ? null : photo(`s${i}`),
+}));
+const SUPPLIERS_PAGE = 30;
+
+function suppliersPage(url: URL): SupplierPage {
+  const categories = url.searchParams.get('categories');
+  const list =
+    categories === null ? SUPPLIERS : categories.includes(WOMEN) ? SUPPLIERS.slice(0, 5) : [];
+  const start = Number(url.searchParams.get('cursor') ?? 0);
+  const end = start + SUPPLIERS_PAGE;
+  return {
+    items: list.slice(start, end),
+    next_cursor: end < list.length ? String(end) : null,
+  };
+}
+
+/** Шапка страницы поставщика [9317]: портрет `supplier-hero`. */
+function supplierDetail(id: string): SupplierDto | undefined {
+  const found = SUPPLIERS.find((item) => item.id === id);
+  return found && { ...found, avatar: { ...photo(`hero-${id}`), width: 143, height: 204 } };
+}
 export const CONTACTS: SupplierContactsResponse = {
   contacts: [{ type: 'telegram', value: 'https://t.me/saladin113' }],
 };
@@ -207,17 +240,29 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
           const detail = productDetail(url.pathname.split('/').at(-1) ?? '');
           if (detail) return json(detail);
         }
-        if (url.pathname === `/api/v1/suppliers/${SUPPLIER.id}/contacts`) {
+        if (
+          url.pathname.startsWith('/api/v1/suppliers') ||
+          url.pathname.startsWith('/api/v1/favorites/suppliers/')
+        ) {
           // Без доступа — 402 с данными шторки оплаты (§6.2, правило paywall 5).
-          return options.access === 'inactive'
-            ? json(
-                {
-                  error: { code: 'payment_required', message: 'Нужна подписка' },
-                  paywall: bootstrap(options).payments,
-                },
-                402,
-              )
-            : json(CONTACTS);
+          if (options.access === 'inactive') {
+            return json(
+              {
+                error: { code: 'payment_required', message: 'Нужна подписка' },
+                paywall: bootstrap(options).payments,
+              },
+              402,
+            );
+          }
+          if (url.pathname === '/api/v1/suppliers') return json(suppliersPage(url));
+          if (url.pathname.startsWith('/api/v1/favorites/suppliers/')) {
+            return json({ products: 0, suppliers: request.method() === 'PUT' ? 1 : 0, total: 1 });
+          }
+          const [, , , , id, part] = url.pathname.split('/');
+          if (part === 'contacts' && id === SUPPLIER.id) return json(CONTACTS);
+          if (part === 'products') return json(page(LIST));
+          const detail = supplierDetail(id ?? '');
+          if (part === undefined && detail) return json(detail);
         }
         if (url.pathname.startsWith('/api/v1/favorites/products/')) {
           return json({ products: 1, suppliers: 0, total: 1 });

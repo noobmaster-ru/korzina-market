@@ -23,6 +23,11 @@ export const SupplierContactsSheet = lazy(() =>
   loadSheets().then((sheets) => ({ default: sheets.SupplierContactsSheet })),
 );
 
+/** Шторка «Категории» — фильтр поставщиков [9315]. */
+export const CategoryPickerSheet = lazy(() =>
+  loadSheets().then((sheets) => ({ default: sheets.CategoryPickerSheet })),
+);
+
 /** Шторка оплаты [решение 11]. */
 export const PaywallSheet = lazy(() =>
   loadSheets().then((sheets) => ({ default: sheets.PaywallSheet })),

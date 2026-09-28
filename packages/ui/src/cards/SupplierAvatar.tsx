@@ -6,13 +6,19 @@ import { type IconSpec, iconStroke, icons } from '@tema/ui-tokens';
 import { Store } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { cx } from '../lib/cx.ts';
+import { type CarouselPhoto, PhotoImage } from '../lib/photo.tsx';
 
 /** square — строка списка; portrait — страница поставщика. */
 export type SupplierAvatarShape = 'square' | 'portrait';
 
 export interface SupplierAvatarProps extends Omit<ComponentProps<'span'>, 'children'> {
-  /** URL картинки (пресет imgproxy, §5.4). Нет картинки — плейсхолдер `store`. */
-  src?: string | null;
+  /**
+   * Картинка (пресет imgproxy, §5.4): адрес или источники `<picture>` — AVIF, затем WebP (§5.3,
+   * `PhotoImage`). Нет картинки — плейсхолдер `store`.
+   */
+  src?: CarouselPhoto | null;
+  /** Первый экран (§5.3: «для первых 4–6»): `eager` и `fetchpriority=high`; иначе `lazy`. */
+  priority?: boolean;
   /**
    * Подпись картинки. По умолчанию пустая: рядом всегда стоит имя поставщика, и аватар —
    * декоративный (скринридер не повторяет имя дважды).
@@ -47,6 +53,7 @@ const PORTRAIT_DEFAULT_RATIO = 143 / 204;
 export function SupplierAvatar({
   src,
   alt = '',
+  priority = false,
   shape = 'square',
   aspectRatio,
   className,
@@ -96,7 +103,7 @@ export function SupplierAvatar({
       {...props}
     >
       {src ? (
-        <img src={src} alt={alt} className="size-full object-cover" decoding="async" />
+        <PhotoImage photo={src} alt={alt} priority={priority} className="size-full object-cover" />
       ) : (
         // `store` 24 со штрихом 2 (§12.6; замер 9316: глиф 49–71 × с 611, штрих 2), по центру
         // фото: центр 60 / 622 при фото 26–94,33 × 587,67–656.

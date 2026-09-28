@@ -14,6 +14,12 @@ export interface ShellContextValue {
    * ссылке) — к родителю с заменой записи (`parentPath`).
    */
   back: () => void;
+  /**
+   * Шторка оплаты поверх текущего экрана (§5.1, решение 11): `?sheet=payment` к адресу экрана
+   * заменой записи — шторка — состояние экрана, не шаг истории. Так её открывают закрытые разделы
+   * без доступа: плитка «Поставщики», ответ 402 (правило paywall 5).
+   */
+  openPaywall: () => void;
 }
 
 const ShellContext = createContext<ShellContextValue | null>(null);

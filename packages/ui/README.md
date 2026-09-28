@@ -32,15 +32,17 @@ src/
                       отложенной загрузки (Base UI Drawer не в чанке маршрута, PLAN §5.3)
   misc/               Badge (nav / tab / hero), Chip, StatusChip, LabelChip, ImportantPill,
                       HotBadge, DiscountBadge (+ discountTone, discountLabel), OldPrice, EmptyState,
-                      Skeleton, InfoPlaque, StateText (StateTitle, StateDesc)
+                      Skeleton, InfoPlaque, StateText (StateTitle, StateDesc), Toast
   screens/            экранные шаблоны (раздел «Экраны»), вход для приложения — index.ts
                       (`@tema/ui/screens`): _layout/ — каркас
                       (TabScreen, ProductResults — сетка товаров или текст состояния,
                       SearchContent — поиск на месте) и хелперы историй (ScreenStory,
                       screen-visual.ts); <группа>/<Экран>.tsx + истории (catalog: CatalogScreen,
-                      CategoryScreen, ProductListScreen)
+                      CategoryScreen, ProductListScreen; suppliers: SuppliersScreen, SupplierScreen)
   _fixtures/          только для историй: reference.ts (REF_BRAND), masks.ts (общие маски сверки),
-                      hot-9326.tsx (карусель «Горячих» 9326 — HotOffersCard и главная)
+                      hot-9326.tsx (карусель «Горячих» 9326 — HotOffersCard и главная),
+                      suppliers-9315.tsx (окружение шторки «Категории» 9315 — CategoryPickerSheet
+                      и экран «Поставщики»)
 test/                 юнит-тесты компонентов (happy-dom + Testing Library)
 .storybook/           main.ts — Vite + Tailwind; preview.tsx — кадр 390×718,67 и параметр visual
 visual/

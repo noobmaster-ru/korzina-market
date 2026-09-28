@@ -10,6 +10,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { FavoriteButton } from '../controls/FavoriteButton.tsx';
 import { cx } from '../lib/cx.ts';
+import type { CarouselPhoto } from '../lib/photo.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
 import { SupplierAvatar } from './SupplierAvatar.tsx';
 
@@ -53,8 +54,10 @@ export interface SupplierRowProps extends Omit<ComponentProps<'li'>, 'children'>
   name: ReactNode;
   /** Описание: до 2 строк + …; у большинства поставщиков его нет. */
   description?: ReactNode;
-  /** Аватар (пресет imgproxy); нет — плейсхолдер `store`. */
-  avatarSrc?: string | null;
+  /** Аватар (пресет `supplier-thumb`): адрес или источники `<picture>`; нет — плейсхолдер `store`. */
+  avatarSrc?: CarouselPhoto | null;
+  /** Строка первого экрана: аватар грузится сразу и с высоким приоритетом (§5.3). */
+  avatarPriority?: boolean;
   /** В избранном: сердце залито `favorite` [9322]. */
   favorite: boolean;
   /**
@@ -71,6 +74,7 @@ export function SupplierRow({
   name,
   description,
   avatarSrc,
+  avatarPriority,
   favorite,
   favoriteLabel,
   onFavoriteChange,
@@ -96,7 +100,7 @@ export function SupplierRow({
         // недопустима).
         className="flex min-w-0 flex-1 items-center gap-[11.67px] self-stretch text-left pressable"
       >
-        <SupplierAvatar src={avatarSrc} shape="square" />
+        <SupplierAvatar src={avatarSrc} priority={avatarPriority} shape="square" />
         {/* Блок текста — по центру аватара, но без описания под именем остаётся пустое место
             8,5: cap имени в 2 строки — на 16 ниже верха рамки аватара (9314: 336,33 / 432,33;
             9316: 314,67 / 410,67), в 1 строку — на 25 (9316: VIBESHOP 35,67), то есть блок на

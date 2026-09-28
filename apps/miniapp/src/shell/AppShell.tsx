@@ -65,7 +65,15 @@ export function AppShell() {
         void navigate({ href: parentPath(entry.pathname), replace: true });
       }
     };
-    return { selectTab, back };
+    const openPaywall = () => {
+      const { active, entries } = latest.current;
+      const entry = active === undefined ? undefined : entries[active];
+      if (entry === undefined) return;
+      // Адрес экрана без шторки (tab-state.ts) + `sheet=payment`: другие шторки она заменяет.
+      const separator = entry.href.includes('?') ? '&' : '?';
+      void navigate({ href: `${entry.href}${separator}sheet=payment`, replace: true });
+    };
+    return { selectTab, back, openPaywall };
   }, [navigate, router]);
 
   return (

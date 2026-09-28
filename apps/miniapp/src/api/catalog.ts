@@ -36,20 +36,30 @@ export function hotProductsQuery(api: ApiClient) {
   });
 }
 
-/** Страницы товаров по 30 (keyset, §6.2): курсор следующей — в ответе. */
+/** Страницы списка по 30 (keyset, §6.2): курсор следующей — в ответе, `null` — последняя. */
+export function keysetPages<TPage extends { next_cursor: string | null }>(
+  queryKey: readonly unknown[],
+  path: string,
+  params: Record<string, string | undefined>,
+  api: ApiClient,
+) {
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam, signal }) =>
+      api.request<TPage>(apiPath(path, { ...params, cursor: pageParam }), { signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+
+/** Страницы товаров по 30. */
 function productPages(
   queryKey: readonly unknown[],
   path: string,
   params: Record<string, string>,
   api: ApiClient,
 ) {
-  return infiniteQueryOptions({
-    queryKey,
-    queryFn: ({ pageParam, signal }) =>
-      api.request<ProductPage>(apiPath(path, { ...params, cursor: pageParam }), { signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.next_cursor ?? undefined,
-  });
+  return keysetPages<ProductPage>(queryKey, path, params, api);
 }
 
 /** Поиск на месте [9319]: товары по релевантности, страницы по 30 (keyset, §6.2). */
