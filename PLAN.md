@@ -762,10 +762,10 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `gradient-surface-tint` | `linear-gradient(135deg, #FEFFFF, #F0F8FE)` (профиль, валюта) |
 | `gradient-surface-button` | `linear-gradient(135deg, #F9FBFD, #EDF2F9)` (кнопки поставщика) |
 | `gradient-contact-row` | `linear-gradient(135deg, #F6F8FD, #EDF2F9)`; рамка 1px по сторонам: верх `#FAFCFE`, право `#FDFDFE`, низ `#FCFDFE`, лево `#F8F9FC`; под верхом строка `rgba(255,255,255,.6)`; тень ≈`shadow-card` (замер этапа 2, 9303; рамки и тени не было) [уточнить] |
-| `gradient-tab-inactive` | `linear-gradient(145deg, #FFFFFE, #E2F0FD)`; под белой рамкой строка `rgba(255,255,255,.9)`, линия фаски `#DCE9F6`, тень `shadow-input` (замер этапа 2, 9295, 9321; было `linear-gradient(180deg, #FFFFFF, #F3F8FE)`) |
+| `gradient-tab-inactive` | `linear-gradient(145deg, #FFFFFE, #E2F0FD)`; под белой рамкой строка `rgba(255,255,255,.9)`, линия фаски `#DCE9F6`, тень `shadow-tab-inactive` (замер этапа 2, 9295, 9321; было `linear-gradient(180deg, #FFFFFF, #F3F8FE)`) |
 | `gradient-label-chip` | `linear-gradient(90deg, #FAFBFD, #F0F3FA)` (замер этапа 2, 9302; было `#FDFEFD, #F1F4FA`) |
 | `gradient-sheet` | полупрозрачный: `linear-gradient(180deg, rgba(248,248,249,.97), rgba(245,246,246,.955) 26%, rgba(241,243,243,.95) 45%, rgba(234,237,240,.95))`. Над подложкой даёт прежний `#F5F5F6 → #E5E8EC`, над незатемнённым списком 9315 — `#F8F8F9 → #ECEEF3`. Рамка 1px `#FBFCFC` по верху и бокам, под ней строка `#FEFEFE` (замер этапа 2, 9303, 9315, 9320; было непрозрачный `linear-gradient(180deg, #F5F5F6, #ECEEEF 45%, #E5E8EC)`) |
-| `nav-bg` | `linear-gradient(to bottom right, rgba(255,255,255,.95), rgba(248,251,255,.95))`, **без blur**: текст под баром резкий, пропускает ≈5%. Линия фаски `#E4EAF2` (замер этапа 2, 9295, 9296, 9321, 9322; было `linear-gradient(180deg, rgba(253,253,254,.95), rgba(246,248,253,.95))`) |
+| `nav-bg` | `linear-gradient(to bottom right, rgba(255,255,255,.975), rgba(248,251,255,.975))`, **без blur**: текст под баром резкий, пропускает ≈2,5%. Линия фаски `#E4EAF2` (замер этапа 2, 9295, 9296, 9321, 9322; было `linear-gradient(180deg, rgba(253,253,254,.95), rgba(246,248,253,.95))`). α — замер этапа 3 по тексту под баром (9298, 9299: 2,1–2,8 %; было .95). По высоте пропускание растёт: у верхнего края < 1 % (9300), у нижнего ≈3,5–7 % (9294, 9300) [уточнить] |
 
 **Поверхности и линии**
 | Токен | Значение |
@@ -863,7 +863,8 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | Токен | Значение |
 |---|---|
 | `shadow-card` | `0 15px 30px rgba(20,40,80,.08)`. У конкурента тени карточек тяжелее: для многих карточек замер дал свои тени (таблица ниже) — пересмотреть `shadow-card` целиком [уточнить] |
-| `shadow-input` | `0 15px 30px -6px rgba(20,40,80,.09)`; также под неактивным табом [9295] |
+| `shadow-input` | `0 15px 36px -2px rgba(20,40,80,.12)` — поле поиска (замер этапа 3, 9297, 9328, 9299, 9295: под полем эталон темнее на 4–5 уровней, по бокам — на 2–4; было `0 15px 30px -6px rgba(20,40,80,.09)`) |
+| `shadow-tab-inactive` | `0 15px 30px -6px rgba(20,40,80,.09)` — под неактивным табом [9295] (прежняя `shadow-input`; на 9322 эталон темнее ещё на 5 уровней [уточнить]) |
 | `shadow-control` | `0 10px 16px rgba(20,40,80,.07)` |
 | `shadow-nav` | `0 20px 50px rgba(20,40,80,.08)` |
 | `shadow-photo` | `0 18px 36px rgba(20,40,80,.10)`, обрезается `overflow:hidden` колонки |

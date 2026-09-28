@@ -232,8 +232,9 @@ describe('градиенты и рецепты §12.1', () => {
       'linear-gradient(90deg, #2A9AFD, #3A9DFE 25%, #248FFD 50%, #2E92FA 75%, #147DFA)',
     );
     // Этап 2.2: диагональная заливка нав-бара, полупрозрачная шторка, стекло ♡, чипы шторки.
+    // Этап 3: α бара 0,975 — по тексту под баром [9298, 9299].
     expect(gradients.nav.base).toBe(
-      'linear-gradient(to bottom right, rgba(255, 255, 255, 0.95), rgba(248, 251, 255, 0.95))',
+      'linear-gradient(to bottom right, rgba(255, 255, 255, 0.975), rgba(248, 251, 255, 0.975))',
     );
     expect(gradients.sheet.base).toMatch(/^linear-gradient\(180deg, rgba\(248, 248, 249, 0\.97\)/);
     expect(gradients['favorite-btn-active'].base).toBe(
@@ -310,14 +311,17 @@ describe('тени §12.2', () => {
   it('значения по PLAN', () => {
     expect(shadows).toMatchObject({
       card: '0 15px 30px rgba(20, 40, 80, 0.08)',
-      input: '0 15px 30px -6px rgba(20, 40, 80, 0.09)',
       control: '0 10px 16px rgba(20, 40, 80, 0.07)',
       nav: '0 20px 50px rgba(20, 40, 80, 0.08)',
       photo: '0 18px 36px rgba(20, 40, 80, 0.1)',
       'glow-nav': '0 11px 22px rgba(10, 128, 251, 0.3)',
+      // Прежняя `shadow-input` PLAN осталась у неактивного таба [9295].
+      'tab-inactive': '0 15px 30px -6px rgba(20, 40, 80, 0.09)',
     });
-    // Замеры, расходящиеся с PLAN (JSDoc shadows.ts): 9295, 9314, 9294, 9326.
+    // Замеры, расходящиеся с PLAN (JSDoc shadows.ts): 9295, 9314, 9294, 9326; поле поиска —
+    // этап 3 (9297, 9328, 9299).
     expect(shadows).toMatchObject({
+      input: '0 15px 36px -2px rgba(20, 40, 80, 0.12)',
       'glow-tab': '0 17px 29px rgba(10, 128, 251, 0.3)',
       'glow-button-primary': '0 15px 27px rgba(10, 128, 251, 0.2)',
       'glow-badge': '0 8.5px 16px rgba(10, 128, 251, 0.3)',

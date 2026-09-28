@@ -10,8 +10,9 @@ export interface TabEntry {
    * Ключ экземпляра экрана — history-ключ перехода, который открыл этот путь. Меняется только
    * со сменой пути в табе: search — состояние экрана (запрос, сортировка, шторка), поэтому
    * правка `?q=` и возврат на таб не пересоздают экран. По этому же ключу помнится прокрутка
-   * (shell/scroll-memory.ts): «назад» возвращает history-ключ прежней записи, а с ним — и её
-   * позицию; новый переход на тот же путь — новый ключ, экран сверху.
+   * (shell/scroll-memory.ts): «назад» возвращает прежнюю запись истории, по её ключу находится
+   * прежний экземпляр (`TabsState.instances`), а с ним — и позиция; новый переход на тот же
+   * путь — новый ключ, экран сверху.
    */
   key: string;
   /** Маршрут экрана (`routeId` листового match). */
@@ -27,9 +28,15 @@ export interface TabsState {
   /** Активный таб. `undefined` — путь не принадлежит ни одному табу (экран «не найдено»). */
   active: Tab | undefined;
   entries: Readonly<Partial<Record<Tab, TabEntry>>>;
+  /**
+   * Ключ записи истории → ключ экземпляра экрана. Замена адреса (`?q=` с replace) даёт записи
+   * новый ключ, а экран тот же: «назад» на такую запись должен найти прежний экземпляр — с ним
+   * и его прокрутку (shell/scroll-memory.ts).
+   */
+  instances: Readonly<Record<string, string>>;
 }
 
-export const INITIAL_TABS_STATE: TabsState = { active: undefined, entries: {} };
+export const INITIAL_TABS_STATE: TabsState = { active: undefined, entries: {}, instances: {} };
 
 /** Разрешённое роутером место: листовой match и его location. */
 export interface ResolvedScreen {
@@ -70,13 +77,18 @@ export function applyScreen(state: TabsState, next: ResolvedScreen): TabsState {
   const current = state.entries[tab];
   const sameScreen =
     current !== undefined && current.pathname === next.pathname && current.routeId === next.routeId;
+  const key = sameScreen ? current.key : (state.instances[next.key] ?? next.key);
   const entry: TabEntry = {
-    key: sameScreen ? current.key : next.key,
+    key,
     routeId: next.routeId,
     pathname: next.pathname,
     params: next.params,
     search: next.search,
     href: `${next.pathname}${withoutSheet(next.searchStr)}`,
   };
-  return { active: tab, entries: { ...state.entries, [tab]: entry } };
+  return {
+    active: tab,
+    entries: { ...state.entries, [tab]: entry },
+    instances: key === next.key ? state.instances : { ...state.instances, [next.key]: key },
+  };
 }

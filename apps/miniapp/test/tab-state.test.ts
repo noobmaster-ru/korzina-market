@@ -118,6 +118,17 @@ describe('applyScreen', () => {
     expect(state.entries.catalog?.key).toBe('k1');
   });
 
+  it('замена адреса (?q= с replace) — новый ключ записи, «назад» на неё находит тот же экран', () => {
+    const state = go(
+      at('/home', 'k1'),
+      at('/home', 'k1b', { searchStr: '?q=abc', search: { q: 'abc' } }),
+      at('/home/p/1', 'k2', { routeId: '/$tab/p/$productId' }),
+      at('/home', 'k1b', { searchStr: '?q=abc', search: { q: 'abc' } }),
+    );
+    expect(state.instances).toEqual({ k1b: 'k1' });
+    expect(state.entries.home).toMatchObject({ key: 'k1', href: '/home?q=abc' });
+  });
+
   it('шторка не попадает в href таба', () => {
     const state = go(
       at('/catalog/p/1', 'k1', {

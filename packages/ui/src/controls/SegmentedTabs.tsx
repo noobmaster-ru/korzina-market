@@ -43,11 +43,12 @@ const ACTIVE = 'recipe-primary';
  * ней ещё строка белого (#FCFEFE на 77,33–78,33), снизу линия `tab-inactive-bevel-line` #DCE9F6
  * (128,33–129,33) — фаска темнее `bevel-line` и с бликом сверху: `inset-shadow-tab-inactive`
  * [уточнить]. Заливка `gradient-tab-inactive`. Под табом тень: страница темнее на 14 уровней
- * у низа таба (131) и на 5 — на 150, сбоку (8 px от края) — на 2; так ложится `shadow-input`
- * (§12.2 для табов тень не задаёт) [уточнить].
+ * у низа таба (131) и на 5 — на 150, сбоку (8 px от края) — на 2; так ложится прежняя
+ * `shadow-input` PLAN — токен `shadow-tab-inactive` (§12.2 для табов тень не задаёт; у поля
+ * поиска тень по замеру этапа 3 шире) [уточнить].
  */
 const INACTIVE = cx(
-  'border border-white bg-origin-border bg-tab-inactive shadow-input text-text-muted-strong',
+  'border border-white bg-origin-border bg-tab-inactive shadow-tab-inactive text-text-muted-strong',
   'inset-shadow-tab-inactive',
 );
 
