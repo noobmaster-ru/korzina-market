@@ -63,6 +63,7 @@
 | E2E Mini App (Playwright) | `pnpm --filter @tema/miniapp test:e2e`: dev-сервер Vite с моком Telegram и подменённым API (`apps/miniapp/e2e/mock-api.ts`), установленный Chrome, кадр 390×719 @3x |
 | Ретранслятор: локальный тест / проверка с VPS в РФ | `pnpm relay:test` / `infra/relay/check.sh` (ранбук — `infra/relay/README.md`) |
 | Секреты | `pnpm secrets edit\|encrypt\|decrypt\|rotate\|check <staging\|prod>` (порядок — `infra/secrets/README.md`) |
+| Проверка ключа S3 приложения (запись и удаление в `avatars/`) | `SOPS_AGE_KEY_FILE=<ключ age> sops exec-env infra/secrets/<env>.env 'node scripts/s3-check.ts <env>'` |
 | Образы | `docker build -f infra/docker/Dockerfile --target <api\|bot\|worker\|caddy> .` |
 | Деплой / откат | staging — автоматически из CI на push в `main`; prod — GitHub Actions → Deploy (workflow_dispatch). На сервере: `deploy.sh deploy\|rollback\|status\|infra` (ранбук — `infra/deploy/README.md`) |
 | Бэкапы | `infra/backup/selftest.sh` (локально), `sudo infra/backup/install.sh` (на хосте), восстановление — `infra/backup/RESTORE.md` |
