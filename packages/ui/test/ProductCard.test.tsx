@@ -91,6 +91,144 @@ describe('ProductCard', () => {
     expect(screen.getByRole('link', { name: '1 700 ₽ Рубашка' })).toBeTruthy();
   });
 
+  it('карусель — нативная прокрутка со snap: не в порядке Tab, точки — по позиции', () => {
+    const { container } = render(<ProductCard {...base} />);
+    const viewport = container.querySelector('.snap-x') as HTMLElement;
+    expect(viewport.tabIndex).toBe(-1);
+    expect(viewport.className).toContain('snap-mandatory');
+    // Раскладки в happy-dom нет: ширина слайда и прокрутка — вручную.
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 180 });
+    viewport.scrollLeft = 360;
+    fireEvent.scroll(viewport);
+    const dots = container.querySelectorAll('[data-size] [data-state]');
+    expect([...dots].map((dot) => (dot as HTMLElement).dataset.state)).toEqual([
+      'off',
+      'off',
+      'on',
+    ]);
+  });
+
+  it('мышь листает фото перетаскиванием, клик после него не открывает товар', () => {
+    const onOpen = vi.fn();
+    const { container } = render(<ProductCard {...base} onOpen={onOpen} />);
+    const viewport = container.querySelector('.snap-x') as HTMLElement;
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 180 });
+    viewport.setPointerCapture = vi.fn();
+    viewport.scrollTo = vi.fn();
+    const pointer = { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 };
+    fireEvent.pointerDown(viewport, { ...pointer, clientX: 150 });
+    fireEvent.pointerMove(viewport, { ...pointer, clientX: 90 });
+    expect(viewport.scrollLeft).toBe(60);
+    expect(viewport.dataset.dragging).toBe('');
+    fireEvent.pointerUp(viewport, { ...pointer, clientX: 90 });
+    // Сдвиг 60 из 180 — больше пятой части: доводка на следующее фото.
+    expect(viewport.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 180 }));
+    fireEvent.click(viewport);
+    expect(onOpen).not.toHaveBeenCalled();
+    // Нажатие без сдвига — обычный переход.
+    fireEvent.pointerDown(viewport, { ...pointer, clientX: 100 });
+    fireEvent.pointerUp(viewport, { ...pointer, clientX: 101 });
+    fireEvent.click(viewport);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('перетаскивание отменено (pointercancel, без координат) — к ближайшему фото', () => {
+    const { container } = render(<ProductCard {...base} />);
+    const viewport = container.querySelector('.snap-x') as HTMLElement;
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 180 });
+    viewport.setPointerCapture = vi.fn();
+    viewport.scrollTo = vi.fn();
+    const pointer = { pointerId: 3, pointerType: 'mouse', button: 0, buttons: 1 };
+    fireEvent.pointerDown(viewport, { ...pointer, clientX: 150 });
+    fireEvent.pointerMove(viewport, { ...pointer, clientX: 110 });
+    fireEvent.pointerCancel(viewport, { ...pointer, clientX: 0 });
+    // Сдвиг 40 из 180 — ближе к первому фото.
+    expect(viewport.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 0 }));
+  });
+
+  it('кнопку отпустили вне фото до перетаскивания — наведение мыши фото не листает', () => {
+    const { container } = render(<ProductCard {...base} />);
+    const viewport = container.querySelector('.snap-x') as HTMLElement;
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 180 });
+    viewport.setPointerCapture = vi.fn();
+    const mouse = { pointerId: 4, pointerType: 'mouse', button: 0 };
+    fireEvent.pointerDown(viewport, { ...mouse, buttons: 1, clientX: 150 });
+    // pointerup ушёл мимо фото; дальше мышь просто водят над ним.
+    fireEvent.pointerMove(viewport, { ...mouse, buttons: 0, clientX: 60 });
+    fireEvent.pointerMove(viewport, { ...mouse, buttons: 0, clientX: 20 });
+    expect(viewport.scrollLeft).toBe(0);
+    expect(viewport.dataset.dragging).toBeUndefined();
+  });
+
+  it('новое перетаскивание отменяет доводку прошлого: snap не включится посреди него', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<ProductCard {...base} />);
+      const viewport = container.querySelector('.snap-x') as HTMLElement;
+      Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 180 });
+      viewport.setPointerCapture = vi.fn();
+      viewport.scrollTo = vi.fn();
+      const pointer = { pointerId: 5, pointerType: 'mouse', button: 0, buttons: 1 };
+      fireEvent.pointerDown(viewport, { ...pointer, clientX: 150 });
+      fireEvent.pointerMove(viewport, { ...pointer, clientX: 100 });
+      fireEvent.pointerUp(viewport, { ...pointer, clientX: 100 });
+      fireEvent.click(viewport);
+      // Второе перетаскивание начинается до конца доводки первого.
+      vi.advanceTimersByTime(200);
+      fireEvent.pointerDown(viewport, { ...pointer, clientX: 150 });
+      fireEvent.pointerMove(viewport, { ...pointer, clientX: 100 });
+      vi.advanceTimersByTime(400);
+      expect(viewport.dataset.dragging).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('палец листает нативно: касание не перетаскивание, тап открывает товар', () => {
+    const onOpen = vi.fn();
+    const { container } = render(<ProductCard {...base} onOpen={onOpen} />);
+    const viewport = container.querySelector('.snap-x') as HTMLElement;
+    const touch = { pointerId: 2, pointerType: 'touch', button: 0 };
+    fireEvent.pointerDown(viewport, { ...touch, clientX: 150 });
+    fireEvent.pointerMove(viewport, { ...touch, clientX: 60 });
+    expect(viewport.scrollLeft).toBe(0);
+    fireEvent.click(viewport);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('priority — первое фото сразу и с высоким приоритетом, остальные лениво (§5.3)', () => {
+    const { container, rerender } = render(<ProductCard {...base} />);
+    const loading = () =>
+      [...container.querySelectorAll('img')].map((img) => img.getAttribute('loading'));
+    expect(loading()).toEqual(['lazy', 'lazy', 'lazy']);
+    rerender(<ProductCard {...base} priority />);
+    expect(loading()).toEqual(['eager', 'lazy', 'lazy']);
+    expect(container.querySelector('img')?.getAttribute('fetchpriority')).toBe('high');
+  });
+
+  it('фото с источниками — <picture>: AVIF, затем WebP (§5.3)', () => {
+    const { container } = render(
+      <ProductCard
+        {...base}
+        photos={[
+          {
+            src: '/p@2x.webp',
+            srcSet: '/p@2x.webp 2x, /p@3x.webp 3x',
+            sources: [
+              { type: 'image/avif', srcSet: '/p@2x.avif 2x, /p@3x.avif 3x' },
+              { type: 'image/webp', srcSet: '/p@2x.webp 2x, /p@3x.webp 3x' },
+            ],
+          },
+        ]}
+      />,
+    );
+    const types = [...container.querySelectorAll('picture source')].map((source) =>
+      source.getAttribute('type'),
+    );
+    expect(types).toEqual(['image/avif', 'image/webp']);
+    expect(container.querySelector('picture img')?.getAttribute('src')).toBe('/p@2x.webp');
+  });
+
   it('ref и className — на корень article', () => {
     const ref = createRef<HTMLElement>();
     const { container } = render(<ProductCard {...base} ref={ref} className="w-180" />);

@@ -27,6 +27,12 @@ test('без доступа — «Оформить подписку», «Гор�
 
   await page.getByRole('button', { name: 'Оформить подписку' }).click();
   await expect(page).toHaveURL(/\/home\?sheet=payment$/);
+  // Шторка оплаты (этап 3.8, заглушка до 5.5): тариф из данных старта.
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText(/499\s₽/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/home$/);
 });
 
 test('хедер сворачивается: полоса поиска закреплена сверху [9325]', async ({ page }) => {

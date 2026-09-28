@@ -94,3 +94,36 @@ describe('SupplierContactsSheet', () => {
     expect(onOpenContact).toHaveBeenCalledWith('telegram', 'https://t.me/saladin113');
   });
 });
+
+describe('SupplierContactsSheet: состояния', () => {
+  it('контакт не из Telegram — та же строка с типом в подписи [ждём скрин]', async () => {
+    const onOpenContact = vi.fn();
+    render(
+      <SupplierContactsSheet
+        defaultOpen
+        title="Контакты поставщика"
+        supplierName="Поставщик"
+        contacts={[{ type: 'website', label: 'website', value: 'https://shop.example.ru' }]}
+        onOpenContact={onOpenContact}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Контакты поставщика' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /website/ }));
+    expect(onOpenContact).toHaveBeenCalledWith('website', 'https://shop.example.ru');
+  });
+
+  it('текст состояния — вместо списка', async () => {
+    render(
+      <SupplierContactsSheet
+        defaultOpen
+        title="Контакты поставщика"
+        supplierName="Поставщик"
+        contacts={[]}
+        stateText="Не удалось загрузить."
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Контакты поставщика' });
+    expect(within(dialog).getByText('Не удалось загрузить.')).toBeTruthy();
+    expect(within(dialog).queryByRole('list')).toBeNull();
+  });
+});

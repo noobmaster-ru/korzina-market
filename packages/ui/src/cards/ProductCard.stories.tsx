@@ -33,6 +33,7 @@ import {
 } from '../../visual/fixtures-manifest/product.ts';
 import type { VisualParams } from '../../visual/harness/shared.ts';
 import { SegmentedTabs } from '../controls/SegmentedTabs.tsx';
+import type { CarouselPhoto } from '../lib/photo.tsx';
 import { ProductCard, ProductCardSkeleton } from './ProductCard.tsx';
 import { SupplierAction, SupplierActionsCard } from './SupplierBlock.tsx';
 
@@ -51,7 +52,9 @@ const meta = {
     dots: { control: 'inline-radio', options: ['sm', 'xs'] },
   },
   // Фикстуры без оверлеев эталона — до рендера: декоратор кадра ждёт уже готовые картинки.
-  loaders: [async ({ args }) => ({ erased: await erasedFixtureUrls(args.photos ?? []) })],
+  loaders: [
+    async ({ args }) => ({ erased: await erasedFixtureUrls(photoUrls(args.photos ?? [])) }),
+  ],
   render: (args, { loaded }) => (
     <ProductCard {...args} photos={erasedPhotos(args.photos, loaded)} />
   ),
@@ -65,9 +68,17 @@ const photos = (fixture: string, count: number) =>
   Array.from({ length: count }, () => `/fixtures/${fixture}.webp`);
 
 /** Адреса фикстур → стёртые загрузчиком (blob:). */
-function erasedPhotos(list: readonly string[], loaded: Record<string, unknown>): string[] {
+/** Адреса фото истории: фикстуры — строки (источников `<picture>` у историй нет). */
+function photoUrls(list: readonly CarouselPhoto[]): string[] {
+  return list.filter((photo): photo is string => typeof photo === 'string');
+}
+
+function erasedPhotos(
+  list: readonly CarouselPhoto[],
+  loaded: Record<string, unknown>,
+): CarouselPhoto[] {
   const map = (loaded.erased ?? {}) as Record<string, string>;
-  return list.map((url) => map[url] ?? url);
+  return list.map((photo) => (typeof photo === 'string' ? (map[photo] ?? photo) : photo));
 }
 
 /** Геометрия фото фикстуры на эталоне. */

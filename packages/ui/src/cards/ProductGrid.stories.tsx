@@ -17,8 +17,13 @@ import { ProductCard, ProductCardSkeleton } from './ProductCard.tsx';
 import { ProductGrid } from './ProductGrid.tsx';
 import { SupplierAction, SupplierActionsCard } from './SupplierBlock.tsx';
 
-type CardData = Omit<ComponentProps<typeof ProductCard>, 'favoriteLabel' | 'href' | 'favorite'> & {
+/** Фото историй — адреса фикстур (строки): их оверлеи стирает загрузчик. */
+type CardData = Omit<
+  ComponentProps<typeof ProductCard>,
+  'favoriteLabel' | 'href' | 'favorite' | 'photos'
+> & {
   favorite?: boolean;
+  photos: string[];
 };
 
 const meta = {

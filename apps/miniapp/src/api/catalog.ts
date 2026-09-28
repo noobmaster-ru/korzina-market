@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { rootRouteId, useRouteContext } from '@tanstack/react-router';
-import type { ProductPage } from '@tema/contracts';
+import type { CategoryResponse, ProductDetailDto, ProductPage, ProductSort } from '@tema/contracts';
 import type { ApiClient } from './client.ts';
 
 // Запросы каталога Mini App (PLAN §6.2). Контракты — только типами: рантайм @tema/contracts
@@ -36,13 +36,65 @@ export function hotProductsQuery(api: ApiClient) {
   });
 }
 
-/** Поиск на месте [9319]: товары по релевантности, страницы по 30 (keyset, §6.2). */
-export function searchQuery(api: ApiClient, q: string) {
+/** Страницы товаров по 30 (keyset, §6.2): курсор следующей — в ответе. */
+function productPages(
+  queryKey: readonly unknown[],
+  path: string,
+  params: Record<string, string>,
+  api: ApiClient,
+) {
   return infiniteQueryOptions({
-    queryKey: ['catalog', 'search', q],
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
-      api.request<ProductPage>(apiPath('/api/v1/search', { q, cursor: pageParam }), { signal }),
+      api.request<ProductPage>(apiPath(path, { ...params, cursor: pageParam }), { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+
+/** Поиск на месте [9319]: товары по релевантности, страницы по 30 (keyset, §6.2). */
+export function searchQuery(api: ApiClient, q: string) {
+  return productPages(['catalog', 'search', q], '/api/v1/search', { q }, api);
+}
+
+/**
+ * Экран категории [9298/9299]: подкатегории с миниатюрами (пресет `thumb`). «Все товары» —
+ * клиентская строка (@tema/contracts `categoryResponseSchema`).
+ */
+export function categoryQuery(api: ApiClient, id: string) {
+  return queryOptions({
+    queryKey: ['catalog', 'category', id],
+    queryFn: ({ signal }) =>
+      api.request<CategoryResponse>(`/api/v1/categories/${encodeURIComponent(id)}`, { signal }),
+  });
+}
+
+/**
+ * Товары подкатегории или «Все товары» корневой категории [9300] (сервер отдаёт товары всех её
+ * подкатегорий), сортировка [9320].
+ */
+export function categoryProductsQuery(api: ApiClient, id: string, sort: ProductSort) {
+  return productPages(
+    ['catalog', 'category-products', id, sort],
+    `/api/v1/categories/${encodeURIComponent(id)}/products`,
+    { sort },
+    api,
+  );
+}
+
+/** «Акции» [9318]: товары со старой ценой (§19 п. 31), сортировка [9320]. */
+export function promoProductsQuery(api: ApiClient, sort: ProductSort) {
+  return productPages(['catalog', 'promo', sort], '/api/v1/promo/products', { sort }, api);
+}
+
+/**
+ * Страница товара [9301, 9302]: фото галереи (пресет `gallery`), цены, описание, поставщик
+ * `{id, name}`. Грузится заранее по нажатию на карточку (§5.3, `usePrefetchProduct`).
+ */
+export function productQuery(api: ApiClient, id: string) {
+  return queryOptions({
+    queryKey: ['catalog', 'product', id],
+    queryFn: ({ signal }) =>
+      api.request<ProductDetailDto>(`/api/v1/products/${encodeURIComponent(id)}`, { signal }),
   });
 }

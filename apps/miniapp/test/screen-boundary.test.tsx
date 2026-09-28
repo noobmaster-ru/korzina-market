@@ -4,8 +4,8 @@ import { renderApp, unmountAll } from './render-app.tsx';
 
 // Упавший экран не роняет каркас: на его месте — текст ошибки, нав-бар и другие табы работают.
 
-vi.mock('../src/screens/PendingScreen.tsx', () => ({
-  PendingScreen: () => {
+vi.mock('../src/screens/catalog/CatalogPage.tsx', () => ({
+  CatalogPage: () => {
     throw new Error('экран упал');
   },
 }));

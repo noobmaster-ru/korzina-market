@@ -3,19 +3,33 @@
 // в «Акциях») и название до 2 строк. Эталоны: 9300 (сетка, Hot), 9318 (скидки, старая цена),
 // 9321 (сердца в избранном), 9317 (сетка поставщика), 9319 (поиск, карточки 178).
 // Ширину задаёт колонка сетки (ProductGrid), высота фото — от ширины.
-import type { ComponentProps, MouseEvent, ReactNode } from 'react';
+// Фото листаются нативной прокруткой со scroll-snap (PLAN §3 «Карусели», §5.3): Embla — только
+// в галерее товара, в сетке десятки её экземпляров нагружали бы главный поток.
+import {
+  type ComponentProps,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { FavoriteButton } from '../controls/FavoriteButton.tsx';
 import { cx } from '../lib/cx.ts';
+import { type CarouselPhoto, PhotoImage } from '../lib/photo.tsx';
 import { DiscountBadge } from '../misc/DiscountBadge.tsx';
 import { HotBadge } from '../misc/HotBadge.tsx';
 import { OldPrice } from '../misc/OldPrice.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
-import type { PhotoDotsSize } from './PhotoDots.tsx';
-import { PhotoCarousel } from './ProductGallery.tsx';
+import { PhotoDots, type PhotoDotsSize } from './PhotoDots.tsx';
 
 export interface ProductCardProps extends Omit<ComponentProps<'article'>, 'children'> {
-  /** Адреса фото (пресет imgproxy, §5.4). Пусто — заглушка. */
-  photos: readonly string[];
+  /**
+   * Фото (пресет imgproxy `card`, §5.4): адрес или источники `<picture>` — AVIF → WebP, 2x/3x
+   * (§5.3). Пусто — заглушка.
+   */
+  photos: readonly CarouselPhoto[];
   /** Название товара: до 2 строк + … (§12.3 `product-name`). */
   name: string;
   /** Отформатированная цена: «1 700 ₽» (валюту и формат задаёт приложение). */
@@ -37,6 +51,11 @@ export interface ProductCardProps extends Omit<ComponentProps<'article'>, 'child
   onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** С какого фото начать карусель, с нуля. */
   startIndex?: number;
+  /**
+   * Карточка первого экрана: первое фото `eager` и `fetchpriority=high` (§5.3: «для первых
+   * 4–6»). Остальные грузятся лениво.
+   */
+  priority?: boolean;
   /**
    * Вид точек: sm — сетки 9300, 9317, 9321; xs — «Акции» [9318], там точки мельче.
    * [уточнить] От чего зависит вид, по скриншотам не понять.
@@ -73,7 +92,8 @@ export function ProductCard({
   onToggleFavorite,
   href,
   onOpen,
-  startIndex,
+  startIndex = 0,
+  priority = false,
   dots = 'sm',
   className,
   ...props
@@ -101,12 +121,10 @@ export function ProductCard({
             PHOTO,
           )}
         >
-          <PhotoCarousel
-            // Фото — декор ссылки: её имя — цена и название, без повторов alt и ориентиров.
-            decorative
+          <SnapCarousel
             photos={photos}
-            alt={name}
             startIndex={startIndex}
+            priority={priority}
             dots={dots}
             dotsClassName={DOTS_POSITION[dots]}
           >
@@ -123,7 +141,7 @@ export function ProductCard({
                 className="absolute bottom-[7.67px] left-[7.33px] z-overlay"
               />
             )}
-          </PhotoCarousel>
+          </SnapCarousel>
         </div>
         <p
           className={cx(
@@ -173,6 +191,192 @@ export function ProductCard({
         className="absolute top-9 right-9 z-overlay"
       />
     </article>
+  );
+}
+
+/** Сдвиг мыши, после которого нажатие — перетаскивание, а не клик. */
+const DRAG_SLOP = 4;
+/** Доля ширины фото, после которой перетаскивание мышью листает на соседнее. */
+const DRAG_FLIP = 0.2;
+/** Предел доводки после перетаскивания: вдруг `scrollend` не придёт (WebKit). */
+const SETTLE_MS = 500;
+
+interface SnapCarouselProps {
+  photos: readonly CarouselPhoto[];
+  startIndex: number;
+  priority: boolean;
+  dots: PhotoDotsSize;
+  dotsClassName: string;
+  /** Оверлеи поверх фото: бейджи. */
+  children?: ReactNode;
+}
+
+/**
+ * Карусель фото карточки: горизонтальная прокрутка со scroll-snap по одному фото
+ * (`snap-mandatory` + `snap-always`), точки — по позиции прокрутки. Палец листает нативно;
+ * у мыши (web.telegram.org, Telegram Desktop) нативного свайпа нет — перетаскивание здесь же,
+ * клик после него не открывает товар. Фото — декор ссылки: `alt=""`, без ориентиров карусели
+ * и не в порядке Tab (имя ссылки — цена и название).
+ */
+function SnapCarousel({
+  photos,
+  startIndex,
+  priority,
+  dots,
+  dotsClassName,
+  children,
+}: SnapCarouselProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(startIndex);
+  const drag = useRef<{ pointerId: number; x: number; left: number } | null>(null);
+  /** Было перетаскивание — следующий клик не переход по ссылке. */
+  const dragged = useRef(false);
+  /** Отмена ожидания доводки прошлого перетаскивания (таймер и слушатель `scrollend`). */
+  const settling = useRef<(() => void) | null>(null);
+  const stopSettling = () => {
+    settling.current?.();
+    settling.current = null;
+  };
+
+  // Начальное фото — до первой отрисовки, без анимации.
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport && startIndex > 0) viewport.scrollLeft = startIndex * viewport.clientWidth;
+  }, [startIndex]);
+
+  // Карточка ушла со страницы посреди доводки — таймер и слушатель больше не нужны.
+  useEffect(() => () => settling.current?.(), []);
+
+  if (photos.length === 0) {
+    // [уточнить] Товар без фото на скриншотах не встречается: статичная заглушка §12.1, декор.
+    return (
+      <>
+        <Skeleton variant="placeholder" className="absolute inset-0" />
+        {children}
+      </>
+    );
+  }
+
+  const last = photos.length - 1;
+  const clamp = (value: number) => Math.min(Math.max(value, 0), last);
+
+  const onScroll = () => {
+    const viewport = viewportRef.current;
+    if (!viewport || viewport.clientWidth === 0) return;
+    setIndex(clamp(Math.round(viewport.scrollLeft / viewport.clientWidth)));
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    dragged.current = false;
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    drag.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      left: event.currentTarget.scrollLeft,
+    };
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    if ((event.buttons & 1) === 0) {
+      // Кнопку отпустили за пределами фото, пока захвата ещё не было: `pointerup` сюда не пришёл.
+      drag.current = null;
+      return;
+    }
+    const dx = event.clientX - start.x;
+    const viewport = event.currentTarget;
+    if (!dragged.current) {
+      if (Math.abs(dx) < DRAG_SLOP) return;
+      dragged.current = true;
+      viewport.setPointerCapture(event.pointerId);
+      // Пока тянут, snap выключен: иначе браузер доводит каждую программную прокрутку. Доводка
+      // прошлого перетаскивания включила бы его посреди этого.
+      stopSettling();
+      viewport.dataset.dragging = '';
+    }
+    viewport.scrollLeft = start.left - dx;
+  };
+
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (!dragged.current) return;
+    const viewport = event.currentTarget;
+    const width = viewport.clientWidth;
+    const from = Math.round(start.left / width);
+    const dx = event.clientX - start.x;
+    // Отмена (`pointercancel`) приходит без координат — к ближайшему фото.
+    const to =
+      event.type === 'pointercancel'
+        ? clamp(Math.round(viewport.scrollLeft / width))
+        : clamp(Math.abs(dx) > width * DRAG_FLIP ? from - Math.sign(dx) : from);
+    const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    viewport.scrollTo({ left: to * width, behavior: reduce ? 'auto' : 'smooth' });
+    // Snap — обратно, когда доводка закончилась: включи его сразу, браузер прыгнул бы
+    // к ближайшему фото раньше плавной доводки.
+    stopSettling();
+    const settle = () => {
+      stopSettling();
+      delete viewport.dataset.dragging;
+    };
+    const timer = setTimeout(settle, SETTLE_MS);
+    viewport.addEventListener('scrollend', settle);
+    settling.current = () => {
+      clearTimeout(timer);
+      viewport.removeEventListener('scrollend', settle);
+    };
+  };
+
+  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (!dragged.current) return;
+    dragged.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  return (
+    <>
+      <div
+        ref={viewportRef}
+        // Прокручиваемый блок без фокусируемого содержимого Chrome делает остановкой Tab —
+        // внутри ссылки она лишняя.
+        tabIndex={-1}
+        onScroll={onScroll}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={onClickCapture}
+        className={cx(
+          'absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden',
+          'overscroll-x-contain outline-none data-dragging:snap-none',
+          // Полоса прокрутки на iOS оверлейная и на эталонах не видна — скрываем везде.
+          '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        )}
+      >
+        {photos.map((photo, i) => (
+          // Одно и то же фото может повторяться в списке — ключ по позиции.
+          // biome-ignore lint/suspicious/noArrayIndexKey: слайды не переупорядочиваются
+          <div key={i} className="size-full shrink-0 snap-start snap-always">
+            <PhotoImage
+              photo={photo}
+              alt=""
+              priority={priority && i === startIndex}
+              className="size-full object-cover select-none"
+            />
+          </div>
+        ))}
+      </div>
+      {children}
+      <PhotoDots
+        count={photos.length}
+        index={index}
+        size={dots}
+        className={cx('absolute z-overlay', dotsClassName)}
+      />
+    </>
   );
 }
 

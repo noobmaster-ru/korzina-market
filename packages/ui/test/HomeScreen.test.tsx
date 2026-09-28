@@ -90,6 +90,17 @@ describe('HomeScreen', () => {
     expect(screen.queryByRole('button', { name: 'Поставщики' })).toBeNull();
   });
 
+  it('пустая выдача — текст вместо сетки', () => {
+    render(
+      <HomeScreen
+        header={header}
+        content={{ mode: 'search', results: null, stateText: 'Ничего не нашлось.' }}
+      />,
+    );
+    expect(screen.getByText('Ничего не нашлось.')).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
   it('без контента (данных старта ещё нет) — только хедер; ref — скролл-контейнер', () => {
     const ref = createRef<HTMLDivElement>();
     const onFavoritesClick = vi.fn();

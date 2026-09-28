@@ -5,13 +5,15 @@ import { type IconSpec, iconStroke, icons } from '@tema/ui-tokens';
 import { MessageCircle } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
+import { EmptyState } from '../misc/EmptyState.tsx';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 
 /**
- * Тип контакта. На скриншотах есть только Telegram [9303]; остальные (телефон, WhatsApp, сайт) —
- * [ждём скрин] (этап 6 «Контакты не из Telegram»).
+ * Тип контакта — как в API (§19 п. 37). На скриншотах есть только Telegram [9303]; остальные
+ * строки выглядят так же: подпись — тип, иконка `message-circle` — [ждём скрин] (этап 6
+ * «Контакты не из Telegram»).
  */
-export type ContactType = 'telegram';
+export type ContactType = 'telegram' | 'website' | 'vk' | 'whatsapp' | 'max' | 'other';
 
 export interface ContactRowProps
   extends Omit<ComponentProps<'button'>, 'children' | 'type' | 'value'> {
@@ -97,14 +99,31 @@ export interface SupplierContactsSheetProps
   supplierName: ReactNode;
   contacts: readonly SupplierContact[];
   onOpenContact?: (type: ContactType, value: string) => void;
+  /**
+   * Текст вместо списка: контакты не загрузились или их нет. Скриншота нет — заглушка
+   * приложения (TEXTS.md), строка — как пустое «Избранное» [9295] [уточнить].
+   */
+  stateText?: ReactNode;
 }
 
 export function SupplierContactsSheet({
   supplierName,
   contacts,
   onOpenContact,
+  stateText,
   ...props
 }: SupplierContactsSheetProps) {
+  if (stateText !== undefined && stateText !== null && stateText !== false) {
+    return (
+      <BottomSheet {...props} subtitle={supplierName} subtitleVariant="body">
+        {/* Высота строки контакта (72) и тот же низ 86,67: шторка того же размера, что с одним
+            контактом. */}
+        <EmptyState className="mb-[86.67px] flex h-72 items-center justify-center">
+          {stateText}
+        </EmptyState>
+      </BottomSheet>
+    );
+  }
   return (
     <BottomSheet {...props} subtitle={supplierName} subtitleVariant="body">
       {/* Низ: от строки (низ 632) до края вьюпорта — 86,67 (§12.5 «87,7 до края» — от 631).

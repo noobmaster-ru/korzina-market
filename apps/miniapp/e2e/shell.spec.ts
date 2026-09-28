@@ -48,7 +48,7 @@ test('«назад» из товара — список там же, где ег
 
 test('после ввода запроса «назад» из товара возвращает прокрутку выдачи', async ({ page }) => {
   // Ввод пишет ?q= заменой записи истории — у записи новый ключ, а экран тот же
-  // (shell/tab-state.ts, `instances`).
+  // (shell/tab-state.ts, `history`).
   await mockApi(page);
   await page.goto('/home');
   await page.getByPlaceholder('Поиск').fill('Штаны');

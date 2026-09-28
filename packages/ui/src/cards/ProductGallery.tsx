@@ -1,7 +1,8 @@
 // ProductGallery (PLAN §12.5 «Товар», §12.6, §12.7): главное фото товара — свайп-карусель
-// (Embla) 362×532 с PhotoDots lg [9301, 9302]. Здесь же PhotoCarousel — карусель фото, общая
-// с ProductCard (там точки sm). Галерея лежит слоем выше PriceCard (`z-gallery`, §5.1): её тень
-// падает на карточку цены (§12.1 `price-card-bg`).
+// (Embla) 362×532 с PhotoDots lg [9301, 9302]. Здесь же PhotoCarousel — карусель Embla, на ней
+// стоит галерея. Embla — только в чанке товара (PLAN §3, §5.3): карточки сетки листают фото
+// нативной прокруткой (ProductCard). Галерея лежит слоем выше PriceCard (`z-gallery`, §5.1):
+// её тень падает на карточку цены (§12.1 `price-card-bg`).
 import useEmblaCarousel from 'embla-carousel-react';
 import {
   type ComponentProps,
@@ -11,12 +12,16 @@ import {
   useState,
 } from 'react';
 import { cx } from '../lib/cx.ts';
+import { type CarouselPhoto, PhotoImage } from '../lib/photo.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
 import { PhotoDots, type PhotoDotsSize } from './PhotoDots.tsx';
 
 export interface PhotoCarouselProps {
-  /** Адреса фото (пресет imgproxy, §5.4). Пусто — заглушка `placeholder`. */
-  photos: readonly string[];
+  /**
+   * Фото (пресет imgproxy `gallery`, §5.4): адрес или источники `<picture>` — AVIF → WebP
+   * (§5.3). Пусто — заглушка `placeholder`.
+   */
+  photos: readonly CarouselPhoto[];
   /** Альтернативный текст фото — название товара. */
   alt: string;
   /** С какого фото начать, с нуля. */
@@ -27,18 +32,13 @@ export interface PhotoCarouselProps {
   dotsClassName: string;
   /** Смена текущего фото (свайп). */
   onIndexChange?: (index: number) => void;
-  /**
-   * Фото — декор внутри ссылки карточки: без ориентира-карусели и без подписей слайдов, `alt=""`
-   * (имя ссылки дают цена и название, фото — те же, что в галерее товара). Без флага — шаблон
-   * карусели WAI-ARIA APG: область с подписью, слайды «n / N», листание ←/→ с клавиатуры.
-   */
-  decorative?: boolean;
   /** Оверлеи поверх фото: сердце, бейджи. */
   children?: ReactNode;
 }
 
 /**
- * Карусель фото: вьюпорт Embla на всю площадь родителя, слайды по ширине вьюпорта, фото —
+ * Карусель фото — шаблон карусели WAI-ARIA APG: область с подписью, слайды «n / N», листание ←/→
+ * с клавиатуры. Вьюпорт Embla на всю площадь родителя, слайды по ширине вьюпорта, фото —
  * `object-cover`. Родитель задаёт размер, скругление и рамку (`relative overflow-hidden`).
  */
 export function PhotoCarousel({
@@ -48,12 +48,9 @@ export function PhotoCarousel({
   dots,
   dotsClassName,
   onIndexChange,
-  decorative = false,
   children,
 }: PhotoCarouselProps) {
-  // Свайп — §12.7 Motion «карусели — свайп». Клик после перетаскивания Embla гасит сам, поэтому
-  // карусель можно класть внутрь ссылки карточки (у ссылки `draggable={false}`: иначе мышь
-  // начинает нативное перетаскивание ссылки и Embla не получает drag — web.telegram.org).
+  // Свайп — §12.7 Motion «карусели — свайп»; мышью Embla тоже листает (web.telegram.org).
   const [viewportRef, api] = useEmblaCarousel({ startIndex, loop: false });
   const [index, setIndex] = useState(startIndex);
 
@@ -73,27 +70,22 @@ export function PhotoCarousel({
   }, [api, onIndexChange]);
 
   if (photos.length === 0) {
-    // [уточнить] Товар без фото на скриншотах не встречается: статичная заглушка §12.1. В ссылке
-    // карточки — декор без подписи, в галерее — изображение с названием товара.
+    // [уточнить] Товар без фото на скриншотах не встречается: статичная заглушка §12.1 —
+    // изображение с названием товара.
     return (
       <>
-        <Skeleton
-          variant="placeholder"
-          aria-label={decorative ? undefined : alt}
-          className="absolute inset-0"
-        />
+        <Skeleton variant="placeholder" aria-label={alt} className="absolute inset-0" />
         {children}
       </>
     );
   }
 
-  const image = (src: string, i: number) => (
-    <img
-      src={src}
-      alt={decorative ? '' : alt}
-      draggable={false}
-      decoding="async"
-      loading={i === startIndex ? 'eager' : 'lazy'}
+  // Открытое фото — сразу и с высоким приоритетом: это LCP экрана товара (§5.3).
+  const image = (photo: CarouselPhoto, i: number) => (
+    <PhotoImage
+      photo={photo}
+      alt={alt}
+      priority={i === startIndex}
       className="size-full object-cover select-none"
     />
   );
@@ -109,49 +101,35 @@ export function PhotoCarousel({
 
   return (
     <>
-      {decorative ? (
-        <div ref={viewportRef} className="absolute inset-0 overflow-hidden">
-          <div className="flex h-full touch-pan-y">
-            {photos.map((src, i) => (
-              // Одно и то же фото может повторяться в списке — ключ по позиции.
+      <section
+        ref={viewportRef}
+        // Шаблон карусели WAI-ARIA APG: область с подписью, слайды — группы «n / N».
+        aria-roledescription="carousel"
+        aria-label={alt}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: карусель листается ←/→ (APG)
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        className={cx(
+          'absolute inset-0 overflow-hidden',
+          'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+        )}
+      >
+        <div className="flex h-full touch-pan-y">
+          {photos.map((photo, i) => (
+            // biome-ignore lint/a11y/useSemanticElements: слайд карусели по APG — group, не fieldset
+            <div
               // biome-ignore lint/suspicious/noArrayIndexKey: слайды не переупорядочиваются
-              <div key={i} className="h-full min-w-0 shrink-0 grow-0 basis-full">
-                {image(src, i)}
-              </div>
-            ))}
-          </div>
+              key={i}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${i + 1} / ${photos.length}`}
+              className="h-full min-w-0 shrink-0 grow-0 basis-full"
+            >
+              {image(photo, i)}
+            </div>
+          ))}
         </div>
-      ) : (
-        <section
-          ref={viewportRef}
-          // Шаблон карусели WAI-ARIA APG: область с подписью, слайды — группы «n / N».
-          aria-roledescription="carousel"
-          aria-label={alt}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: карусель листается ←/→ (APG)
-          tabIndex={0}
-          onKeyDown={onKeyDown}
-          className={cx(
-            'absolute inset-0 overflow-hidden',
-            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-          )}
-        >
-          <div className="flex h-full touch-pan-y">
-            {photos.map((src, i) => (
-              // biome-ignore lint/a11y/useSemanticElements: слайд карусели по APG — group, не fieldset
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: слайды не переупорядочиваются
-                key={i}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${i + 1} / ${photos.length}`}
-                className="h-full min-w-0 shrink-0 grow-0 basis-full"
-              >
-                {image(src, i)}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      </section>
       {children}
       <PhotoDots
         count={photos.length}
@@ -164,7 +142,8 @@ export function PhotoCarousel({
 }
 
 export interface ProductGalleryProps extends Omit<ComponentProps<'div'>, 'children'> {
-  photos: readonly string[];
+  /** Фото пресета `gallery` (§5.4): адрес или источники `<picture>` (AVIF → WebP). */
+  photos: readonly CarouselPhoto[];
   /** Название товара — альтернативный текст фото. */
   alt: string;
   /** С какого фото начать, с нуля (на 9301 открыто второе). */

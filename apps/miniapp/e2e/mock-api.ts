@@ -2,9 +2,13 @@ import type { Page } from '@playwright/test';
 import type {
   AccessStateName,
   BootstrapResponse,
+  CategoryNodeDto,
+  CategoryResponse,
   PhotoDto,
   ProductCardDto,
+  ProductDetailDto,
   ProductPage,
+  SupplierContactsResponse,
   TileDto,
 } from '@tema/contracts';
 
@@ -66,9 +70,61 @@ function product(n: number, title: string, extra: Partial<ProductCardDto> = {}):
   };
 }
 
+/** «Женщинам» [9299]: две подкатегории, у первой миниатюра. */
+export const WOMEN = uuid(104);
+export const BLOUSES = uuid(1041);
+export const DRESSES = uuid(1042);
+export const CATEGORIES: CategoryNodeDto[] = [
+  {
+    id: WOMEN,
+    title: 'Женщинам',
+    children: [
+      { id: BLOUSES, title: 'Блузки и рубашки' },
+      { id: DRESSES, title: 'Платья' },
+    ],
+  },
+];
+const WOMEN_RESPONSE: CategoryResponse = {
+  id: WOMEN,
+  title: 'Женщинам',
+  parent_id: null,
+  children: [
+    { id: BLOUSES, title: 'Блузки и рубашки', image: photo('blouses') },
+    { id: DRESSES, title: 'Платья', image: null },
+  ],
+};
+
 export const HOT = [1, 2, 3, 4].map((n) => product(n, `Горячий товар ${n}`, { is_hot: true }));
+/**
+ * Список подкатегории длиннее экрана: 12 карточек, 6 рядов [9300]. «Новинки» идут от дорогих
+ * к дешёвым — «Дешевле» (price_asc) переворачивает порядок.
+ */
+export const LIST = Array.from({ length: 12 }, (_, i) =>
+  product(30 + i, `Блузка ${i + 1}`, { price: 500_000 - i * 10_000 }),
+);
+/** «Акции» [9318]: старая цена и скидка. */
+export const PROMO = [1, 2, 3, 4].map((n) =>
+  product(60 + n, `Костюм ${n}`, {
+    price: 99_900,
+    old_price: 150_000,
+    discount_percent: 33,
+    is_hot: true,
+  }),
+);
 /** Выдача поиска длиннее экрана: 12 карточек, 6 рядов. */
 export const FOUND = Array.from({ length: 12 }, (_, i) => product(10 + i, `Штаны ${i + 1}`));
+
+/** Поставщик товаров мока и его контакт [9302, 9303]. */
+export const SUPPLIER = { id: uuid(701), name: 'Женская и мужская одежда' };
+export const CONTACTS: SupplierContactsResponse = {
+  contacts: [{ type: 'telegram', value: 'https://t.me/saladin113' }],
+};
+
+/** Страница товара [9301]: любой товар мока с описанием и поставщиком. */
+function productDetail(id: string): ProductDetailDto | undefined {
+  const card = [...HOT, ...FOUND, ...LIST, ...PROMO].find((item) => item.id === id);
+  return card && { ...card, description: 'Единый размер 48-50-52-54-56', supplier: SUPPLIER };
+}
 
 export interface MockOptions {
   access?: AccessStateName;
@@ -100,7 +156,7 @@ export function bootstrap({ access = 'trial' }: MockOptions = {}): BootstrapResp
           : null,
     },
     favorites: { products: 0, suppliers: 0, total: 0, product_ids: [], supplier_ids: [] },
-    catalog: { version: 1, tiles: TILES, categories: [] },
+    catalog: { version: 1, tiles: TILES, categories: CATEGORIES },
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },
     payments: {
       plan: {
@@ -134,7 +190,35 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
         return json(page(HOT));
       case '/api/v1/search':
         return json(page(FOUND));
+      case `/api/v1/categories/${WOMEN}`:
+        return json(WOMEN_RESPONSE);
+      case '/api/v1/promo/products':
+        return json(page(PROMO));
       default:
+        if (/^\/api\/v1\/categories\/[^/]+\/products$/.test(url.pathname)) {
+          // Порядок — по ?sort=, как на сервере: «Дешевле» — по цене.
+          const sorted =
+            url.searchParams.get('sort') === 'price_asc'
+              ? [...LIST].sort((a, b) => a.price - b.price)
+              : LIST;
+          return json(page(sorted));
+        }
+        if (url.pathname.startsWith('/api/v1/products/')) {
+          const detail = productDetail(url.pathname.split('/').at(-1) ?? '');
+          if (detail) return json(detail);
+        }
+        if (url.pathname === `/api/v1/suppliers/${SUPPLIER.id}/contacts`) {
+          // Без доступа — 402 с данными шторки оплаты (§6.2, правило paywall 5).
+          return options.access === 'inactive'
+            ? json(
+                {
+                  error: { code: 'payment_required', message: 'Нужна подписка' },
+                  paywall: bootstrap(options).payments,
+                },
+                402,
+              )
+            : json(CONTACTS);
+        }
         if (url.pathname.startsWith('/api/v1/favorites/products/')) {
           return json({ products: 1, suppliers: 0, total: 1 });
         }

@@ -1,13 +1,15 @@
-import { useNavigate } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import type { ProductCardDto } from '@tema/contracts';
 import { ProductCard, ProductCardCompact } from '@tema/ui';
 import { type MouseEvent, type ReactNode, useCallback } from 'react';
 import { useBootstrap } from '../api/bootstrap.ts';
+import { productQuery, useApi } from '../api/catalog.ts';
 import { useProductFavorites } from '../favorites/product-favorites.ts';
 import { formatPrice } from '../format.ts';
 import type { Tab } from '../navigation/tabs.ts';
 import { PRODUCT_TEXTS } from '../texts.ts';
-import { Picture, photoUrl } from '../ui/Picture.tsx';
+import { Picture, photoSources } from '../ui/Picture.tsx';
 
 // Карточки товаров из DTO (@tema/contracts `productCardSchema`) — одни на все списки: поиск,
 // «Горячие предложения», подкатегория, «Акции», избранное, страница поставщика.
@@ -25,15 +27,32 @@ export function productHref(tab: Tab, id: string): string {
   return `/${tab}/p/${encodeURIComponent(id)}`;
 }
 
+/** Карточки первого экрана: первое фото сразу и с высоким приоритетом (§5.3: «первые 4–6»). */
+const FIRST_SCREEN_CARDS = 4;
+
 export interface ProductCards {
-  /** Карточка сетки [9300, 9318, 9319, 9321]: карусель фото, цена, старая цена, скидка, Hot. */
-  card: (item: ProductCardDto) => ReactNode;
+  /**
+   * Карточка сетки [9300, 9318, 9319, 9321]: карусель фото, цена, старая цена, скидка, Hot.
+   * `index` — место в сетке (`items.map(card)`): первые карточки грузят фото с приоритетом.
+   */
+  card: (item: ProductCardDto, index?: number) => ReactNode;
   /** Карточка карусели «Горячие предложения» [9326]: одно фото пресета `hot`. */
   compact: (item: ProductCardDto) => ReactNode;
 }
 
-export function useProductCards(tab: Tab): ProductCards {
+export interface ProductCardsOptions {
+  /**
+   * Точки на фото: `sm` — сетки [9300, 9317, 9321]; `xs` — «Акции» [9318] (§12.6). От чего вид
+   * зависит у конкурента, по скриншотам не понять [уточнить].
+   */
+  dots?: 'sm' | 'xs';
+}
+
+export function useProductCards(tab: Tab, { dots }: ProductCardsOptions = {}): ProductCards {
   const navigate = useNavigate();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const api = useApi();
   const price = usePrice();
   const favorites = useProductFavorites();
 
@@ -42,12 +61,20 @@ export function useProductCards(tab: Tab): ProductCards {
     event.preventDefault();
     void navigate({ to: '/$tab/p/$productId', params: { tab, productId: id } });
   };
+  // Намерение открыть товар — касание карточки: чанк экрана и данные товара грузятся, пока палец
+  // ещё на экране (§5.3 «предзагрузка по intent (pointerdown)»).
+  const prefetch = (id: string) => () => {
+    void router.preloadRoute({ to: '/$tab/p/$productId', params: { tab, productId: id } });
+    void queryClient.prefetchQuery(productQuery(api, id));
+  };
 
   return {
-    card: (item) => (
+    card: (item, index) => (
       <ProductCard
         key={item.id}
-        photos={item.images.map((image) => photoUrl(image))}
+        photos={item.images.map(photoSources)}
+        priority={index !== undefined && index < FIRST_SCREEN_CARDS}
+        dots={dots}
         name={item.title}
         price={price(item.price)}
         // Старая цена и скидка — везде, где есть `old_price` (§19 п. 32) [ждём скрин].
@@ -59,6 +86,7 @@ export function useProductCards(tab: Tab): ProductCards {
         onToggleFavorite={() => favorites.toggle(item.id)}
         href={productHref(tab, item.id)}
         onOpen={open(item.id)}
+        onPointerDown={prefetch(item.id)}
       />
     ),
     compact: (item) => {
@@ -75,6 +103,7 @@ export function useProductCards(tab: Tab): ProductCards {
           onToggleFavorite={() => favorites.toggle(item.id)}
           href={productHref(tab, item.id)}
           onOpen={open(item.id)}
+          onPointerDown={prefetch(item.id)}
         />
       );
     },

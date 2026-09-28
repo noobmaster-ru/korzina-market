@@ -2,8 +2,20 @@
 // (раздел «Экраны» README). Хелперы историй (ScreenStory, screen-visual) и образец
 // favorites-empty (его заменяет FavoritesScreen) сюда не входят.
 export { TAB_SCREEN_ATTR, TabScreen, type TabScreenProps } from './_layout/index.ts';
-export { CatalogScreen, type CatalogScreenProps } from './catalog/CatalogScreen.tsx';
-export { CategoryScreen, type CategoryScreenProps } from './catalog/CategoryScreen.tsx';
+export type { SearchContent } from './_layout/ProductResults.tsx';
+export {
+  type CatalogContent,
+  CatalogScreen,
+  type CatalogScreenProps,
+  type CatalogTilesContent,
+} from './catalog/CatalogScreen.tsx';
+export {
+  type CategoryContent,
+  type CategoryListContent,
+  CategoryScreen,
+  type CategoryScreenProps,
+} from './catalog/CategoryScreen.tsx';
+export { ProductListScreen, type ProductListScreenProps } from './catalog/ProductListScreen.tsx';
 export {
   FavoritesScreen,
   type FavoritesScreenProps,
@@ -17,3 +29,4 @@ export {
   type HomeScreenProps,
   type HomeSearchContent,
 } from './home/HomeScreen.tsx';
+export { ProductScreen, type ProductScreenProps } from './product/ProductScreen.tsx';

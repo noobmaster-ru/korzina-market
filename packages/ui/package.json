@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./screens": "./src/screens/index.ts",
+    "./sheets": "./src/sheets/index.ts",
     "./tailwind.css": "./src/tailwind.css"
   },
   "scripts": {

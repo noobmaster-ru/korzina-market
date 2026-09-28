@@ -29,6 +29,18 @@ export function tabOfPath(pathname: string): Tab | undefined {
   return isTab(segment) ? segment : undefined;
 }
 
+/**
+ * Куда ведёт «назад», если предыдущего экрана таба в истории нет (открыли по ссылке или после
+ * перезагрузки): список подкатегории → её категория (`/$tab/c/$categoryId`), остальные экраны
+ * стека — корень таба.
+ */
+export function parentPath(pathname: string): string {
+  const [, tab, kind, categoryId, subId] = pathname.split('/');
+  if (!isTab(tab)) return TAB_ROOTS.home;
+  if (kind === 'c' && categoryId && subId) return `/${tab}/c/${categoryId}`;
+  return TAB_ROOTS[tab];
+}
+
 /** `params.parse` маршрута `/$tab`: чужой префикс — «не найдено», а не экран с мусорным табом. */
 export function parseTabParams(raw: { tab: string }): { tab: Tab } {
   if (!isTab(raw.tab)) {

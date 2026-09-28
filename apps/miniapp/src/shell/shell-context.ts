@@ -8,6 +8,12 @@ export interface ShellContextValue {
    * избранного в синем хедере главной [9294].
    */
   selectTab: (tab: Tab) => void;
+  /**
+   * Кнопка «назад» на экране стека: к предыдущему экрану этого же таба — прыжком по истории
+   * через записи других табов (прокрутка и экран прежние). Предыдущего экрана нет (открыли по
+   * ссылке) — к родителю с заменой записи (`parentPath`).
+   */
+  back: () => void;
 }
 
 const ShellContext = createContext<ShellContextValue | null>(null);

@@ -10,7 +10,8 @@ src/
                       проверяет, что экспортировано всё)
   tailwind.css        CSS-вход для приложения: токены + @source на компоненты, без историй
   styles.css          стили стенда: весь src вместе с историями + калибровка рендера WebKit → Chrome
-  lib/                cx.ts — склейка классов; use-merged-ref.ts — свой ref + ref из пропсов
+  lib/                cx.ts — склейка классов; use-merged-ref.ts — свой ref + ref из пропсов;
+                      photo.tsx — фото каруселей: адрес или источники <picture> (AVIF → WebP)
   navigation/         AppHeader (+ HeroFavButton), ScreenHeader A/B/C (+ PageSubtitle),
                       BottomNav, BackPill
   controls/           IconButton, FavoriteButton, PrimaryButton, SecondaryButton, ChipButton,
@@ -18,7 +19,8 @@ src/
   cards/              InfoCard, SubscribeCard, CategoryTile (+ CategoryGrid, CategoryTileSkeleton),
                       SubcategoryList (+ SubcategoryRow, SubcategoryRowSkeleton),
                       HotOffersCard (+ HotCarousel), ProductCardCompact (+ Skeleton),
-                      ProductCard (+ Skeleton), ProductGrid, ProductGallery (+ PhotoCarousel,
+                      ProductCard (+ Skeleton; фото — нативная прокрутка со scroll-snap), ProductGrid,
+                      ProductGallery (+ PhotoCarousel на Embla — только галерея,
                       ProductGallerySkeleton), PhotoDots, PriceCard, SectionCard (+ SectionText),
                       SupplierBlock (+ SupplierAction, SupplierActionsCard), SupplierAvatar,
                       SupplierList (+ SupplierRow, SupplierRowSkeleton), SupplierHeaderCard
@@ -26,14 +28,17 @@ src/
                       SettingsList (+ SettingsRow), SubscriptionCard (+ InfoRow), NoteCard,
                       Accordion (+ AccordionItem)
   sheets/             BottomSheet, ContactRow (+ SupplierContactsSheet), SortSheet (+ RadioRow),
-                      CategoryPickerSheet
+                      CategoryPickerSheet, PaywallSheet; index.ts — вход `@tema/ui/sheets` для
+                      отложенной загрузки (Base UI Drawer не в чанке маршрута, PLAN §5.3)
   misc/               Badge (nav / tab / hero), Chip, StatusChip, LabelChip, ImportantPill,
                       HotBadge, DiscountBadge (+ discountTone, discountLabel), OldPrice, EmptyState,
                       Skeleton, InfoPlaque, StateText (StateTitle, StateDesc)
   screens/            экранные шаблоны (раздел «Экраны»), вход для приложения — index.ts
                       (`@tema/ui/screens`): _layout/ — каркас
-                      (TabScreen) и хелперы историй (ScreenStory, screen-visual.ts);
-                      <группа>/<Экран>.tsx + истории
+                      (TabScreen, ProductResults — сетка товаров или текст состояния,
+                      SearchContent — поиск на месте) и хелперы историй (ScreenStory,
+                      screen-visual.ts); <группа>/<Экран>.tsx + истории (catalog: CatalogScreen,
+                      CategoryScreen, ProductListScreen)
   _fixtures/          только для историй: reference.ts (REF_BRAND), masks.ts (общие маски сверки),
                       hot-9326.tsx (карусель «Горячих» 9326 — HotOffersCard и главная)
 test/                 юнит-тесты компонентов (happy-dom + Testing Library)
@@ -108,6 +113,7 @@ export const Back9301: Story = {
 Экранные композиции эталонов (этап 2, шаг 3; критерий этапа — «оверлей со скриншотами расходится не больше чем на 1–2 px»). Образец — `src/screens/favorites-empty/` (9295): шаблон, история и `test/FavoritesEmptyScreen.test.tsx`.
 
 - **Шаблон экрана** — `src/screens/<группа>/<Экран>.tsx`, презентационный: только пропсы (данные, тексты TEXTS.md, колбэки, слоты). Роутера, запросов, стора и `useState` бизнес-состояния нет — их подставит приложение (этап 3). Корень шаблона — `TabScreen`, внутри — компоненты §12.7 с отступами по замерам §12.5 (комментарий-источник, как в компонентах). Компонент чужой группы не правим: нужна правка — запрос владельцу. В приложение шаблоны уходят через `@tema/ui/screens` (`src/screens/index.ts`), `ref` шаблона — корень `TabScreen`: на него приложение вешает память прокрутки.
+- **Режимы контента** — проп `content` с полем `mode` (главная, каталог, категория): свой контент экрана или `SearchContent` — выдача поиска на месте (§19 п. 38). Сетку товаров и текст состояния (пусто, ошибка — заглушки приложения) ставит `ProductResults`: текст — на высоте пустого «Избранного» (бокс с 236, cap ≈240, 9295), отступ до него шаблон считает от своего верхнего блока.
 - **`TabScreen`** (`src/screens/_layout`, в приложение уходит через `@tema/ui/screens`) — скролл-контейнер таба (§5.1):
   - свой скролл, `overscroll-behavior-y: none`, полоса прокрутки скрыта (на iOS она оверлейная);
   - фон `gradient-page` и `padding-bottom: 106` (16 + 74 + 16) — на обёртке контента, прокручиваются вместе с ним; фон кадра стенда под экраном не виден;

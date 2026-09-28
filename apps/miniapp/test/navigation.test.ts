@@ -2,7 +2,11 @@ import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory, isNotFound } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
 import type { ApiClient } from '../src/api/client.ts';
-import { validateHomeSearch, validateSheetSearch } from '../src/navigation/search.ts';
+import {
+  validateQuerySearch,
+  validateSheetSearch,
+  validateSortSearch,
+} from '../src/navigation/search.ts';
 import { isTab, parseTabParams, TABS } from '../src/navigation/tabs.ts';
 import { createAppRouter } from '../src/router.ts';
 
@@ -36,11 +40,19 @@ describe('search-параметры', () => {
   });
 
   it('?q= — строка, даже если роутер разобрал её как число или boolean', () => {
-    expect(validateHomeSearch({ q: 'iphone 15' })).toEqual({ q: 'iphone 15' });
-    expect(validateHomeSearch({ q: 123 })).toEqual({ q: '123' });
-    expect(validateHomeSearch({ q: true })).toEqual({ q: 'true' });
-    expect(validateHomeSearch({ q: '' })).toEqual({ q: undefined });
-    expect(validateHomeSearch({ q: { a: 1 } })).toEqual({ q: undefined });
+    expect(validateQuerySearch({ q: 'iphone 15' })).toEqual({ q: 'iphone 15' });
+    expect(validateQuerySearch({ q: 123 })).toEqual({ q: '123' });
+    expect(validateQuerySearch({ q: true })).toEqual({ q: 'true' });
+    expect(validateQuerySearch({ q: '' })).toEqual({ q: undefined });
+    expect(validateQuerySearch({ q: { a: 1 } })).toEqual({ q: undefined });
+  });
+
+  it('?sort= — «Дешевле» и «Дороже»; «Новинки» и мусор — без параметра (§19 п. 35)', () => {
+    expect(validateSortSearch({ sort: 'price_asc' })).toEqual({ sort: 'price_asc' });
+    expect(validateSortSearch({ sort: 'price_desc' })).toEqual({ sort: 'price_desc' });
+    expect(validateSortSearch({ sort: 'new' })).toEqual({ sort: undefined });
+    expect(validateSortSearch({ sort: 'cheap' })).toEqual({ sort: undefined });
+    expect(validateSortSearch({})).toEqual({ sort: undefined });
   });
 });
 

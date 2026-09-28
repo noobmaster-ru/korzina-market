@@ -1,10 +1,11 @@
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { BottomNav } from '@tema/ui';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBootstrap } from '../api/bootstrap.ts';
-import { TAB_ROOTS, type Tab } from '../navigation/tabs.ts';
+import { parentPath, TAB_ROOTS, type Tab } from '../navigation/tabs.ts';
 import { NAV_LABELS } from '../texts.ts';
 import { useKeyboardInset } from './keyboard.ts';
+import { Paywall } from './Paywall.tsx';
 import { ShellProvider } from './shell-context.ts';
 import { TabHost } from './TabHost.tsx';
 import { applyScreen, INITIAL_TABS_STATE, type TabsState } from './tab-state.ts';
@@ -16,18 +17,28 @@ import { applyScreen, INITIAL_TABS_STATE, type TabsState } from './tab-state.ts'
 
 /** Нав-бар — в 16 px от низа вьюпорта (§5.1, §12.5), с клавиатурой — в 16 px над ней [9319]. */
 const NAV_GAP = 16;
+/** Предел ожидания прыжка «назад»: вдруг история не ответит (записи уже нет). */
+const BACK_SETTLE_MS = 1000;
 
 export function AppShell() {
   const bootstrap = useBootstrap();
   const tabs = useTabsState();
   const keyboard = useKeyboardInset();
   const navigate = useNavigate();
+  const router = useRouter();
 
   // Действия каркаса стабильны: экраны (и скрытые табы) не перерисовываются на каждом переходе.
   const latest = useRef(tabs);
   useLayoutEffect(() => {
     latest.current = tabs;
   });
+  // Прыжок «назад» ещё не разрешён роутером: второе нажатие считало бы от той же записи и
+  // проскочило бы дальше. Сбрасывается новым местом (tabs — одно на запись) или по таймеру.
+  const goingBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useLayoutEffect(() => {
+    clearTimeout(goingBack.current);
+    goingBack.current = undefined;
+  }, [tabs]);
   const shell = useMemo(() => {
     const selectTab = (tab: Tab) => {
       const { active, entries } = latest.current;
@@ -40,13 +51,28 @@ export function AppShell() {
         void navigate({ href: TAB_ROOTS[tab] });
       }
     };
-    return { selectTab };
-  }, [navigate]);
+    const back = () => {
+      const { active, entries, back: targets } = latest.current;
+      const entry = active === undefined ? undefined : entries[active];
+      if (entry === undefined || goingBack.current !== undefined) return;
+      goingBack.current = setTimeout(() => {
+        goingBack.current = undefined;
+      }, BACK_SETTLE_MS);
+      const target = targets[entry.key];
+      if (target !== undefined && target.index < entry.index) {
+        router.history.go(target.index - entry.index);
+      } else {
+        void navigate({ href: parentPath(entry.pathname), replace: true });
+      }
+    };
+    return { selectTab, back };
+  }, [navigate, router]);
 
   return (
     <ShellProvider value={shell}>
       <div className="fixed inset-0 overflow-hidden">
         <TabHost state={tabs} />
+        <Paywall entry={tabs.active === undefined ? undefined : tabs.entries[tabs.active]} />
         <BottomNav
           active={tabs.active ?? 'home'}
           // Бейдж — товары + поставщики в избранном [9321/9322] (§6.1 п. 2).
@@ -82,6 +108,7 @@ function useTabsState(): TabsState {
   }
   const tabs = applyScreen(seen.tabs, {
     key,
+    index: location.state.__TSR_index ?? 0,
     routeId: leaf.routeId,
     pathname: location.pathname,
     searchStr: location.searchStr,

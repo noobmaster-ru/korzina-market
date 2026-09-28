@@ -147,6 +147,12 @@ export {
 export { TextField, type TextFieldProps, type TextFieldType } from './controls/TextField.tsx';
 // ── lib/ ─────────────────────────────────────────────────────────────────────────────────────
 export { type ClassValue, cx } from './lib/cx.ts';
+export {
+  type CarouselPhoto,
+  PhotoImage,
+  type PhotoImageProps,
+  type PhotoSources,
+} from './lib/photo.tsx';
 // ── misc/ ────────────────────────────────────────────────────────────────────────────────────
 export { Badge, type BadgeProps, type BadgeVariant } from './misc/Badge.tsx';
 export { Chip, type ChipProps, type ChipVariant } from './misc/Chip.tsx';

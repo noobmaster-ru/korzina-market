@@ -20,6 +20,7 @@ import {
   photoMasks,
 } from '../../visual/fixtures-manifest/product.ts';
 import type { VisualParams } from '../../visual/harness/shared.ts';
+import type { CarouselPhoto } from '../lib/photo.tsx';
 import { PriceCard } from './PriceCard.tsx';
 import { ProductGallery, ProductGallerySkeleton } from './ProductGallery.tsx';
 import { SectionCard, SectionText } from './SectionCard.tsx';
@@ -34,10 +35,15 @@ const PHOTOS = [
   '/fixtures/product-gallery-1.webp',
 ];
 
+/** Адреса фото истории: фикстуры — строки (источников `<picture>` у историй нет). */
+function photoUrls(list: readonly CarouselPhoto[]): string[] {
+  return list.filter((photo): photo is string => typeof photo === 'string');
+}
+
 /** Адреса фикстур → стёртые загрузчиком (blob:). */
-function erasedPhotos(list: readonly string[], loaded: Record<string, unknown>): string[] {
+function erasedPhotos(list: readonly CarouselPhoto[], loaded: Record<string, unknown>): string[] {
   const map = (loaded.erased ?? {}) as Record<string, string>;
-  return list.map((url) => map[url] ?? url);
+  return photoUrls(list).map((url) => map[url] ?? url);
 }
 
 const meta = {
@@ -45,7 +51,9 @@ const meta = {
   component: ProductGallery,
   args: { photos: PHOTOS, alt: 'Рубашка', startIndex: 1 },
   // Фикстуры без оверлеев эталона — до рендера: декоратор кадра ждёт уже готовые картинки.
-  loaders: [async ({ args }) => ({ erased: await erasedFixtureUrls(args.photos ?? []) })],
+  loaders: [
+    async ({ args }) => ({ erased: await erasedFixtureUrls(photoUrls(args.photos ?? [])) }),
+  ],
   render: (args, { loaded }) => (
     <ProductGallery {...args} photos={erasedPhotos(args.photos, loaded)} />
   ),

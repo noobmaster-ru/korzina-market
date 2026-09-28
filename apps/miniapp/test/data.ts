@@ -1,6 +1,7 @@
 import type {
   AccessStateName,
   BootstrapResponse,
+  CategoryNodeDto,
   PhotoDto,
   ProductCardDto,
   TileDto,
@@ -24,6 +25,22 @@ export const TILES: TileDto[] = [
     image: null,
     target: { type: 'category', category_id: uuid(103) },
   },
+];
+
+/** Дерево категорий bootstrap: «Женщинам» с двумя подкатегориями и «Новый Год» без них. */
+export const WOMEN = uuid(104);
+export const BLOUSES = uuid(1041);
+export const DRESSES = uuid(1042);
+export const CATEGORIES: CategoryNodeDto[] = [
+  {
+    id: WOMEN,
+    title: 'Женщинам',
+    children: [
+      { id: BLOUSES, title: 'Блузки и рубашки' },
+      { id: DRESSES, title: 'Платья' },
+    ],
+  },
+  { id: uuid(103), title: 'Новый Год', children: [] },
 ];
 
 export function product(
@@ -82,7 +99,7 @@ export function boot({ access = 'trial', favorites = [], currency = 'RUB' }: Boo
       product_ids: favorites,
       supplier_ids: [],
     },
-    catalog: { version: 1, tiles: TILES, categories: [] },
+    catalog: { version: 1, tiles: TILES, categories: CATEGORIES },
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },
     payments: {
       plan: {

@@ -10,9 +10,9 @@ import type { ReactNode } from 'react';
 import { CategoryGrid } from '../../cards/CategoryTile.tsx';
 import { HotOffersCard, type HotOffersCardProps } from '../../cards/HotOffersCard.tsx';
 import { InfoCard, type InfoCardProps } from '../../cards/InfoCard.tsx';
-import { ProductGrid } from '../../cards/ProductGrid.tsx';
 import { SubscribeCard, type SubscribeCardProps } from '../../cards/SubscribeCard.tsx';
 import { AppHeader, type AppHeaderProps } from '../../navigation/AppHeader.tsx';
+import { ProductResults, type SearchContent } from '../_layout/ProductResults.tsx';
 import { TabScreen, type TabScreenProps } from '../_layout/TabScreen.tsx';
 
 /** Режим с доступом [9294]: InfoCard и плитки. */
@@ -43,12 +43,7 @@ export interface HomeNoAccessContent {
  * `/v1/search`). Пустая выдача, загрузка и подгрузка — [уточнить] (PLAN §6.3): приложение
  * передаёт в `results` то, что нужно показать (скелетоны `ProductCardSkeleton` и т. п.).
  */
-export interface HomeSearchContent {
-  mode: 'search';
-  results: ReactNode;
-  /** Под сеткой: подгрузка следующей страницы (скелетоны, датчик прокрутки). */
-  footer?: ReactNode;
-}
+export type HomeSearchContent = SearchContent;
 
 export type HomeContent = HomeAccessContent | HomeNoAccessContent | HomeSearchContent;
 
@@ -95,13 +90,18 @@ export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
         </>
       )}
       {content?.mode === 'search' && (
-        <>
-          {/* Выдача с 166 (28 под хедером 138), поля 12, §12.5 [9319]. */}
-          <ProductGrid gutter={12} className="mt-28">
-            {content.results}
-          </ProductGrid>
-          {content.footer}
-        </>
+        // Выдача с 166 (28 под хедером 138), поля 12, §12.5 [9319]. Текст состояния — с 236:
+        // 98 под хедером.
+        <ProductResults
+          gutter={12}
+          footer={content.footer}
+          stateText={content.stateText}
+          busy={content.busy}
+          className="mt-28"
+          stateClassName="mt-98"
+        >
+          {content.results}
+        </ProductResults>
       )}
     </TabScreen>
   );
