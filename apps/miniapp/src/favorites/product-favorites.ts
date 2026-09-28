@@ -43,9 +43,11 @@ function enqueue<T>(id: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(id) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(task);
   queues.set(id, next);
-  void next.finally(() => {
+  // Не `finally`: его промис повторяет отказ запроса и остался бы необработанным.
+  const release = () => {
     if (queues.get(id) === next) queues.delete(id);
-  });
+  };
+  void next.then(release, release);
   return next;
 }
 

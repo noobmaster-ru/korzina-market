@@ -85,6 +85,28 @@ describe('товар [9301, 9302]', () => {
     );
   });
 
+  it('сбой сохранения избранного — сердце откатывается, отказ запроса обработан', async () => {
+    // Отказ запроса, оставленный необработанным, Vitest считает ошибкой прогона.
+    const app = await renderApp(`/catalog/p/${PRODUCT_ID}`, {
+      boot: boot(),
+      api: (path, options) => {
+        if (path.startsWith('/api/v1/favorites/products/')) throw new Error('network');
+        return productApi(path, options);
+      },
+    });
+    await vi.waitFor(() => expect(button(app, PRODUCT_TEXTS.favorite)).not.toBeNull());
+    await app.click(button(app, PRODUCT_TEXTS.favorite));
+    await vi.waitFor(() =>
+      expect(app.requests).toContainEqual({
+        path: `/api/v1/favorites/products/${PRODUCT_ID}`,
+        method: 'PUT',
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(button(app, PRODUCT_TEXTS.favorite)?.getAttribute('aria-pressed')).toBe('false'),
+    );
+  });
+
   it('старая цена — рядом с ценой (§19 п. 32)', async () => {
     const app = await renderApp(`/catalog/p/${PRODUCT_ID}`, {
       boot: boot(),
