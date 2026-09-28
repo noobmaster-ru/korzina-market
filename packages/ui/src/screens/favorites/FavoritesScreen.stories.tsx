@@ -14,6 +14,7 @@ import { ProductGrid } from '../../cards/ProductGrid.tsx';
 import { SupplierList, SupplierRow } from '../../cards/SupplierList.tsx';
 import { ScreenStory } from '../_layout/ScreenStory.tsx';
 import { screenVisual } from '../_layout/screen-visual.ts';
+import { FavoritesScreen } from './FavoritesScreen.tsx';
 import {
   FAVORITE_LABEL,
   FAVORITES_TEXTS,
@@ -21,7 +22,6 @@ import {
   PRODUCTS_9321,
   SUPPLIERS_9322,
 } from './favorites-data.tsx';
-import { FavoritesScreen } from './FavoritesScreen.tsx';
 
 const meta = {
   title: 'Screens/Favorites',

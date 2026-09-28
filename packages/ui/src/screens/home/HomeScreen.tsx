@@ -7,9 +7,9 @@
 // Шаблон презентационный: данные, тексты (TEXTS.md) и колбэки — пропсами; роутера, запросов
 // и стора нет — их подставит приложение (этап 3.2). BottomNav — в корневом лэйауте.
 import type { ReactNode } from 'react';
+import { CategoryGrid } from '../../cards/CategoryTile.tsx';
 import { HotOffersCard, type HotOffersCardProps } from '../../cards/HotOffersCard.tsx';
 import { InfoCard, type InfoCardProps } from '../../cards/InfoCard.tsx';
-import { CategoryGrid } from '../../cards/CategoryTile.tsx';
 import { ProductGrid } from '../../cards/ProductGrid.tsx';
 import { SubscribeCard, type SubscribeCardProps } from '../../cards/SubscribeCard.tsx';
 import { AppHeader, type AppHeaderProps } from '../../navigation/AppHeader.tsx';
@@ -47,7 +47,9 @@ export interface HomeSearchContent {
 
 export type HomeContent = HomeAccessContent | HomeNoAccessContent | HomeSearchContent;
 
-export interface HomeScreenProps extends Omit<TabScreenProps, 'children' | 'header' | 'pinned'> {
+// `content` — ещё и HTML-атрибут `<div content>` (строка): свой проп его заменяет.
+export interface HomeScreenProps
+  extends Omit<TabScreenProps, 'children' | 'header' | 'pinned' | 'content'> {
   /**
    * Синий хедер: логотип и декор (ассеты заказчика), счётчик избранного, hero-поиск (в режиме
    * `search` — со значением запроса). Хедер `sticky` и сворачивается по прокрутке экрана [9325].

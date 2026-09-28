@@ -9,9 +9,8 @@ src/
   index.ts            публичный экспорт: компоненты и их типы по папкам + cx (test/index.test.ts
                       проверяет, что экспортировано всё)
   tailwind.css        CSS-вход для приложения: токены + @source на компоненты, без историй
-  styles.css          стили стенда: весь src вместе с историями
-  lib/                cx.ts — склейка классов; use-merged-ref.ts — свой ref + ref из пропсов;
-                      type-calibration.ts — предварительные веса текста (до проверки на устройстве)
+  styles.css          стили стенда: весь src вместе с историями + калибровка рендера WebKit → Chrome
+  lib/                cx.ts — склейка классов; use-merged-ref.ts — свой ref + ref из пропсов
   navigation/         AppHeader (+ HeroFavButton), ScreenHeader A/B/C (+ PageSubtitle),
                       BottomNav, BackPill
   controls/           IconButton, FavoriteButton, PrimaryButton, SecondaryButton, ChipButton,
@@ -61,7 +60,7 @@ scripts/              refs, fixtures, measure, visual-compare
   - числа из замеров через `--spacing: 1px`: `size-44 px-16 gap-8`, дробные — `h-[51.33px]`.
 
   Если размера нет в токенах, пиши произвольное `[…]` и рядом комментарий-источник: «замер 9301» или «§12.6». **Hex и rgba в классах компонентов не пишем** (проверка — grep по `src/*/*.tsx` без историй): цвет из описания компонента §12.6 — в `componentColors` (`text-icon-button-42` у IconButton 42), замер вне PLAN — в `measuredColors` с `[уточнить]`; тени, inset-ободки, градиенты, рецепты, маски и стили текста по замеру — тоже токены (`shadow-product-card`, `inset-shadow-section-bevel`, `bg-heart-btn-glass`, `recipe-choice-chip`, `mask-carousel-edge`, `type-choice-chip`). Подменить переменную токена по месту можно — ссылкой на другой токен: `[--color-bevel-line:var(--color-nav-bevel-line)]`.
-- **Компенсация рендера.** Эталоны сняты в WebKit на iOS, стенд — Chrome на macOS: текст эталонов на 1,7–3,4 % шире при той же высоте глифов, у части стилей — плотнее. Пока решение не принято (проверка на устройстве, §18.2), трекинг-компенсация пишется в компоненте `tracking-[…]` с `[уточнить]`, веса-компенсации — в `lib/type-calibration.ts`; в токены типографики они не переносятся.
+- **Компенсация рендера.** Эталоны сняты в WebKit на iOS, стенд — Chrome на macOS: текст эталонов на 1,7–3,4 % шире при той же высоте глифов, у части стилей — плотнее. Компенсирует это калибровка стенда в `src/styles.css` (`[data-render-calibration="chrome-mac"]`, правила — в комментарии там): по стилю типографики, не по компоненту. В компоненты, токены и `src/tailwind.css` она не попадает, в продукте — значения §12.3. Окончательная проверка — на устройстве (§18.2).
 - **Иконки** — компоненты Lucide с `aria-hidden`. Размер и штрих берутся из токенов: `size={icons.<место>.size}`, `strokeWidth={spec.strokeWidth ?? iconStroke.width}`. Прочие размеры — `sizes`, `photoDots`.
 - **Варианты** — объект `VARIANTS … as const satisfies Record<…>`. Вариант дублируется атрибутом на корне (`data-size="44"`).
 - **Состояния:** нативные атрибуты и aria (`disabled`, `aria-pressed`, `aria-expanded`, `aria-selected`). Для того, чего нет в HTML, — `data-state="open|closed|on|off"`. Стили состояний пишутся вариантами: `disabled:`, `aria-pressed:`, `data-[state=open]:`.
