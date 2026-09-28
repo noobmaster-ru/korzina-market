@@ -31,17 +31,23 @@ export const layout = {
     header: { top: 0, bottom: 138 },
     /** Лого ≈97×28 по центру. */
     logo: { width: 97, height: 28, top: 20 },
-    favButton: { right: 16 },
+    /**
+     * Бокс сердца 32,33 в (338; 18): справа 19,67 — кольцо счётчика кончается на 375 (§12.5 «16»
+     * — до кольца) [AppHeader].
+     */
+    favButton: { right: 19.67, top: 18, size: 32.33 },
     search: { top: 65, bottom: 125, width: 358, height: 60 },
     infoCard: {
       top: 148,
       bottom: 351,
       height: 203,
-      padding: 16,
-      /** «ВАЖНО!» 77×23 в 16 от угла. */
-      importantPill: { width: 77, height: 23, inset: 16 },
+      /** Замер: сверху 16,33 (cap 20,33 ниже верха), по бокам 15,67, снизу 15,33 (PLAN 16) [InfoCard]. */
+      padding: { top: 16.33, x: 15.67, bottom: 15.33 },
+      /** «ВАЖНО!» 78×23 (PLAN 77×23): 286,33–364,33 × 164,33–187,33 — 16,33 сверху, 15,67 справа. */
+      importantPill: { width: 78, height: 23, top: 16.33, right: 15.67 },
     },
-    tiles: { top: 365, rowHeight: 142, rowGap: 8, columnGap: 7 },
+    /** Плитка 118,67×142,33 (PLAN ряд 142); ряды 365 / 515,67 [CategoryGrid]. */
+    tiles: { top: 365, rowHeight: 142.33, rowGap: 8, columnGap: 7 },
   },
   /** Каталог [9297]. */
   catalog: {
@@ -52,13 +58,17 @@ export const layout = {
   category: {
     search: { top: 10, bottom: 61.3 },
     back: { top: 76.3, bottom: 120.3 },
-    /** Заголовок через 10 от кнопки «Назад». */
-    titleGap: 10,
+    /**
+     * Бокс заголовка через 8 от круга 44 (текст с 62; глиф «Б» с 63,33). PLAN «через 10» — до глифа
+     * [ScreenHeader A].
+     */
+    titleGap: 8,
     list: {
       top: 137,
       paddingLeft: 18.7,
       paddingTop: 22.7,
-      rowStep: 78.3,
+      /** Замер по пяти строкам — ровно 78 (PLAN 78,3) [SubcategoryList]. */
+      rowStep: 78,
       thumb: 64,
       /** Текст через ≈20 от миниатюры. */
       textGap: 20,
@@ -75,7 +85,11 @@ export const layout = {
      */
     buttons: { top: 15.3, bottom: 59.3, left: 10, right: 12 },
     gridTop: 80.7,
-    photo: { width: 180, height: 219.3 },
+    /**
+     * Фото с рамкой: 219,67 на 9300 (80,67–300,33), 219,33 на 9321 — дробная, пропорция
+     * 360 : 439 даёт 219,5 при ширине 180 (ProductCard). PLAN «180×219,3». [уточнить] PLAN §12.5.
+     */
+    photo: { width: 180, height: 219.5 },
     /** Cap цены на 10 ниже фото. */
     priceCapBelowPhoto: 10,
     /** Cap названия на 30 ниже cap цены. */
@@ -86,9 +100,15 @@ export const layout = {
   product: {
     /** Замер 9301: 15,3–59,3, как у списка; в PLAN §12.5 «14,3–58,3» [уточнить]. */
     buttons: { top: 15.3, bottom: 59.3 },
-    gallery: { top: 73.7, bottom: 606.3, width: 362, height: 532 },
-    /** Карточки под галереей через ≈11,5. */
-    cardGap: 11.5,
+    /**
+     * Замер 9301 (`row`/`col` по рамке): 14–376 × 72,67–604,67. PLAN «73,7–606,3» — верх выше
+     * на 1, низ на 1,67. [уточнить] PLAN §12.5.
+     */
+    gallery: { top: 72.67, bottom: 604.67, width: 362, height: 532 },
+    /** Галерея → PriceCard — 10 [9301]. */
+    galleryGap: 10,
+    /** Карточки под PriceCard через 11,67 [9302] (PLAN «≈11,5»). */
+    cardGap: 11.67,
     priceCard: { width: 354, height: 60 },
     description: { width: 358, height: 116, chipHeight: 30 },
     supplier: {
@@ -105,7 +125,15 @@ export const layout = {
     search: { top: 10, bottom: 61.3, width: 316 },
     /** Кнопка сортировки x 336–380, top 14. */
     sort: { left: 336, right: 380, top: 14 },
-    tabs: { top: 76.3, bottom: 130.3, width: 180, height: 54, gap: 10, counter: 24 },
+    /** Счётчик 25×24 (122,67–147,67 при «0»; ширина — по цифре) [SegmentedTabs, Badge tab]. */
+    tabs: {
+      top: 76.3,
+      bottom: 130.3,
+      width: 180,
+      height: 54,
+      gap: 10,
+      counter: { width: 25, height: 24 },
+    },
     /** Cap пустого состояния ≈240, по центру. */
     emptyCap: 240,
   },
@@ -118,9 +146,10 @@ export const layout = {
   profile: {
     overline: { cap: 26, x: 18 },
     displayCap: 49,
+    /** ProfileCard 96–190, CurrencyCard 204–297 (PLAN 296 — без нижней рамки), SettingsList 317–463. */
     cards: [
       { top: 96, bottom: 190 },
-      { top: 204, bottom: 296 },
+      { top: 204, bottom: 297 },
       { top: 317, bottom: 463 },
     ],
   },
@@ -130,10 +159,13 @@ export const layout = {
     handle: { width: 42, height: 5, top: 463, bottom: 468 },
     titleCap: 491.7,
     subtitleCap: 528.7,
-    /** Строка 352×72: иконка через 14, текст через 56,7. */
-    row: { top: 560, bottom: 631, width: 352, height: 72, iconInset: 14, textX: 56.7 },
-    /** От низа контента до края вьюпорта. */
-    bottomGap: 87.7,
+    /**
+     * Строка 352×72 с рамкой 560–632 (PLAN 631): бокс иконки через 13,17 от внешнего края (PLAN 14 —
+     * до глифа), текст с 56,67 от края строки [ContactRow].
+     */
+    row: { top: 560, bottom: 632, width: 352, height: 72, iconInset: 13.17, textX: 56.67 },
+    /** От низа строки (632) до края вьюпорта (PLAN 87,7 — от 631) [SupplierContactsSheet]. */
+    bottomGap: 86.67,
   },
   /**
    * BottomNav: `bottom 16` **без safe-area** — у конкурента индикатор Home лежит поверх бара.
@@ -145,11 +177,19 @@ export const layout = {
     side: 9,
     bottom: 16,
     columns: 4,
-    columnWidth: 93,
+    /**
+     * Колонки 92,5 внутри рамки 1px: центры иконок 56,5 / 148,5 / 241,33 / 333,5 [9295] — у колонок
+     * 92,5 это 56,25 / 148,75 / 241,25 / 333,75, у колонок 93 от края бара крайние мимо на 1 px.
+     * PLAN «по 93». [уточнить] PLAN §12.5.
+     */
+    columnWidth: 92.5,
     /** Активный круг по центру колонки. */
     activeCircle: 44,
-    /** Бейдж Ø19 со смещением (+12,7; −12,3). */
-    badge: { size: 19, offsetX: 12.7, offsetY: -12.3 },
+    /**
+     * Бейдж Ø19 со смещением центра (+12,5; −12,5) от центра круга 44 [9294, 9321: 244,33–263,33 ×
+     * 643,67–662,67]. PLAN (+12,7; −12,3). [уточнить]
+     */
+    badge: { size: 19, offsetX: 12.5, offsetY: -12.5 },
     keyboardGap: 16,
     contentPaddingBottom: 106,
   },
@@ -174,25 +214,31 @@ export const layout = {
       height: 50,
       divider: 1,
       dividers: [173, 224, 275, 326],
-      icon: { size: 18, x: 35 },
+      /** Иконка 17,33 (≈0,96 от PLAN 18, как всё в «Настройках») [SubscriptionCard InfoRow]. */
+      icon: { size: 17.33, x: 35 },
       labelX: 59,
     },
-    /** «Отменить подписку» по центру. */
-    button: { width: 167, height: 44, top: 397, bottom: 441 },
+    /** «Отменить подписку» по центру: заливка 111,67–278,33 — 166,67×44 (PLAN 167) [SecondaryButton]. */
+    button: { width: 166.67, height: 44, top: 397, bottom: 441 },
+    /**
+     * Рамка 18–372 (PLAN 18,3–371,7), бокс иконки 19,33 с x 33 (глиф с 35,33; PLAN 34), текст с 62
+     * (PLAN 63 — глиф «О») [NoteCard].
+     */
     noteCard: {
-      left: 18.3,
-      right: 371.7,
+      left: 18,
+      right: 372,
       top: 474,
       bottom: 551,
       gap: 14,
-      iconX: 34,
-      textX: 63,
+      iconX: 33,
+      textX: 62,
     },
   },
   /** Настройки без доступа [9327]: карточка как у 9305. */
   settingsNoAccess: {
     cardHeight: 447,
-    chip: { width: 86, height: 29 },
+    /** «Неактивен» 268,67–355 [StatusChip]. */
+    chip: { width: 86.33, height: 29 },
     /** Заголовок-состояние в 2 строки — переносится из-за чипа. */
     stateTitleLines: 2,
     dividerY: 190,
@@ -200,7 +246,8 @@ export const layout = {
     /** Первая строка в 2 строки (h 53), дальше по 51. */
     rows: { first: 53, rest: 51 },
     plaque: { width: 320, height: 58, radius: 15, gapFromLastRow: 39 },
-    noteCardGap: 14.3,
+    /** NoteCard 545–622 при карточке до 531 [NoteCard]. */
+    noteCardGap: 14,
   },
   /** FAQ [9306–9313]: шапка как у «Настроек». */
   faq: {
@@ -215,9 +262,12 @@ export const layout = {
       closedHeight: { 1: 62, 2: 64, 3: 82 },
       questionX: 33,
       chevron: { size: 20, inset: 16 },
-      /** Первая базовая линия ответа на +75 от верха карточки, низ +16. */
+      /**
+       * Первая базовая линия ответа на +75 от верха карточки. Низ — 20,1 от последней базовой линии
+       * (PLAN «+16» — от низа выносных; подбор по высотам 9306–9313) [Accordion].
+       */
       answerFirstBaseline: 75,
-      answerBottom: 16,
+      answerBottom: 20.1,
       list: { markerSize: 4, markerX: 57, textX: 73 },
     },
   },
@@ -230,9 +280,10 @@ export const layout = {
       right: 380,
       top: 72.7,
       bottom: 188.7,
-      padding: 16,
-      /** «Фильтры» справа, 15 от края. */
-      button: { width: 125, height: 48, right: 15 },
+      /** Поля 15 вместе с рамкой (PLAN 16): метка с (25; 87,67) [FilterCard]. */
+      padding: 15,
+      /** «Фильтры» справа, 15 от края; 106,67–154,67 — по центру карточки [PrimaryButton filter]. */
+      button: { width: 125, height: 48, right: 15, top: 106.67 },
     },
     list: {
       left: 10,
@@ -241,18 +292,24 @@ export const layout = {
       /** Шаг строк 96 (+28 к контенту). */
       rowStep: 96,
       rowExtra: 28,
-      avatar: { size: 68, x: 26 },
-      textX: 108,
+      /** Фото 68,33 с x 26, рамка 1 px снаружи — габарит 70,33 (PLAN «аватар 68») [SupplierAvatar]. */
+      avatar: { size: 68.33, x: 26, outer: 70.33 },
+      /** Текст с 107 — глифы с 108,33 (PLAN 108), зазор 11,67 от рамки аватара [SupplierRow]. */
+      textX: 107,
       /** Сердце Ø42 в 15 от правого края. */
       heart: { size: 42, right: 15 },
     },
   },
   /** Страница поставщика [9317]: шапки нет. */
   supplier: {
-    card: { left: 16, right: 374, top: 22, bottom: 238.7 },
-    backPill: { width: 105, height: 38, x: 32.7, y: 38.3 },
-    avatar: { width: 47, height: 68, x: 34, y: 95 },
-    name: { x: 97, lineHeight: 22 },
+    /** 16–374 × 21,67–239 (PLAN 22–238,7) [SupplierHeaderCard]. */
+    card: { left: 16, right: 374, top: 21.67, bottom: 239 },
+    /** Рамка 32,67–138 × 38,33–76,33 — 105,33×38 (PLAN 105) [BackPill]. */
+    backPill: { width: 105.33, height: 38, x: 32.67, y: 38.33 },
+    /** Фото 47,67×68 с (33,67; 95,33), рамка снаружи — 94,33–164,33 (PLAN 47×68 в (34; 95)). */
+    avatar: { width: 47.67, height: 68, x: 33.67, y: 95.33 },
+    /** Глифы имени с x 97,67 — зазор 14 от рамки аватара (PLAN 97). */
+    name: { x: 97.67, lineHeight: 22 },
     description: { x: 34, lineHeight: 21 },
     actions: {
       left: 16,
@@ -267,11 +324,18 @@ export const layout = {
   },
   /** Акции [9318]: как список 9300. */
   promo: {
-    /** Бейдж скидки ≈60×25 слева 8, снизу 7,5 от фото. */
-    discountBadge: { width: 60, height: 25, left: 8, bottom: 7.5 },
-    priceCapBelowPhoto: 11,
-    /** Старая цена через ≈8 на той же базовой линии. */
-    oldPriceGap: 8,
+    /**
+     * Бейдж скидки: «-33%» 18,33–78,67 × 266,67–291,67 при фото до 300,33 — слева 8,33, снизу
+     * 8,67 от внешнего края фото (PLAN ≈60×25, 8 / 7,5); ширина — по тексту [ProductCard].
+     */
+    discountBadge: { width: 60.33, height: 25, left: 8.33, bottom: 8.67 },
+    /** Cap цены на 10 ниже фото, как в списке [9318: 310 при фото до 300,33] (PLAN 11). [уточнить] */
+    priceCapBelowPhoto: 10,
+    /**
+     * Старая цена через 7 на той же базовой линии: глифы цены до 81,00, старой — с 88,67 при
+     * боковом отступе глифа ≈0,67 [9318] (PLAN ≈8). [уточнить]
+     */
+    oldPriceGap: 7,
     nameCapBelowPriceCap: 30,
     name: { lines: 2, lineHeight: 17 },
   },
@@ -280,8 +344,8 @@ export const layout = {
   /** Шторка «Категории» [9315]. */
   categorySheet: {
     top: 201.3,
-    /** Ручка на +19,3 от верха шторки. */
-    handleTop: 19.3,
+    /** Ручка на +19,33 от верха шторки (внутри рамки — 18) [BottomSheet]. */
+    handleTop: 19.33,
     /** Cap заголовка на +48 от верха шторки. */
     titleCap: 48,
     grid: { columns: 2, columnWidth: 171.5, gutter: 19, gap: 9, chipHeight: 58, chipHeight2l: 60 },
@@ -301,44 +365,52 @@ export const layout = {
       left: 10,
       right: 380,
       top: 148,
-      bottom: 374,
+      /** Замер 148–374,33 (PLAN до 374) [SubscribeCard]. */
+      bottom: 374.33,
       radius: 22,
-      /** Паддинги 18 / 16 / 19 (верх / бока / низ). */
-      padding: { top: 18, x: 16, bottom: 19 },
+      /** Паддинги 17,67 / 15,67 / 17,67 (PLAN 18 / 16 / 19) [SubscribeCard]. */
+      padding: { top: 17.67, x: 15.67, bottom: 17.67 },
       titleLines: 2,
       textLines: 4,
-      /** Кнопка по контенту, r 16, отступ сверху ≈12. */
-      button: { width: 203, height: 44, radius: 16, marginTop: 12 },
+      /**
+       * Кнопка по контенту: рамка 25,67–229 × 309,67–356,67 — 203,33×47, r 17,5 (`rounded-cta`),
+       * через 11 после текста (PLAN 203×44, r 16, ≈12) [PrimaryButton cta].
+       */
+      button: { width: 203.33, height: 47, radius: 17.5, marginTop: 11 },
     },
     hotOffersCard: {
       left: 6,
       right: 384,
-      top: 388.5,
+      /** Замер 388,33 (PLAN 388,5) [HotOffersCard]. */
+      top: 388.33,
       /** Зазор после SubscribeCard. */
       gap: 14,
       radius: 24,
       padding: 15,
       flamePill: { width: 37, height: 30 },
-      /** Заголовок через 12 после пилюли. */
-      titleGap: 12,
+      /** Бокс заголовка через 10 после пилюли (PLAN «через 12» — до глифа 11,33) [HotOffersCard]. */
+      titleGap: 10,
       chevron: 24,
       /** Карусель через 12 после заголовка. */
       carouselGap: 12,
       photo: { width: 124, height: 151, radius: 16 },
-      step: 135.7,
-      itemGap: 12,
-      /** Цена ниже фото на 8,7. */
-      priceGap: 8.7,
-      /** Hot ≈50×20 и ♡ Ø30 с отступом 7. */
-      hot: { width: 50, height: 20 },
+      /** Фото 41,67–165,67 и 177,33–301,33: шаг 135,67, зазор 11,67 (PLAN 135,7 / 12) [HotCarousel]. */
+      step: 135.67,
+      itemGap: 11.67,
+      /** Cap цены на 8,33 ниже фото (PLAN ≈8,7) [ProductCardCompact]. */
+      priceGap: 8.33,
+      /** Hot h 21, ширина по тексту (PLAN ≈50×20) [HotBadge sm]; ♡ Ø30. */
+      hot: { width: 50, height: 21 },
       fav: { size: 30 },
+      /** 7 от внешнего края фото — 6 от внутреннего края рамки [ProductCardCompact]. */
       overlayInset: 7,
     },
   },
   /** Главная без доступа, прокручено [9325]: хедер сворачивается. */
   homeScrolled: {
     /** Синяя полоса закреплена, r низа ≈23 (`rounded-hero-collapsed`). */
-    bar: { top: 0, bottom: 83, radius: 23 },
-    search: { width: 358, height: 60, top: 13.7 },
+    bar: { top: 0, bottom: 83.33, radius: 23 },
+    /** Хедер закреплён со сдвигом −51,33: поиск 65 → 13,67 [AppHeader]. */
+    search: { width: 358, height: 60, top: 13.67 },
   },
 } as const;

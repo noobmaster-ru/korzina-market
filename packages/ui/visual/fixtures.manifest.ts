@@ -4,16 +4,26 @@
 //
 // Рамки измерены `pnpm --filter @tema/ui measure` (row/col по краям) — это внутренняя
 // область элемента без рамки 1 px (border-photo/border-gallery), углы скругления в неё
-// попадают и снова обрезаются border-radius компонента. Оверлеи (сердце, точки, Hot,
-// подпись плитки) впечатаны в картинку: компонент рисует свои поверх на тех же местах,
-// и сверка заодно ловит их смещение (двоение контура).
+// попадают и снова обрезаются border-radius компонента. Оверлеи, которые рисует компонент
+// (сердце, Hot, скидка, подпись плитки), из фикстур стираются (`erase`, visual/lib/inpaint.ts):
+// впечатанный оверлей эталона нашёл бы пару в кадре и без компонента. Фото карточек товара
+// стирает загрузчик историй (visual/fixtures-manifest/product.ts, по той же функции).
 import { fixtures as homeCatalog } from './fixtures-manifest/home-catalog.ts';
 import { fixtures as navigation } from './fixtures-manifest/navigation.ts';
+import { fixtures as paywall } from './fixtures-manifest/paywall.ts';
 import { fixtures as primitivesBadges } from './fixtures-manifest/primitives-badges.ts';
 import { fixtures as primitivesControls } from './fixtures-manifest/primitives-controls.ts';
 import { fixtures as product } from './fixtures-manifest/product.ts';
 import { fixtures as profile } from './fixtures-manifest/profile.ts';
+import { fixtures as screensCatalog } from './fixtures-manifest/screens-catalog.ts';
+import { fixtures as screensFavorites } from './fixtures-manifest/screens-favorites.ts';
+import { fixtures as screensHome } from './fixtures-manifest/screens-home.ts';
+import { fixtures as screensInfra } from './fixtures-manifest/screens-infra.ts';
+import { fixtures as screensProduct } from './fixtures-manifest/screens-product.ts';
+import { fixtures as screensProfile } from './fixtures-manifest/screens-profile.ts';
+import { fixtures as screensSuppliers } from './fixtures-manifest/screens-suppliers.ts';
 import { fixtures as suppliers } from './fixtures-manifest/suppliers.ts';
+import { type EraseShape, tileLabel } from './lib/inpaint.ts';
 import type { RectCss } from './lib/types.ts';
 
 export interface FixtureEntry {
@@ -25,6 +35,12 @@ export interface FixtureEntry {
   rect: RectCss;
   /** По умолчанию png; webp — без потерь (сверка попиксельная). */
   format?: 'png' | 'webp';
+  /**
+   * Оверлеи эталона, которые компонент рисует сам (бейдж, круг сердца, подпись плитки): стираются
+   * из вырезки заливкой по соседям (visual/lib/inpaint.ts). Иначе оверлей эталона всегда находит
+   * пару в кадре, и сверка его места ничего не доказывает. CSS px эталона, как `rect`.
+   */
+  erase?: EraseShape[];
   notes?: string;
 }
 
@@ -72,13 +88,15 @@ const baseFixtures: FixtureEntry[] = [
     name: 'tile-suppliers-home',
     ref: '9294',
     rect: { x: 10, y: 365, ...HOME_TILE },
-    notes: 'Плитка «Поставщики» на главной; подпись впечатана',
+    erase: tileLabel([{ x: 18.67, y: 373.67, width: 98.67, height: 16.67 }]),
+    notes: 'Плитка «Поставщики» на главной; подпись стёрта',
   },
   {
     name: 'tile-promo-home',
     ref: '9294',
     rect: { x: 135.67, y: 365, ...HOME_TILE },
-    notes: 'Плитка «Акции» на главной; подпись впечатана',
+    erase: tileLabel([{ x: 143.67, y: 373.67, width: 51.33, height: 16.67 }]),
+    notes: 'Плитка «Акции» на главной; подпись стёрта',
   },
   // Второй ряд главной (515,67–658) снизу закрыт нав-баром (верх 628,67), «Новый Год» —
   // без картинки (заглушка). Остальные плитки — из каталога 9297: там они видны целиком,
@@ -87,48 +105,62 @@ const baseFixtures: FixtureEntry[] = [
     name: 'tile-suppliers',
     ref: '9297',
     rect: { x: 18, y: 88.33, ...CATALOG_TILE },
-    notes: 'Плитка «Поставщики» в каталоге; подпись впечатана',
+    erase: tileLabel([{ x: 26, y: 96.33, width: 94.33, height: 16.67 }]),
+    notes: 'Плитка «Поставщики» в каталоге; подпись стёрта',
   },
   {
     name: 'tile-promo',
     ref: '9297',
     rect: { x: 138.33, y: 88.33, ...CATALOG_TILE },
+    erase: tileLabel([{ x: 145.67, y: 96.33, width: 49, height: 16.67 }]),
     notes: 'Плитка «Акции» в каталоге',
   },
   {
     name: 'tile-women',
     ref: '9297',
     rect: { x: 18, y: 232.33, ...CATALOG_TILE },
+    erase: tileLabel([{ x: 25, y: 240.33, width: 102, height: 16.67 }]),
     notes: 'Плитка «Женщинам»',
   },
   {
     name: 'tile-men',
     ref: '9297',
     rect: { x: 138.33, y: 232.33, ...CATALOG_TILE },
+    erase: tileLabel([{ x: 146.33, y: 240.33, width: 81.67, height: 16.67 }]),
     notes: 'Плитка «Мужчинам»',
   },
   {
     name: 'tile-kids',
     ref: '9297',
     rect: { x: 258.67, y: 232.33, ...CATALOG_TILE },
+    erase: tileLabel([
+      { x: 266, y: 240.33, width: 91.33, height: 16.67 },
+      { x: 265.67, y: 253, width: 45, height: 16.67 },
+    ]),
     notes: 'Плитка «Одежда для детей» (подпись в 2 строки)',
   },
   {
     name: 'tile-shoes',
     ref: '9297',
     rect: { x: 18, y: 376.33, ...CATALOG_TILE },
+    erase: tileLabel([{ x: 25.33, y: 383.67, width: 47.33, height: 16.67 }]),
     notes: 'Плитка «Обувь»',
   },
   {
     name: 'tile-bags',
     ref: '9297',
     rect: { x: 138.33, y: 376.33, ...CATALOG_TILE },
+    erase: tileLabel([{ x: 145.67, y: 384.33, width: 50.33, height: 16.67 }]),
     notes: 'Плитка «Сумки»',
   },
   {
     name: 'tile-hats',
     ref: '9297',
     rect: { x: 258.67, y: 376.33, ...CATALOG_TILE },
+    erase: tileLabel([
+      { x: 266.67, y: 384.33, width: 74, height: 16.67 },
+      { x: 265.67, y: 397.67, width: 50, height: 16.67 },
+    ]),
     notes: 'Плитка «Головные уборы» (подпись в 2 строки)',
   },
   {
@@ -156,4 +188,12 @@ export const fixturesManifest: FixtureEntry[] = [
   ...product,
   ...profile,
   ...suppliers,
+  ...screensInfra,
+  ...screensHome,
+  ...screensCatalog,
+  ...screensProduct,
+  ...screensFavorites,
+  ...screensProfile,
+  ...screensSuppliers,
+  ...paywall,
 ];

@@ -59,7 +59,6 @@ describe('IconButton', () => {
       <IconButton
         icon={Heart}
         aria-label="В избранное"
-        aria-pressed={false}
         className="ml-10"
         onClick={onClick}
         ref={ref}
@@ -70,7 +69,22 @@ describe('IconButton', () => {
     expect(onClick).toHaveBeenCalledOnce();
     expect(ref.current).toBe(button);
     expect(button.className).toContain('ml-10');
-    expect(button.getAttribute('aria-pressed')).toBe('false');
+    // Без `pressed` кнопка — не переключатель.
+    expect(button.hasAttribute('aria-pressed')).toBe(false);
+  });
+
+  it('pressed: переключатель с постоянной подписью, глиф залит favorite', () => {
+    const { rerender } = render(
+      <IconButton icon={Heart} aria-label="В избранное" pressed={false} />,
+    );
+    const button = screen.getByRole('button', { name: 'В избранное', pressed: false });
+    expect(button.querySelector('svg')?.getAttribute('fill')).toBe('none');
+    expect(button.className).toContain('aria-pressed:text-favorite');
+
+    rerender(<IconButton icon={Heart} aria-label="В избранное" pressed />);
+    expect(screen.getByRole('button', { name: 'В избранное', pressed: true })).toBe(button);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
   });
 
   it('aria-label обязателен на уровне типов', () => {

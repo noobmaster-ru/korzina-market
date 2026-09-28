@@ -211,7 +211,7 @@ MAX не реализуем, но код устроен так, чтобы по�
 - **Фиксированы** BottomNav (`position: fixed; bottom: 16px`) и, на главной, полоса поиска (`position: sticky; top: 0`).
 - У контента `padding-bottom: 106px` (16 + 74 + 16).
 - **При открытой клавиатуре** нав-бар остаётся видимым и стоит на 16 px над ней [9319]. Позиция считается от фактической высоты вьюпорта (`--tg-viewport-height` / `visualViewport`), а не от stable-height.
-- Шторка и её подложка перекрывают BottomNav, подложка размыта [9303, 9320]. На 9315 (фильтр категорий) нав-бар лежит поверх шторки, а подложка без blur. Берём единое поведение по 9303 и 9320 [уточнить].
+- Шторка и её подложка перекрывают BottomNav, подложка размыта [9303, 9320]. На 9315 (фильтр категорий) нав-бар лежит поверх шторки, а подложка без blur и не заходит под шторку: список под ней не затемнён и просвечивает сквозь полупрозрачную заливку (§12.1 `gradient-sheet`, замер этапа 2). Берём единое поведение по 9303 и 9320 [уточнить].
 - Список поставщиков (400–500 строк) виртуализируется в одну колонку.
 - Шкала z-index:
 
@@ -734,6 +734,8 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 
 **Значения вне шкалы.** Точные замеры, которые не ложатся на шкалы §12.4 (7, 13, 21, 22,3 и т. п.), допустимы как константы компонентов.
 
+Значения сверены с эталонами на этапе 2 (packages/ui/visual): токены — packages/ui-tokens, расхождения помечены.
+
 ### 12.1 Цвета
 **Бренд и акценты**
 | Токен | Значение | Где |
@@ -742,7 +744,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `brand-blue` | `#0A80FB` | синий хедер, баннеры |
 | `hero-decor` | `#2F92FE` | декор хедера — SVG-ассет, `position:absolute; inset:0; overflow:hidden; pointer-events:none`, лого и поиск над ним |
 | `brand-lime` | `#B0FC73` | логотип, баннеры |
-| `accent` | `#1684FE` | иконки в иконбоксах, цифры в табах |
+| `accent` | `#1684FE` | иконки в иконбоксах, цифры в табах (на неактивном табе — `counter-tab-fg`, см. «Замеры этапа 2») |
 | `accent-text` | `#096FE8` | активный сегмент RUB |
 | `hero-counter-bg` / `-fg` | `#FFFFFF` / `#2A90FD` | счётчик у сердца в синем хедере |
 | `important-bg` / `-fg` | `#202A36` / `#FEF06B` | плашка «ВАЖНО!» |
@@ -750,37 +752,37 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 **Градиенты**
 | Токен | Значение |
 |---|---|
-| `gradient-primary` (активный таб) | `linear-gradient(90deg, #3AA2FD, #2A8FF9 50%, #157DF8)` + блик `radial-gradient(40% 80% at 22% 15%, rgba(255,255,255,.55), transparent 70%)`; ободки: верх 1px `#BDE0FE`, низ 1px `#3C93EC` |
-| `gradient-nav-active` | `linear-gradient(180deg, #3795FD, #1D7FF6)`, нижний ободок `#166FE4` |
-| `gradient-badge` | `linear-gradient(180deg, #2C90FD, #197BF6)` + кольцо 1px `#B6D6FD`, цифра белая |
-| `gradient-hot` | `linear-gradient(135deg, #FDB041, #FC7D38 50%, #F35B47)` + блик сверху `#FDE198` |
-| `gradient-notice` | `linear-gradient(135deg, #FEF9CF, #FEF5BB 35%, #FEEB87)` |
+| `gradient-primary` (активный таб) | `linear-gradient(90deg, #2A9AFD, #3A9DFE 25%, #248FFD 50%, #2E92FA 75%, #147DFA)` + блик «пятно + полоса» `radial-gradient(33.5% 79.6% at 26.1% 11%, rgba(255,255,255,.557), transparent), radial-gradient(18.1% 181.5% at 31.1% 78.1%, rgba(255,255,255,.24), transparent)`; ободки: верх 1px `rgba(255,255,255,.5)`, низ 1px `rgba(100,140,195,.25)`; тень подписи `0 1px 0 rgba(15,85,180,.2)` (замер этапа 2, 9295, 9321, 9322; было `linear-gradient(90deg, #3AA2FD, #2A8FF9 50%, #157DF8)`, блик `radial-gradient(40% 80% at 22% 15%, rgba(255,255,255,.55), transparent 70%)`, ободки `#BDE0FE` / `#3C93EC`). Остаток: у эталона верх синее на 3–6 уровней [уточнить] |
+| `gradient-nav-active` | `linear-gradient(145deg, #3E9CFE, #1476F3)`, ободки: верх 1px `rgba(255,255,255,.42)`, низ 1px `#166FE4` (замер этапа 2, 9294, 9296; было `linear-gradient(180deg, #3795FD, #1D7FF6)` без верхнего ободка) |
+| `gradient-badge` | `linear-gradient(145deg, #389EFF, #0E6EF3)` + кольцо 1px `#C2DDFD`, под ним сверху строка 1px `rgba(255,255,255,.43)`, цифра белая (замер этапа 2, 9294, 9305; было `linear-gradient(180deg, #2C90FD, #197BF6)`, кольцо `#B6D6FD`) |
+| `gradient-hot` | `linear-gradient(135deg, #FDD649, #FD7636 50%, #ED4A51)` + пятно `radial-gradient(22% 50% at 28% 17%, rgba(255,255,255,.62), transparent)`; ободок 1px `#FDD096`; строки 1px под ободком: сверху `rgba(255,255,255,.62)`, снизу `rgba(40,50,70,.1)`; тень белого текста `0 1px 0 rgba(120,45,25,.2)`. Один токен для Hot в сетке и в карусели (замер этапа 2, 9300, 9318, 9326; было `linear-gradient(135deg, #FDB041, #FC7D38 50%, #F35B47)` + блик `#FDE198` — это ободок) |
+| `gradient-notice` | `linear-gradient(145deg, #FFFAD2, #FEF4B6 35%, #FFEA84)`, верхняя строка 1px `rgba(255,255,255,.65)` (замер этапа 2, 9294, 9326; было `linear-gradient(135deg, #FEF9CF, #FEF5BB 35%, #FEEB87)`) |
 | `gradient-page` | `linear-gradient(180deg, #F8FAFE, #F3F6FB 30%, #F1F4FA 45%, #EEF2F8 70%, #EDF1F7)`, прокручивается вместе с контентом |
 | `gradient-surface-tint` | `linear-gradient(135deg, #FEFFFF, #F0F8FE)` (профиль, валюта) |
 | `gradient-surface-button` | `linear-gradient(135deg, #F9FBFD, #EDF2F9)` (кнопки поставщика) |
-| `gradient-contact-row` | `linear-gradient(135deg, #F6F8FD, #EDF2F9)` |
-| `gradient-tab-inactive` | `linear-gradient(180deg, #FFFFFF, #F3F8FE)` |
-| `gradient-label-chip` | `linear-gradient(90deg, #FDFEFD, #F1F4FA)` |
-| `gradient-sheet` | `linear-gradient(180deg, #F5F5F6, #ECEEEF 45%, #E5E8EC)` |
-| `nav-bg` | `linear-gradient(180deg, rgba(253,253,254,.95), rgba(246,248,253,.95))`, **без blur**: текст под баром резкий, пропускает ≈5% |
+| `gradient-contact-row` | `linear-gradient(135deg, #F6F8FD, #EDF2F9)`; рамка 1px по сторонам: верх `#FAFCFE`, право `#FDFDFE`, низ `#FCFDFE`, лево `#F8F9FC`; под верхом строка `rgba(255,255,255,.6)`; тень ≈`shadow-card` (замер этапа 2, 9303; рамки и тени не было) [уточнить] |
+| `gradient-tab-inactive` | `linear-gradient(145deg, #FFFFFE, #E2F0FD)`; под белой рамкой строка `rgba(255,255,255,.9)`, линия фаски `#DCE9F6`, тень `shadow-input` (замер этапа 2, 9295, 9321; было `linear-gradient(180deg, #FFFFFF, #F3F8FE)`) |
+| `gradient-label-chip` | `linear-gradient(90deg, #FAFBFD, #F0F3FA)` (замер этапа 2, 9302; было `#FDFEFD, #F1F4FA`) |
+| `gradient-sheet` | полупрозрачный: `linear-gradient(180deg, rgba(248,248,249,.97), rgba(245,246,246,.955) 26%, rgba(241,243,243,.95) 45%, rgba(234,237,240,.95))`. Над подложкой даёт прежний `#F5F5F6 → #E5E8EC`, над незатемнённым списком 9315 — `#F8F8F9 → #ECEEF3`. Рамка 1px `#FBFCFC` по верху и бокам, под ней строка `#FEFEFE` (замер этапа 2, 9303, 9315, 9320; было непрозрачный `linear-gradient(180deg, #F5F5F6, #ECEEEF 45%, #E5E8EC)`) |
+| `nav-bg` | `linear-gradient(to bottom right, rgba(255,255,255,.95), rgba(248,251,255,.95))`, **без blur**: текст под баром резкий, пропускает ≈5%. Линия фаски `#E4EAF2` (замер этапа 2, 9295, 9296, 9321, 9322; было `linear-gradient(180deg, rgba(253,253,254,.95), rgba(246,248,253,.95))`) |
 
 **Поверхности и линии**
 | Токен | Значение |
 |---|---|
 | `surface` / `surface-soft` | `#FFFFFF` / `#FCFDFD` |
-| `price-card-bg` | ≈`#F7F8F9`. Наблюдаемый градиент `#E5E7EB→#F2F4F5` — это тень галереи сверху, поэтому галерея лежит слоем выше (`z-index:1`) |
+| `price-card-bg` | ≈`#F7F8F9` — середина заливки PriceCard `linear-gradient(180deg, #F9FAFB, #F2F4F5)`. Сверху на карточку ложится тень галереи (`shadow-gallery`, у верхнего края выходит `#E3E5E8`), поэтому галерея лежит слоем выше (`z-index:1`). Фаска: рамка `rgba(255,255,255,.3)`, линия `#E5E9EE` (замер этапа 2, 9302; было: ровный `#F7F8F9`, а градиент `#E5E7EB→#F2F4F5` целиком списан на тень галереи) |
 | `backdrop` | `rgba(15,23,42,.45)` + `blur(8px)`; на LOW-устройствах без blur |
 | `skeleton` / `placeholder` | `#DCE1E8`: скелетон загрузки с шиммером `#DCE1E8→#E6EAF0`, заглушка «нет картинки» статичная |
 | `iconbox` / `iconbox-neutral` | `#E5F0FD` / `#EFF1F5` |
-| `segment-track` / `-border` / `-thumb` | `#E6ECF2` / `#D8DFE8` / `#FFFFFF` |
+| `segment-track` / `-border` / `-thumb` | `#E6EDF5` / `#D8DFE8` / `#FFFFFF`, тень ползунка `shadow-segment-thumb` (замер этапа 2, 9296; было track `#E6ECF2`) |
 | `chip-tg-bg` / `-fg` | `#DCF0FB` / `#1687BD` |
 | `chip-bg` / `-fg` | `#E8EEF4` / `#707D8C` |
 | `divider` | `#EAECF0`, 1px |
-| `bevel-line` | `#EEF1F6`: линия inset снизу + внешняя граница 1px `#FFF`. Эффект «фаски» у поиска, кнопок-кружков, табов, нав-бара и карточек товара |
+| `bevel-line` | `#EEF1F6`: линия inset снизу + внешняя граница 1px `#FFF`. Эффект «фаски» у поиска, кнопок-кружков, табов, нав-бара и карточек товара. Где линия по замеру другая (нав-бар, неактивный таб, стекло ♡, карточки страницы товара, шапка поставщика) — см. «Замеры этапа 2» |
 | `border-photo` / `border-gallery` | `#EFF2F6` / `#F3F7FB`, 1px |
 | `sheet-handle` | `#A7B2BE` |
-| `heart-btn-bg` | `rgba(255,255,255,.9)` |
-| `dots-pill-bg` / `-border` / `dots-inactive` / `dots-active` | полупрозрачная пилюля со светлой рамкой 1–1,5px / точки ≈`rgba(255,255,255,.7)` / `#FFFFFF`. Точные значения снять на однотонном фото |
+| `heart-btn-bg` | не ровный белый, а «стекло» `heart-btn-glass`: `linear-gradient(160deg, #FFFFFF 10%, rgba(228,243,255,.56))` — вверху белое и непрозрачное, книзу голубое, фото сквозь него видно, размытия нет; линия фаски — `glass-bevel-line` (замер этапа 2, 14 кругов на 9300, 9317, 9318, 9319, 9326; было `rgba(255,255,255,.9)`) |
+| `dots-pill-bg` / `-border` / `dots-inactive` / `dots-active` | пилюля `rgba(0,0,0,.07)` / рамка 1px `rgba(255,255,255,.35)` и под верхней рамкой блик 1px того же цвета (сверху светлая полоса 2px) / точки ≈`rgba(255,255,255,.7)` / `#FFFFFF` (замер этапа 2, 9300, 9301, 9318; было «рамка 1–1,5px, точные значения снять на однотонном фото»). Отношение «внутри / снаружи» по 13 пилюлям — 0,95 ± 0,02, то есть затемнение ≈5 %; токен оставлен `.07` [уточнить] |
 
 **Текст и иконки**
 | Токен | Значение | Где |
@@ -788,62 +790,115 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `text-strong` | `#182232` (`#1A2433`) | заголовки экранов, «Профиль», имя, заголовки строк |
 | `text-primary` | `#202A36` (`#1F2A37`) | строки списков, цены, поставщик, заголовок шторки |
 | `text-tile` | `#111827` | подписи плиток |
-| `text-body` | `#2B3440` (`#303946` в InfoCard) | описание, InfoCard |
+| `text-body` | `#2B3440` (`#303946` в InfoCard — токен `text-body-notice`) | описание, InfoCard |
 | `text-muted-strong` | `#52606F` | неактивный таб |
-| `text-muted` | `#7D8997` (курс `#768394`) | подзаголовки строк, курс |
+| `text-muted` | `#7D8997` (курс `#768394` — токен `rate-fg`) | подзаголовки строк, курс |
 | `text-muted-2` | `#74808F` | надзаголовок «Личный кабинет», KZT |
-| `text-subtle` | `#8A949B` (`#89939A`, `#8A8D98`) | название товара, чип-лейбл, пустое состояние, подзаголовок шторки, URL |
+| `text-subtle` | `#8A949B` (`#89939A`, `#8A8D98`) | название товара, пустое состояние (подтверждён на 9295), подзаголовок шторки, URL; чип-лейбл — `#8A8D98` (`label-chip-fg`, замер этапа 2, 9302) |
 | `text-placeholder` | `#AAB2BB` | плейсхолдер |
-| `icon-nav` / `icon-muted` / `icon-search` / `icon-chevron` | `#353E4C` / `#9AA5AA` / `#A2ACB0` / `#98A3AF` | — |
+| `icon-nav` / `icon-muted` / `icon-search` / `icon-chevron` | `#353E4C` / `#9AA5AA` / `#A2ACB0` / `#98A3AF` | `icon-search` — лупа в hero; у обычного SearchField — `icon-search-field` `#98A2AA` (замер этапа 2, 9295, 9297, 9299, 9321, 9322) |
 
 **Токены второй партии (9305–9322)**
 | Токен | Значение | Где |
 |---|---|---|
 | `favorite` | `#FE4F78` | активное сердце везде [9321/9322] |
-| `favorite-btn-active` | фон `linear-gradient(180deg, #FEFCFC, #FED6DF)`, кайма 1px `#FFF`, кольцо `0 0 0 4px rgba(254,79,120,.14)`, розовое свечение вниз | активная кнопка-сердце в списке поставщиков [9322]. На фото остаётся белый круг, меняется только заливка [9321] |
+| `favorite-btn-active` | фон `linear-gradient(155deg, #FFFFFF 20%, #FDCAD5)`, кайма 1px `#FFF`, снизу внутри линия 1px `#FEC7D2`, кольцо `0 0 0 4px rgba(254,79,120,.14)`, розовое свечение вниз `glow-favorite`; под залитым сердцем светлая строка `drop-shadow(0 1px 0 rgba(255,255,255,.7))` (замер этапа 2, 9322; было `linear-gradient(180deg, #FEFCFC, #FED6DF)`) | активная кнопка-сердце в списке поставщиков [9322]. На фото [9321] кольцо 4px и розовая линия тоже есть, подложка полупрозрачная: `linear-gradient(170deg, #FFFFFF, rgba(253,196,198,.8))` (замер этапа 2; было «остаётся белый круг, меняется только заливка») |
 | `success-bg` / `success-fg` | `#DEF2ED` / `#13835A` | чип «Оплачен» |
 | `btn-neutral-bg` / `btn-neutral-fg` | `#E3EAF3` / `#778391` | «Отменить подписку» |
 | `note-bg` / `note-border` / `note-fg` | `linear-gradient(180deg, #F2F4F7, #F7F9FB)` / `#E7EAEF` / `#526173` | NoteCard |
 | `gradient-subscription-card` | ≈`linear-gradient(160deg, #FEFEFE, #ECF5FE)` | SubscriptionCard |
 | `text-label` / `text-value` / `text-per-period` | `#778493` / `#263244` / `#798594` | строки «Настроек», «/мес» |
-| `divider-settings` / `divider-sheet` | `#E8ECF1` / `#E3E5EA` | строки «Настроек» / шторки сортировки |
+| `divider-settings` / `divider-sheet` | `rgba(20,40,80,.08)` — линия повторяет градиент карточки под собой (замер этапа 2, 9305; было `#E8ECF1`) / `#E3E5EA` | строки «Настроек» / шторки сортировки |
 | `faq-card-bg` / `text-answer` | `#FCFDFD` / `#657284` | FAQ: фон карточки / ответ и маркеры; шеврон `accent` |
-| `gradient-filter-card` / `text-filter-title` / `text-filter-sub` | `linear-gradient(180deg, #FAFBFE, #F1F5FA)` / `#1E2A38` / `#798693` | FilterCard |
-| `gradient-button-primary` | `linear-gradient(90deg, #2391FE, #127CF9)`, блик сверху до `#3A99FC`, ободок 1px `#BBDAFE`, свечение ≈ `glow-tab` | «Фильтры» |
-| `gradient-choice-chip` / `choice-chip-fg` | `linear-gradient(90deg, #FAFCFE, #EFF4FB)` + кайма ≈`#FDFEFE` / `#1F2C3A` | чипы шторки категорий |
+| `gradient-filter-card` / `text-filter-title` / `text-filter-sub` | `linear-gradient(165deg, #FDFEFF, #F0F4F9)`, рамка `rgba(255,255,255,.6)`, под ней строка `rgba(255,255,255,.6)` (замер этапа 2, 9314; было `linear-gradient(180deg, #FAFBFE, #F1F5FA)`, без рамки) / `#1E2A38` / `#798693` | FilterCard |
+| `gradient-button-primary` | `linear-gradient(145deg, #2593FE, #1179F8)`, ободок 1px `#BBDAFE`, «блик сверху» — строка 1px `rgba(255,255,255,.38)` под ободком, свечение `glow-button-primary` (замер этапа 2, 9314; было `linear-gradient(90deg, #2391FE, #127CF9)`, блик до `#3A99FC`, свечение ≈ `glow-tab`) | «Фильтры» |
+| `gradient-choice-chip` / `choice-chip-fg` | `linear-gradient(147deg, #FCFDFE, #EEF4FB)`, кайма 1px по сторонам: верх `#FAFBFD`, право `#FEFEFF`, низ `#FCFCFD`, лево `#FAFCFD`; под верхом строка `rgba(255,255,255,.8)`; тень `shadow-choice-chip` (замер этапа 2, 9315; было `linear-gradient(90deg, #FAFCFE, #EFF4FB)` + кайма ≈`#FDFEFE`, без тени) / `#1F2C3A` | чипы шторки категорий |
 | `sheet-subtitle` | `#8793A0` | «Можно выбрать несколько» |
-| `avatar-placeholder` / `heart-icon` | `linear-gradient(180deg, #F1F1F4, #EDEEF1)` / `#1D2A38` | поставщик без аватара (иконка `store` `#202A36`) / контур сердца |
-| `gradient-discount-lime` / `discount-lime-fg` | `linear-gradient(90deg, #F0F57D, #D0F471 50%, #B2F36D)` + блик `#FBFDEA`, ободок `#DFFC92` / `#1F2B37` | бейдж −33% |
-| `gradient-discount-red` / `discount-red-fg` | `linear-gradient(90deg, #FA6A55, #F2544D 50%, #EA3B45)` + блик `#FDDEDA`, ободок `#FDBFBA` / `#FFFFFF` | бейдж −60…−87%. Порог цвета — [уточнить], по умолчанию 50% |
-| `price-fg` / `price-old` | `#192433` / ≈`rgba(82,96,111,.7)` (глиф `#7F8790` на фоне), зачёркивание ≈2px | цена / старая цена [9318] |
-| `radio-off` / `radio-on` | кольцо 2px `#AAB2BB` / кольцо ≈7px `#1684FF`, центр Ø≈7,5 цвета фона | радио сортировки [9320] |
+| `avatar-placeholder` / `heart-icon` | `linear-gradient(180deg, #F1F1F4 20%, #EDEEF1)`, под рамкой строка `rgba(255,255,255,.75)` (замер этапа 2, 9316; было без стопа 20%) / `#1D2A38` | поставщик без аватара (иконка `store` `#202A36`) / контур сердца |
+| `gradient-discount-lime` / `discount-lime-fg` | `linear-gradient(135deg, #FCF57A, #CFF471 50%, #A1F369)` + пятно `radial-gradient(22% 50% at 28% 17%, rgba(255,255,255,.85), transparent)` (`#FBFDEA` — его пик), ободок `#DFFC92`, строки под ободком как у `gradient-hot` (замер этапа 2, 9318; было `linear-gradient(90deg, #F0F57D, #D0F471 50%, #B2F36D)`) / `#1F2B37` | бейдж -33% |
+| `gradient-discount-red` / `discount-red-fg` | `linear-gradient(135deg, #FE7558, #F2524C 50%, #E63041)` + то же пятно с α .62, ободок `#FAB5B4`, строки под ободком и тень текста как у `gradient-hot`; `#FDDEDA` — верхняя строка под ободком (замер этапа 2, 9318; было `linear-gradient(90deg, #FA6A55, #F2544D 50%, #EA3B45)`, ободок `#FDBFBA`) / `#FFFFFF` | бейдж −60…−87%. Порог цвета — [уточнить], по умолчанию 50% |
+| `price-fg` / `price-old` | `#192433` — только цена рядом со старой ценой в «Акциях»; без старой цены цена `text-primary` `#202A36` [9300, 9302, 9321] / `rgba(84,93,103,.7)` (глиф `#7F8790` на фоне `#E4E8EF`), зачёркивание 2px `rgba(84,93,103,.64)` — токен `price-old-strike` (замер этапа 2, 9318; было ≈`rgba(82,96,111,.7)` на глиф и линию: глиф синее на 5 уровней, линия темнее на 10) | цена / старая цена [9318] |
+| `radio-off` / `radio-on` | кольцо 2px `#AAB2BB` / кольцо 7px `#1684FF`, центр Ø8 цвета фона (замер этапа 2, 9320; было Ø≈7,5) | радио сортировки [9320] |
 
 **Токены режима без доступа (9325–9328)**
 | Токен | Значение | Где |
 |---|---|---|
 | SubscribeCard: фон | тот же `gradient-notice` | карточка «Оформить подписку» [9326] |
 | `subscribe-title` / `subscribe-text` | `#172131` / `#303946` | заголовок / текст SubscribeCard |
-| `gradient-cta` | `linear-gradient(90deg, #2492FE, #137CF9)`, рамка 1px `rgba(255,255,255,.7)`, `inset 0 1px 0 rgba(255,255,255,.35)`, свечение `0 8px 20px rgba(23,128,250,.30)` | кнопка «Оформить подписку»; ≈ `gradient-button-primary` («Фильтры») |
-| `hot-card-bg` | `#FDFDFE`, сверху лёгкое затемнение `#F7F6F3` | карточка «Горячие предложения» |
-| `gradient-hot-badge-lg` | `linear-gradient(90deg, #FECD3A, #FE4321)`, иконка `flame` белая | пилюля с пламенем в заголовке «Горячих» |
-| `gradient-hot` (малый бейдж в карусели) | `linear-gradient(90deg, #F9B242, #F25E3F)` | ≈ существующий `gradient-hot` |
-| `fav-glass-bg` | `rgba(255,255,255,.72)` + blur | кнопка ♡ Ø30 в карусели |
+| `gradient-cta` | `linear-gradient(145deg, #2693FE, #1179F8)`, рамка 1px `rgba(255,255,255,.7)`, `inset 0 1px 0 rgba(255,255,255,.35)`, свечение `glow-cta` (§12.2) (замер этапа 2, 9326; было `linear-gradient(90deg, #2492FE, #137CF9)`, свечение `0 8px 20px rgba(23,128,250,.30)`) | кнопка «Оформить подписку»; ≈ `gradient-button-primary` («Фильтры») |
+| `hot-card-bg` | `#FDFDFE`, сверху лёгкое затемнение `#F7F6F3`: `linear-gradient(180deg, #F7F6F3, #FDFDFE 27px)` (длина — замер этапа 2, 9326) | карточка «Горячие предложения» |
+| `gradient-hot-badge-lg` | `linear-gradient(90deg, #FED13B, #FE3F21)`, иконка `flame` белая (замер этапа 2, 9326; было `#FECD3A, #FE4321`) | пилюля с пламенем в заголовке «Горячих» |
+| `gradient-hot` (малый бейдж в карусели) | тот же `gradient-hot`, что в сетке (замер этапа 2, 9326; было `linear-gradient(90deg, #F9B242, #F25E3F)`) | малый Hot в карусели |
+| `fav-glass-bg` | то же стекло `heart-btn-glass`, что на фото; размытия фото сквозь круг нет (замер этапа 2, 9326; было `rgba(255,255,255,.72)` + blur) | кнопка ♡ Ø30 в карусели |
 | `chip-inactive-bg` / `chip-inactive-fg` | `#EDF0F4` / `#697687` | чип «Неактивен» [9327] |
 | `text-state-desc` | `#627082` | абзац и плашка в «Настройках» без доступа |
 | `gradient-info-plaque` | `linear-gradient(90deg, #E8EEF6, #E3EBF5)` | неактивная плашка «Автопродление выключено…» |
+
+**Замеры этапа 2 вне таблиц выше** (в токенах — с пометкой [уточнить])
+| Токен | Значение | Где |
+|---|---|---|
+| `icon-search-field` | `#98A2AA` | лупа обычного SearchField [9295, 9297, 9299, 9321, 9322] |
+| `label-chip-fg` | `#8A8D98` | LabelChip «ОПИСАНИЕ» / «ПОСТАВЩИК» [9302] |
+| `text-body-notice` | `#303946` (= `subscribe-text`) | абзац InfoCard [9294] |
+| `rate-fg` | `#768394` | курс в CurrencyCard [9296] |
+| `counter-tab-fg` | `#1F86FE` | цифра счётчика на неактивном табе [9295, 9321, 9322] |
+| `gradient-counter-tab-active` / `-inactive` | `linear-gradient(145deg, #F9FCFE, #ECF5FE)` + строка белого под рамкой, цифра `accent` с тенью `0 1px 0 rgba(30,80,150,.2)` / `linear-gradient(145deg, #FBFDFE, #F3F8FE)`, цифра `counter-tab-fg`, свечение `glow-counter-tab` | счётчик на активном / неактивном табе «Избранного» [9295, 9321, 9322] |
+| `nav-bevel-line` | `#E4EAF2` | фаска BottomNav [9295] |
+| `tab-inactive-bevel-line` | `#DCE9F6` | фаска неактивного таба [9295] |
+| `glass-bevel-line` | `rgba(0,0,0,.045)`: линия темнее стекла (≈×0,96), а не светлее | фаска ♡ на фото и в карусели [9300, 9319, 9326] |
+| `hero-edge` | `rgba(0,0,0,.045)` (строка 1px `#0979F2` на `brand-blue`) | нижний край развёрнутого синего хедера [9294]; на свёрнутой полосе её нет [9325] |
+| `gradient-section-card` | `linear-gradient(180deg, #FBFCFC, #FDFDFE 20%, #FCFDFD 70%, #F6F8F9)` | SectionCard, SupplierBlock, SupplierActionsCard [9302, 9317] |
+| `section-border` / `section-bevel-line` | `rgba(255,255,255,.3)` / `#E9ECF1` | рамка и фаска тех же карточек [9302, 9317]; у PriceCard фаска `#E5E9EE` |
+| `supplier-action-border` | `rgba(255,255,255,.7)` | рамка SupplierAction [9302, 9317] |
+| `gradient-supplier-header` | `linear-gradient(180deg, #FEFEFE, #FCFDFD 89%, #F7F8FA 96.5%)` | SupplierHeaderCard [9317] (было `surface → surface-soft`) |
+| `supplier-header-bevel-line` / `-border-bottom` | `#E9EDF1` / `#F7F9F9` | фаска и нижняя рамка шапки поставщика [9317] |
+| `supplier-avatar-border` | `#F7F7F8`, 1px | рамка всех аватаров поставщика [9314, 9316, 9317, 9322] |
+| `sheet-border` / `sheet-highlight` | `#FBFCFC` / `#FEFEFE` | рамка шторки и строка под ней [9303, 9315, 9320] |
+| `carousel-edge-fade` | `rgba(0,0,0,.35)` в маске `linear-gradient(90deg, var(--fade-start), #000 36px, #000 calc(100% - 36px), var(--fade-end))` | края HotCarousel [9326], §12.7 |
 
 Замок, размытие и вуаль сетки (`grayscale(1) blur(1.5px)`, вуаль `rgba(240,245,252,.8)`, `lock-keyhole` 34) измерены на 9325/9328, но **не используются** [решение 5].
 
 ### 12.2 Тени
 | Токен | Значение |
 |---|---|
-| `shadow-card` | `0 15px 30px rgba(20,40,80,.08)` |
-| `shadow-input` | `0 15px 30px -6px rgba(20,40,80,.09)` |
+| `shadow-card` | `0 15px 30px rgba(20,40,80,.08)`. У конкурента тени карточек тяжелее: для многих карточек замер дал свои тени (таблица ниже) — пересмотреть `shadow-card` целиком [уточнить] |
+| `shadow-input` | `0 15px 30px -6px rgba(20,40,80,.09)`; также под неактивным табом [9295] |
 | `shadow-control` | `0 10px 16px rgba(20,40,80,.07)` |
 | `shadow-nav` | `0 20px 50px rgba(20,40,80,.08)` |
 | `shadow-photo` | `0 18px 36px rgba(20,40,80,.10)`, обрезается `overflow:hidden` колонки |
-| `glow-tab` / `glow-nav` / `glow-badge` | `0 15px 27px rgba(10,128,251,.27)` / `0 11px 22px rgba(10,128,251,.30)` / `0 2px 6px rgba(10,128,251,.35)` |
+| `glow-tab` | `0 17px 29px rgba(10,128,251,.3)` (замер этапа 2, 9295; было `0 15px 27px rgba(10,128,251,.27)`) |
+| `glow-nav` | `0 11px 22px rgba(10,128,251,.30)` |
+| `glow-badge` | `0 8.5px 16px rgba(10,128,251,.3)`: под бейджем свечение ещё в 10 px от края (замер этапа 2, 9294; было `0 2px 6px rgba(10,128,251,.35)`) |
+| `glow-button-primary` | `0 15px 27px rgba(10,128,251,.2)` — «Фильтры» (замер этапа 2, 9314; было «≈ `glow-tab`») |
+| `glow-cta` | `0 12px 22px rgba(23,128,250,.24)` — «Оформить подписку» (замер этапа 2, 9326; было `0 8px 20px rgba(23,128,250,.30)` в §12.1) |
+| `glow-counter-tab` | `0 5px 10px rgba(22,132,254,.12)` — счётчик на неактивном табе (замер этапа 2, 9295, 9321) [уточнить] |
+| `glow-avatar` | `0 12px 24px rgba(22,132,254,.27)` — синее свечение под фото ProfileCard (замер этапа 2, 9296) [уточнить] |
+| `glow-favorite` | `0 10px 24px rgba(254,79,120,.2)` — «розовое свечение вниз» у `favorite-btn-active`, оценка по 9322 [уточнить] |
 | `bevel` | `border:1px solid #fff; box-shadow: inset 0 -1px 0 var(--bevel-line), <тень>` |
+
+**Тени по замерам этапа 2.** Прежде их не было или они были слабее `shadow-card` / `shadow-control` / `shadow-photo` [уточнить]:
+
+| Токен | Значение | Где |
+|---|---|---|
+| `shadow-notice` | `0 15px 30px rgba(94,87,43,.12)`, тёплая | InfoCard, SubscribeCard [9294, 9326] |
+| `shadow-tile` | `0 10px 20px rgba(20,40,80,.085)` | CategoryTile [9294, 9297] |
+| `shadow-hot-card` | `0 15px 30px rgba(20,40,80,.14)` | HotOffersCard [9326] |
+| `shadow-photo-hot` | `0 24px 44px rgba(20,40,80,.12)` | фото ProductCardCompact [9326] (было `shadow-photo`) |
+| `shadow-gallery` | `0 20px 50px rgba(20,40,80,.16)` | ProductGallery [9301, 9302]; без тени белая рамка галереи пропадает на светлом фоне |
+| `shadow-product-card` | `0 30px 70px rgba(20,40,80,.16)` | SectionCard, SupplierBlock, SupplierActionsCard, PriceCard [9302, 9317] (было `shadow-card`) |
+| `shadow-supplier-action` | `0 4px 10px rgba(20,40,80,.06)` | SupplierAction [9302] |
+| `shadow-segment-thumb` | `0 3px 8px rgba(20,40,80,.09)` | ползунок SegmentedControl [9296] |
+| `shadow-choice-chip` | `0 8px 14px rgba(20,40,80,.06)` | ChipButton [9315] |
+| `shadow-favorite-list` | `0 12px 16px rgba(20,40,80,.07), 0 0 8px rgba(20,40,80,.05)` | FavoriteButton в списке [9314] (было `shadow-control`) |
+| `shadow-supplier-header` | `0 20px 48px 2px rgba(20,40,80,.17)` | SupplierHeaderCard [9317] (было `shadow-card`) |
+| `shadow-supplier-avatar` | `0 8px 20px rgba(20,40,80,.075)` | аватар поставщика [9314, 9316] |
+| `shadow-supplier-list` | `0 36px 44px 5px rgba(20,40,80,.1)` | карточка-список поставщиков [9314, 9316, 9322] (было `shadow-card`) |
+
+**Внутренние ободки по замерам** (`inset`, вместо `bevel` или рядом с ним) [уточнить]:
+- светлая строка под рамкой: `#FFF` у ProfileCard и CurrencyCard [9296], `rgba(255,255,255,.65)` у InfoCard и SubscribeCard [9294, 9326], `.6` у FilterCard [9314], `.75` у плейсхолдера аватара [9316], `#FEFEFE` у шторки, блик пилюли PhotoDots;
+- линия фаски: `#E5E9EE` у PriceCard, `#E9ECF1` у карточек страницы товара, `#E9EDF1` у шапки поставщика, `#DCE9F6` у неактивного таба.
+
+Тень глифа: светлая строка под залитым сердцем, `drop-shadow(0 1px 0 rgba(255,255,255,.7))` [9321, 9322].
 
 У активного круга нав-бара эффект «подъёма» даёт только свечение: сам круг центрирован по высоте.
 
@@ -856,86 +911,114 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 
 **Как задавать стили.** У каждого стиля явно указан `line-height`. Отступы в §12.5 указаны до верха прописной буквы (cap). Чтобы вёрстка не зависела от платформы, используем `text-box: trim-both cap alphabetic` (iOS 18.2+, Chrome 133+), для остальных — отступы, пересчитанные под lh.
 
+**Замеры этапа 2** (подробности — в JSDoc `packages/ui-tokens/src/typography.ts`):
+- Где воспроизводимый замер (высота cap, ширина строки, толщина штриха) разошёлся с таблицей, в таблице стоит замер, а прежнее значение — в пометке «было».
+- **Что рисуем и чем компенсируем стенд — раздельно.** Эталоны сняты в Telegram на iOS (WKWebView), стенд — Chrome на macOS. При той же высоте cap текст эталонов на 1,7–3,4 % шире и плотнее. В продукте (компоненты, токены, `@tema/ui/tailwind.css`) — веса и трекинг «было» из таблиц; размер и lh — из таблиц, если подтверждены высотой cap. Замер «эталон уже или светлее» (кегли «Настроек» ≈0,96, `contact-title`, `cta` 15,33, трекинг `label-caps` 0,15, `title-page` −0,017em и `state-title` −0,2, веса `caption-caps` 800 и `price-old` 600) плотным рендером не объясняется, поэтому тоже остаётся в продукте с [уточнить].
+- **Компенсация рендера — только на стенде.** Там подбирается всё, что эталон добирает шириной и плотностью:
+  - повышенные веса (`display` 900, `overline` 900, `label-caps` 900, `contact-value` 900, `filter-sub` 900, `sheet-subtitle` 900, `cta` 900, `title-md` 980, `body` 590, `subscribe-title` 1000, `subscribe-text` 860, `section-title` 1000, `tile` 850, `list-lg` 600 и акцент 880);
+  - трекинг из таблиц и компонентов (`display` 0,13, `title-xl` 0,37, `overline` 0,45, `row-title` 0,2, `card-title-sm` 0,18, `faq-q` 0,2, `filter-chip-label` 0,12, `micro` 0,25, сегмент 0,5, `chip-sm` и `status` 0,25, `product-name` 0,33, `price` 0,17, `price-lg` 0,25, `button-2l` 0,3, имя поставщика 0,27);
+  - кегли, подобранные по ширине строки при cap кегля «было» (`input` 18,33, `page-subtitle` 14,17, `contact-value` 16,5, `filter-sub` 13,33, `supplier-name` 17,33, `supplier-desc` 14,33, `supplier-page-desc` 16,33, `radio-label` 17,33, `sheet-subtitle-body` 16,33).
+
+  Утилита `type-<стиль>` читает `--type-<стиль>-size | -weight | -tracking` с фолбэком на токен. Значения задаёт только `packages/ui/src/styles.css` (вход Storybook) под `[data-render-calibration="chrome-mac"]`. Калибровка задаётся по стилю, а не по компоненту.
+- **Эксперимент с WebKit.** Playwright WebKit 26.6 на macOS даёт те же ширины строк, что Chrome (расхождение ≤0,05 %; истории 9294, 9326, 9306, 9300 без калибровки падают в нём так же, как в Chrome). Значит, разница не в движке WebKit как таковом: её дают либо шрифт и рендер iOS, либо более тяжёлые веса в CSS конкурента.
+- **Окончательно решает проверка на iPhone по §18.2** [уточнить]: сверка Mini App в Telegram на iOS со скриншотами без калибровки.
+- На iOS пробелы уже: в ответах FAQ на ≈0,7 px, в «590 ₽» — на 2,33. Базовая линия строк на ≈0,8 выше, чем в Chrome.
+
 | Стиль | Размер / вес / lh | Цвет | Обрезка | Пример |
 |---|---|---|---|---|
-| `display` | 32 / 800 / 1.1 | strong | 1 строка | «Профиль» |
-| `title-xl` | 23 / 900 / 24px | strong / primary | имя — 1 строка + …; заголовок шторки переносится [9320] | имя, заголовок шторки |
-| `title-lg` | 22 / 900 / 1.15 | strong | 1 строка + …, до кнопки справа | заголовок ScreenHeader |
-| `list-lg` | 22 / 500 / 25px (акцент 800) | primary | до 2 строк | «Костюмы», «Все товары» |
-| `title-md` | 20 / 900 / 1.1 | primary | до 2 строк (поставщик) | InfoCard, поставщик |
-| `title-sm` | 18 / 900 / 1.15 | strong | 1 строка + … | центрированный «Рубашка» |
-| `contact-title` | 18 / 900 / 1.2 | primary | 1 строка | «telegram» |
+| `display` | 32 / 900 / 1.1, трекинг 0,13 (замер этапа 2, 9296; было 800) | strong | 1 строка | «Профиль» |
+| `title-xl` | 23 / 900 / 24px; трекинг: имя в ProfileCard 0,5, заголовок шторки 0,37 (замер этапа 2, 9296, 9303, 9315, 9320) | strong / primary | имя — 1 строка + …; заголовок шторки переносится [9320] | имя, заголовок шторки |
+| `title-lg` | 22,5 / 900 / 1.15 (замер этапа 2, 9299, 9300, 9314, 9318; было 22) | strong | 1 строка + …, до кнопки справа | заголовок ScreenHeader |
+| `list-lg` | 22,5 / 500 / 25px (акцент 800); размер — по cap (замер этапа 2, 9298, 9299; было 22) | primary | до 2 строк | «Костюмы», «Все товары» |
+| `title-md` | 20 / 900 / 1.1 | primary | до 2 строк | InfoCard; у заголовка FilterCard и имён поставщика свои стили — `filter-title`, `supplier-block-name`, `supplier-page-name` (замер этапа 2) |
+| `title-sm` | 18,5 / 900 / 1.15 (замер этапа 2, 9301; было 18) | strong | 1 строка + … | центрированный «Рубашка» |
+| `contact-title` | 17,5 / 900 / 1.2 (замер этапа 2, 9303; было 18) | primary | 1 строка | «telegram» |
 | `price-lg` / `price` | 30 / 900 / 1.0 · 24 / 900 / 1.0 | primary | — | «1 700 ₽» |
-| `input` | 18 / 500 / 1.2 | placeholder | 1 строка | «Поиск» |
+| `input` | 18,33 / 500 / 1.2 (замер этапа 2, 9294, 9295, 9297; было 18) | placeholder | 1 строка | «Поиск» |
 | `body` | 16 / 500 / 1.19 | body | — | описание, InfoCard, пустое состояние, подзаголовок шторки (subtle) |
-| `contact-value` | 16 / 800 / 1.2 | subtle | 1 строка + … | `https://t.me/…` |
+| `contact-value` | 16,5 / 900 / 1.2 (замер этапа 2, 9303; было 16 / 800) | subtle | 1 строка + … | `https://t.me/…` |
 | `product-name` | 16 / 700 / 17px | subtle | **до 2 строк + …** [9318, 9321] | «Рубашка» |
-| `row-title` | 16 / 900 / 1.2 | strong | 1 строка | «Настройки» |
-| `tab` | 15 / 900 / 1.0 | on-accent / muted-strong | — | «Товары» |
+| `row-title` | 16 / 900 / 1.2, трекинг 0,2 (замер этапа 2, 9296) | strong | 1 строка | «Настройки» |
+| `tab` | 15,33 / 900 / 1.0 (замер этапа 2, 9295, 9321, 9322; было 15); у активного — тень `0 1px 0 rgba(15,85,180,.2)` | on-accent / muted-strong | — | «Товары» |
 | `button-2l` | 14.7 / 900 / 1.0 | primary | 2 строки, `min-width:0; overflow-wrap:anywhere` | «Контакты / поставщика» |
-| `tile` | 14 / 800 / 1.05 | tile | ≤ 2 строк + … | «Поставщики» |
-| `card-title-sm` | 14 / 900 / 1.2 | strong | 1 строка | «Валюта товаров» |
-| `label-caps` | 13 / 800 / 1.0, UPPER, +0.05em | subtle | — | «ОПИСАНИЕ» |
-| `overline` | 13 / 800 / 1.2 | muted-2 | — | «Личный кабинет» |
+| `tile` | 14 / 800 / 1.05; на главной подпись масштабируется вместе с плиткой (×1,047 → 14,66, через `cqw`) (замер этапа 2, 9294, 9297) | tile | ≤ 2 строк + …; длинное слово переносится по буквам | «Поставщики» |
+| `card-title-sm` | 14 / 900 / 1.2, трекинг 0,18 (замер этапа 2, 9296) | strong | 1 строка | «Валюта товаров» |
+| `label-caps` | 12 / 900 / 1.0, UPPER, трекинг 0,15px (замер этапа 2, 9302; было 13 / 800, +0.05em) | `label-chip-fg` `#8A8D98` (было subtle) | — | «ОПИСАНИЕ» |
+| `overline` | 13 / 900 / 1.2, трекинг 0,45 (замер этапа 2, 9296; было 800) | muted-2 | — | «Личный кабинет» |
 | `row-subtitle` | 13 / 700 / 1.2 | muted | 1 строка + … | «Подписка и управление доступом» |
-| `counter` / `hot` | 13 / 900 / 1.0 | accent / hero-counter-fg / white | — | «0», «Hot» |
+| `counter-tab` | 12 / 900 / 1.0 (замер этапа 2, 9295, 9321, 9322; было `counter` 13 / 900) | accent / `counter-tab-fg` | — | «0», «2» в табе |
+| `counter-hero` | 14 / 900 / 1.0 (замер этапа 2, 9294; было `counter` 13 / 900) | hero-counter-fg | — | «0» у сердца в хедере |
+| `hot` / `hot-sm` | 13,5 / 900 / 1.0 · 11 / 900 / 1.0 (замер этапа 2, 9300, 9326; было 13 / 900 на оба) | белый | — | «Hot» в сетке / в карусели |
 | `caption-sm` | 12 / 700 / 1.2 | muted | — | «Цены каталога» |
-| `caption-caps` | 12 / 900 / 1.0, UPPER, +0.04em | important-fg | — | «ВАЖНО!» |
-| `micro` | 11 / 800 (чипы) · 11 / 900 UPPER (сегмент) | chip-fg / accent-text | 1 строка + … | «@username», «RUB» |
+| `caption-caps` | 12 / 800 / 1.0, UPPER, без трекинга (замер этапа 2, 9294; было 900, +0.04em) | important-fg | — | «ВАЖНО!» |
+| `micro` | 11 / 800 (чипы) · 11 / 900 UPPER (сегмент); трекинг: у чипов 0,25, у сегмента 0,5 (замер этапа 2, 9296) | chip-fg / accent-text | 1 строка + … | «@username», «RUB» |
+| `currency-symbol` | 16 / 900 / 1.0 (новый, замер этапа 2, 9296) | accent-text / muted-2 | — | «₽», «₸» в сегменте |
 | `nav-badge` | 11 / 900 / 1.0 | белый | — | счётчик на сердце нав-бара |
-| `rate` | 10.5 / 800 / 1.2 | muted | — | «1 ₽ = 5,94 ₸» |
+| `rate` | 10.5 / 800 / 1.2 | `rate-fg` `#768394` (замер этапа 2, 9296; было muted) | — | «1 ₽ = 5,94 ₸» |
 
 **Стили второй партии**
 | Стиль | Размер / вес / lh | Цвет | Где |
 |---|---|---|---|
-| `title-page` | 28 / 900, по центру, 1 строка | strong | «Настройки», «FAQ» |
-| `page-subtitle` | 14 / 800 / 19px, по центру | muted-2 | подзаголовок FAQ |
-| `caption-label` | 13 / 700–800 | muted-2 | «Подписка BAZA» |
+| `title-page` | 28 / 900, по центру, 1 строка; трекинг −0,017em (замер этапа 2, 9305, 9306) | strong | «Настройки», «FAQ» |
+| `page-subtitle` | 14,17 / 800 / 19px, по центру (замер этапа 2, 9306; было 14) | muted-2 | подзаголовок FAQ |
+| `caption-label` | 12,5 / 800 (замер этапа 2, 9305; было 13 / 700–800) | muted-2 | «Подписка BAZA» |
 | `per-period` | 14 / 800 | text-per-period | «/мес» (цена — `price-lg`) |
-| `status` | 12 / 800 | success-fg | «Оплачен» |
-| `row-label` / `row-value` | 13 / 800 · 14 / 900, lh 16 | text-label / text-value | строки «Настроек» |
-| `btn-sm` | 13 / 800 | btn-neutral-fg | «Отменить подписку» |
-| `note` | 13 / 700 / 17px | note-fg | NoteCard |
-| `faq-q` / `faq-a` | 14 / 900 / 18px · 14 / 500 / 19px (список ≈19,6) | primary / text-answer | FAQ |
-| `filter-chip-label` | 14 / 900, обычный регистр | accent | чип «Категории» |
-| `filter-sub` | 13 / 800 / 15px | text-filter-sub | «Показаны все поставщики каталога» (заголовок — `title-md`) |
-| `btn-primary` | 15 / 900 | белый | «Фильтры» |
-| `supplier-name` / `supplier-desc` | 17 / 900 / 18px, до 2 строк · 14 / 500 / 17px, до 2 строк | primary / subtle | строка поставщика |
-| `supplier-page-desc` | 16 / 500 / 21px | body | описание на странице поставщика (имя — `title-md`) |
-| `back-pill` | 15 / 900 | muted-strong | «Назад» |
-| `choice-chip` | 17 / 900 / ≈16px (до 2 строк) | choice-chip-fg | чипы категорий |
-| `sheet-subtitle` | 15 / 800 | sheet-subtitle | «Можно выбрать несколько» |
-| `radio-label` | 17 / 900 | primary | «Дешевле / Дороже / Новинки» |
-| `discount` | 13 / 900 | discount-*-fg | «−33%» |
-| `price-old` | ≈17 / 800, line-through ≈2px | price-old | «1 500 ₽» |
-| `subscribe-title` | 22 / 800 / 23px | subscribe-title | «Вы находитесь…» [9326] |
+| `status` | 11 / 800, трекинг 0,25, как `chip-sm` (замер этапа 2, 9305; было 12 / 800) | success-fg | «Оплачен» |
+| `row-label` / `row-value` | 12,5 / 800 · 13,4 / 900, lh 16 (замер этапа 2, 9305, 9327; было 13 · 14) | text-label / text-value | строки «Настроек» |
+| `btn-sm` | 12,55 / 800 (замер этапа 2, 9305; было 13) | btn-neutral-fg | «Отменить подписку» |
+| `note` | 13,4 / 700 / 17px (замер этапа 2, 9305, 9327; было 13) | note-fg | NoteCard |
+| `faq-q` / `faq-a` | 14 / 900 / 18px, трекинг 0,2 · 14 / 500 / 19px (список ≈19,6) (замер этапа 2, 9306) | primary / text-answer | FAQ |
+| `filter-chip-label` | 12 / 900 / 1.0, трекинг 0,12, обычный регистр (замер этапа 2, 9314; было 14 / 900) | accent | чип «Категории» |
+| `filter-title` | 20,33 / 900 / 22px (новый, замер этапа 2, 9314; было `title-md`) | text-filter-title | «Все категории» |
+| `filter-sub` | 13,33 / 900 / 15px (замер этапа 2, 9314; было 13 / 800) | text-filter-sub | «Показаны все поставщики каталога» |
+| `btn-primary` | 14,4 / 900 (замер этапа 2, 9314; было 15) | белый | «Фильтры» |
+| `supplier-name` / `supplier-desc` | 17,33 / 900 / 18px, до 2 строк · 14,33 / 500 / 17px, до 2 строк (замер этапа 2, 9314, 9316; было 17 · 14) | primary / subtle | строка поставщика |
+| `supplier-block-name` | 21 / 900 / 22px, до 2 строк (новый, замер этапа 2, 9302; было `title-md`) | primary | имя поставщика на странице товара |
+| `supplier-page-name` | 21,33 / 900 / 22px, до 2 строк (новый, замер этапа 2, 9317; было `title-md`) | primary | имя в шапке страницы поставщика |
+| `supplier-page-desc` | 16,33 / 500 / 21px (замер этапа 2, 9317; было 16) | body | описание на странице поставщика |
+| `back-pill` | 15,33 / 900 (замер этапа 2, 9317; было 15) | muted-strong | «Назад» |
+| `choice-chip` | 15,33 / 900 / 16px, до 2 строк (замер этапа 2, 9315; было 17 / 900 / ≈16px) | choice-chip-fg | чипы категорий |
+| `sheet-subtitle` | 14,33 / 900 / 18px (замер этапа 2, 9315; было 15 / 800) | sheet-subtitle | «Можно выбрать несколько» |
+| `sheet-subtitle-body` | 16,33 / 500 / 19,04px (новый, замер этапа 2, 9303; было `body`) | subtle | подзаголовок шторки контактов (имя поставщика) |
+| `radio-label` | 17,33 / 900 (замер этапа 2, 9320; было 17) | primary | «Дешевле / Дороже / Новинки» |
+| `discount` | 13,5 / 900, как `hot` (замер этапа 2, 9318; было 13). Вариант «13 + трекинг 0,33» даёт ту же ширину [уточнить] | discount-*-fg | «-33%». На 9318 знак — дефис-минус U+002D, а в TEXTS.md записан минус «−» U+2212 [уточнить] |
+| `price-old` | 18 / 600, line-through 2px (замер этапа 2, 9318; было ≈17 / 800, ≈2px) | price-old, линия `price-old-strike` | «1 500 ₽» |
+| `subscribe-title` | 21 / 800 / 23px; размер — по cap (замер этапа 2, 9326; было 22) | subscribe-title | «Вы находитесь…» [9326] |
 | `subscribe-text` | 16 / 700 / 19px | subscribe-text | текст SubscribeCard |
-| `cta` | 16 / 800 | белый | «Оформить подписку» |
+| `cta` | 15,33 / 900 (замер этапа 2, 9326; было 16 / 800) | белый | «Оформить подписку» |
 | `section-title` | 19 / 800 | primary | «Горячие предложения» |
-| `price-sm` | 21 / 800 | price | цена в карусели «Горячих» |
-| `state-title` | 22 / 800 / 23px | strong | «Нет активного доступа» [9327] |
-| `state-desc` | 14 / 700 / 18px | text-state-desc | абзац [9327] |
-| `plaque` | 14 / 700 / 17px, по центру | text-state-desc | неактивная плашка [9327] |
-| `chip-sm` | 11 / 800 | chip-inactive-fg | «Неактивен» |
+| `price-sm` | 21 / 800 | primary: `#202A37` (замер этапа 2, 9326; было price) | цена в карусели «Горячих» |
+| `state-title` | 22 / 800 / 23px, трекинг −0,2 (замер этапа 2, 9327) | strong | «Нет активного доступа» [9327] |
+| `state-desc` | 13,5 / 700 / 18px (замер этапа 2, 9327; было 14) | text-state-desc | абзац [9327] |
+| `plaque` | 13,05 / 700 / 17px, по центру (замер этапа 2, 9327; было 14) | text-state-desc | неактивная плашка [9327] |
+| `chip-sm` | 11 / 800, трекинг 0,25 (замер этапа 2, 9327) | chip-inactive-fg | «Неактивен» |
 
 ### 12.4 Радиусы и отступы
 **Радиусы**
 
 | Токен | Замер | Где |
 |---|---|---|
-| `r-12` | 11 | элемент сегмента |
-| `r-14` | — | трек сегмента, иконбокс 38 |
-| `r-16` | — | плитка, миниатюра, фото карточки, иконбокс 42, кнопки поставщика |
-| `r-20` | 19,3–20 | поиск, табы, строка контакта, аватар |
-| `r-22` | 21,3–21,8 | поиск в хедере, InfoCard, карточка цены, галерея |
-| `r-24` | — | карточки профиля, описания, поставщика; шапка страницы поставщика [9317] |
+| `r-12` | 11 | элемент сегмента (ползунок; замер этапа 2 подтвердил ≈11, 9296) |
+| `r-14` | 14 (замер этапа 2, 9296) | трек сегмента, иконбокс 38 |
+| `r-16` | — | плитка, миниатюра, фото карточки, иконбокс 42, кнопки поставщика, фото карусели [9326] |
+| `r-20` | 19,3–20 (у обычного поиска по углу ≈19, 9297) | поиск, табы, строка контакта, аватар в ProfileCard, карточки FAQ (≈20,5) |
+| `r-22` | 21,3–21,8 (у hero-поиска по углу ≈21, 9294) | поиск в хедере, InfoCard, SubscribeCard, карточка цены, галерея; CurrencyCard (≈21, замер этапа 2, 9296; было `r-24`) |
+| `r-24` | — | карточки профиля (кроме CurrencyCard), описания, поставщика; шапка страницы поставщика [9317]; HotOffersCard [9326] |
 | `r-26` | 26–26,5 | SubscriptionCard [9305], FilterCard и карточка-список поставщиков [9314] |
-| `r-30` | 29,4 | низ синего хедера |
+| `r-30` | 29,0–29,3 (замер этапа 2, 9294; было 29,4) | низ синего хедера |
 | `r-32` | 31–32 | карточка-список подкатегорий, верх шторки |
 | `pill` | — | BackPill, чип «Оплачен», «Отменить подписку», бейджи скидки |
 | `round` (50%) | — | — |
 
-Точные значения второй партии: карточки FAQ ≈20,5 → `r-20`; чипы шторки категорий ≈19; «Фильтры» (125×48) ≈17; NoteCard ≈17; аватар поставщика в списке ≈12 (перепроверить: второй замер дал ≈15).
+Точные значения второй партии:
+- карточки FAQ ≈20,5 → `r-20`;
+- чипы шторки категорий ≈19;
+- «Фильтры» (126,67×48) ≈17;
+- «Оформить подписку» — 17,5 по профилю угла, заливка внутри рамки ≈16,5 (замер этапа 2, 9326; было r 16 в §12.5);
+- NoteCard ≈17;
+- аватар поставщика — 14 по внешнему краю рамки 1px; у самого фото квадрат ≈13,5, портрет ≈12,75 (замер этапа 2, 9314, 9317; было «≈12, второй замер ≈15»);
+- неактивная плашка — 15 [9327];
+- свёрнутая полоса хедера — 23 [9325].
 
 **Отступы**
 - Шкала с шагом 2: `4 · 6 · 8 · 10 · 12 · 14 · 16 · 18 · 20 · 24`.
@@ -950,98 +1033,117 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | 18 | сетка каталога, PriceCard |
 
 ### 12.5 Вертикальный ритм экранов (CSS px от верха webview; «cap» — верх прописной)
+Поле поиска указано до конца линии фаски: вместе с нижней белой рамкой оно на 1 px выше (h 52,33, замер этапа 2). Кнопки-кружки указаны вместе с рамкой.
+
 | Экран | Ритм |
 |---|---|
-| Главная | Хедер 0–138: лого ≈97×28 по центру, top 20; кнопка избранного справа 16. Поиск 65–125 (358×60). InfoCard 148–351 (h 203, паддинг 16, «ВАЖНО!» 77×23 в 16 от угла). Плитки с 365: ряд 142, зазор 8, колонки через 7 |
+| Главная | Хедер 0–138: лого ≈97×28 по центру, top 20; кнопка избранного справа 15 — кольцо счётчика кончается на x 375, бокс сердца в (338; 18) (замер этапа 2, 9294; было справа 16). По нижнему краю хедера строка 1px `hero-edge`. Поиск 65–125 (358×60). InfoCard 148–351 (h 203, паддинги: сверху 16,33, по бокам 15,67, снизу 15,33 — замер этапа 2, 9294, 9326, было 16; «ВАЖНО!» 78×23 в 16 от угла — было 77×23). Плитки с 365: плитка 5:6 (118,67×142,33), шаг ряда 150,67 (142,4 + 8 после округления до device px; было ряд 142 + 8), колонки через 7. На главной плитка с подписью в 1,047 раза крупнее, чем в каталоге |
 | Каталог | Поиск 16–67,3 (поля 12). Плитки с 88,3: поля 18, ряд 136 + 8 |
-| Категория | Поиск 10–61,3. «Назад» 76,3–120,3, заголовок через 10. Карточка-список с 137: внутренний отступ 18,7 слева / 22,7 сверху, шаг строк 78,3, миниатюра 64, текст через ≈20 |
-| Список | Кнопки 14,3–58,3 (слева 10, справа 12). Сетка с 80,7. Фото 180×219,3. Cap цены на 10 ниже фото, cap названия на 30 ниже cap цены. Шаг ряда 306,7 |
-| Товар | Кнопки 14,3–58,3. Галерея 73,7–606,3 (362×532). Дальше карточки через ≈11,5: PriceCard 354×60, «Описание» 358×116 (чип h 30), «Поставщик» 358×182 (кнопки 160×67, зазор 8, от краёв 15) |
-| Избранное | Поиск 10–61,3, ширина 316. Сортировка 336–380, top 14. Табы 76,3–130,3: **180×54, зазор 10**, счётчик Ø24. Cap пустого состояния ≈240, по центру |
-| Профиль | Cap надзаголовка 26, x 18. Cap «Профиль» 49. Карточки 96–190 / 204–296 / 317–463 |
-| Шторка | Top 444,3 (один контакт). Ручка 42×5 на 463–468. Cap заголовка 491,7, cap подзаголовка 528,7. Строка 560–631 (352×72, иконка через 14, текст через 56,7). Низ: 87,7 до края вьюпорта |
-| BottomNav | 372×74, бока 9, **bottom 16 без safe-area**: у конкурента индикатор Home лежит поверх бара. 4 колонки по 93, активный круг Ø44 по центру. Бейдж Ø19 со смещением (+12,7; −12,3). С клавиатурой — 16 над ней [9319] |
-| Настройки [9305] | Круг Ø42 в (16; 20), заголовок по центру (cap 31,3–51). SubscriptionCard 16–374 × 84–460 (внутренний отступ 19): cap «Подписка BAZA» +22,7, цена ниже, чип 73×29 справа; строки по 50 + разделитель 1 (разделители 173 / 224 / 275 / 326), иконки 18 на x 35, лейбл на x 59; кнопка 167×44 по центру (397–441). NoteCard 18,3–371,7 × 474–551, зазор 14, иконка на x 34, текст на x 63 |
-| FAQ [9306] | Шапка как у «Настроек». Подзаголовок по центру (базовые линии 90 / 109). Карточки 16–374 с 131, зазор 10; закрытая — 62 (1 строка), 64 (2), 82 (3); вопрос с x 33, шеврон 20 в 16 от края; ответ — первая базовая линия на +75, низ +16; список: маркер Ø4 на x 57, текст на x 73 |
-| Поставщики [9314] | Шапка A (44 в 10; 15,3). FilterCard 10–380 × 72,7–188,7, паддинг 16, «Фильтры» 125×48 справа (15 от края). Список 10–380 с 200,7: шаг строк 96 (+28 к контенту), аватар 68 на x 26, текст на x 108, сердце Ø42 в 15 от правого края |
-| Поставщик [9317] | Шапки нет. Карточка 16–374 × 22–238,7: BackPill 105×38 в (32,7; 38,3); аватар 47×68 на (34; 95); имя на x 97 (lh 22); описание на x 34 (lh 21). Действия 16–374 × 250,7–360,7: кнопки 160×67, зазор 8, сверху 28. Сетка с 380 |
-| Акции [9318] | Как список 9300. Бейдж скидки ≈60×25 слева 8, снизу 7,5 от фото. Cap цены на 11 ниже фото; старая цена через ≈8 на той же базовой линии; cap названия на 30 ниже cap цены, 2 строки (lh 17) |
+| Категория | Поиск 10–61,3. «Назад» 76,3–120,3, бокс заголовка через 8 от круга (замер этапа 2, 9299, 9300, 9314, 9318; было «через 10»). Карточка-список с 137: внутренний отступ 18,7 слева / 22,7 сверху, шаг строк 78,0 (замер этапа 2, 9298, 9299; было 78,3), миниатюра 64, текст через ≈20, подпись на 1 выше центра миниатюры |
+| Список | Кнопки 15,3–59,3, слева 10, справа 12 (замер этапа 2, 9300, 9301, 9314; было 14,3–58,3). Сетка с 80,7. Фото 180×219,5, пропорция 360 : 439 (замер этапа 2: 219,67 на 9300, 219,33 на 9321; было 219,3). Hot слева 8,33 и сверху 8,67, ♡ Ø35,67 в 9 сверху и справа — от внешнего края фото. Cap цены на 10 ниже фото, cap названия на 30 ниже cap цены. Шаг ряда 306,7 |
+| Товар | Кнопки 15,3–59,3 (было 14,3–58,3); заголовок B по центру экрана (центр 195,17), а не между кнопками. Галерея 72,67–604,67 (362×532; замер этапа 2, 9301, 9302; было 73,7–606,3). PriceCard 354×60 через 10 от галереи; «Описание» 358×116 (чип h 30) и «Поставщик» 358×182 (кнопки 160×67, зазор 8, от краёв 15) — через 11,67 (было ≈11,5) |
+| Избранное | Поиск 10–61,3, ширина 316. Сортировка 336–380, top 14. Табы 76,3–130,3: **180×54, зазор 10**; счётчик h 24, ширина 25 («0») / 24,33 («2») (замер этапа 2, 9295, 9321, 9322; было Ø24). Cap пустого состояния ≈240, по центру |
+| Профиль | Cap надзаголовка 26, x 18. Cap «Профиль» 49. Карточки 96–190 / 204–297 (с нижней белой рамкой, замер этапа 2; было 204–296) / 317–463. Курс: «1» с x 33, cap 272,67 |
+| Шторка | Top 444,3 (один контакт). Ручка 42×5 на 463–468 (+18,67 от верха). Cap заголовка 491,7, cap подзаголовка 528,7. Строка 560–631 (352×72): иконка 28 с x 32,17, текст с x 75,67, то есть через 56,7 (замер этапа 2, 9303; было «иконка через 14»). Низ: 86,67 от низа строки (632) до края вьюпорта, у сортировки — 63,33, поэтому нижний отступ задаёт содержимое (было 87,7) |
+| BottomNav | 372×74, бока 9, **bottom 16 без safe-area**: у конкурента индикатор Home лежит поверх бара. 4 колонки по 92,5 внутри рамки 1px, центры иконок 56,5 / 148,5 / 241,33 / 333,5 (замер этапа 2 по 28 скринам; было 4 колонки по 93). Активный круг Ø44 по центру. Бейдж Ø19 со смещением (+12,5; −12,5) (замер этапа 2, 9294, 9295, 9321; было (+12,7; −12,3)). С клавиатурой — 16 над ней [9319] |
+| Настройки [9305] | Круг Ø42 в (16; 20), заголовок по центру (cap 31,3–51). SubscriptionCard 16–374 × 84–460 (внутренний отступ 19): cap «Подписка BAZA» +22,7, цена ниже (пробел до «₽» уже на 2,33, «/» через 5,67 после «₽»), чип 73×29 справа; строки по 50 + разделитель 1 (разделители 173 / 224 / 275 / 326), иконки 17,33 на x 35 (замер этапа 2, 9305, 9327; было 18), лейбл на x 59, зазор лейбл → значение 15; кнопка 166,67×44 по центру (111,67–278,33 × 397–441; было 167×44), текст на 0,67 ниже центра. NoteCard 18–372 (ширина 354; было 18,3–371,7) × 474–551, зазор 14, иконка на x 34, текст на x 63 |
+| FAQ [9306] | Шапка как у «Настроек». Подзаголовок по центру (базовые линии 90 / 109). Карточки 16–374 с 131, зазор 10; закрытая — 62 (1 строка), 64 (2), 82 (3): шапка min 60, поля 17,07 до cap; вопрос с x 33 до x 322, шеврон 20 в 16 от края; ответ — первая базовая линия на +75, от последней базовой линии до низа карточки 20,77 (замер этапа 2 по 8 раскрытым карточкам 9306–9313, в коде 20,1; было «низ +16»), правый край текста 359; список: маркер Ø4 на x 57, текст на x 73 |
+| Поставщики [9314] | Шапка A (44 в 10; 15,3). FilterCard 10–380 × 72,7–188,7, поля 15 от внешнего края вместе с рамкой 1px (замер этапа 2; было паддинг 16), «Фильтры» 126,67×48 справа, 15 от края (238,33–365 × 106,67–154,67; было 125×48). Список 10–380 с 200,7: шаг строк 96 (+28 к контенту), строка с описанием в 2 строки — 98 (замер этапа 2, 9314, 9316, 9322); аватар 70,33 с рамкой (фото 68,33) на x 25 (было 68 на x 26); текстовый блок с x 107, глифы с 108,33 (зазор 11,67 от рамки аватара), правый край текста 303, до сердца 20; без описания текст на 4,25 выше центра аватара; сердце Ø42 в 15 от правого края |
+| Поставщик [9317] | Шапки нет. Карточка 16–374 × 21,67–239 (замер этапа 2; было 22–238,7), поля 15,67 внутри рамки: BackPill 105,33×38 в (32,7; 38,3); аватар 47,67×68 — ширина по пропорциям фото, §5.4 (снаружи рамки 49,67×70; было 47×68), на (34; 95); имя на x 97 (lh 22); описание на x 34 (lh 21), на 13,77 ниже аватара. Действия 16–374 × 250,7–360,7: кнопки 160×67, зазор 8, сверху 28. Сетка с 380 |
+| Акции [9318] | Как список 9300. Бейдж скидки h 25 (во втором ряду 24,67), ширина по тексту 59,33–60,67, слева 8,33 и снизу 8,67 от внешнего края фото (замер этапа 2; было ≈60×25, слева 8, снизу 7,5). Cap цены на 10 ниже фото, как на 9300 (было 11); старая цена через 7 (по глифам 7,67; было ≈8) на той же базовой линии; шаг ряда со старой ценой 307,67; cap названия на 30 ниже cap цены, 2 строки (lh 17). Точки на фото — вариант `xs` (§12.6) |
 | Поиск [9319] | Хедер без изменений (0–138). Сетка результатов с 166, **поля 12** |
-| Шторка «Категории» [9315] | Верх 201,3, ручка +19,3, cap заголовка +48, подзаголовок. Сетка 2 колонки по 171,5, поля 19, зазоры 9, высота чипа 58 (с двумя строками — 60) |
-| Шторка сортировки [9320] | Верх 373,3, ручка +19, заголовок в 2 строки (lh 24). Строки 57 + разделитель 1, разделитель и после последней строки. Радио Ø22 в 19 от правого края |
+| Шторка «Категории» [9315] | Верх 201,3 = 0,72 × 718,67 → `max-height: 72dvh` [уточнить]. Ручка +19 (замер этапа 2: 18,67 / 19 / 19,33 на 9303 / 9320 / 9315; было +19,3), cap заголовка +48, подзаголовок. Сетка 2 колонки по 171,5, поля 19, зазоры 9, высота чипа 58 (с двумя строками — 60), текст в 13,67 от каймы |
+| Шторка сортировки [9320] | Верх 373,3, ручка +19, заголовок в 2 строки (lh 24). Строки 57 + разделитель 1, разделитель и после последней строки. Радио Ø22 в 19 от правого края. От последней строки до края вьюпорта 63,33 |
 | Избранное заполненное [9321/9322] | Как 9295. На «Поставщиках» поиск 10–380 (370), список поставщиков с 144 |
-| Главная без доступа [9326] | Хедер как 9294. SubscribeCard 10–380 × 148–374 (r 22, паддинги 18 / 16 / 19; заголовок 2 строки, текст 4 строки; кнопка 203×44, r 16, по контенту, отступ сверху ≈12). HotOffersCard x 6–384, с 388,5 (зазор 14), r 24, паддинг 15: пилюля-пламя 37×30, заголовок через 12, шеврон 24 справа; карусель через 12, фото 124×151 (r 16), шаг 135,7, зазор 12, цена ниже на 8,7; Hot ≈50×20 и ♡ Ø30 с отступом 7. Дальше сетка плиток **без блокировки** [решение 5] |
-| Главная, прокручено [9325] | Хедер **сворачивается**: лого и счётчик уходят, синяя полоса 0–83 (r низа ≈23) закреплена, поиск 358×60 на 13,7 |
-| Настройки без доступа [9327] | Карточка как 9305, высота 447. Чип «Неактивен» 86×29. Заголовок-состояние в 2 строки (переносится из-за чипа). Разделитель на 190. Абзац 3 строки (lh 18). Строки: первая в 2 строки (h 53), дальше по 51. Плашка 320×58, r 15, до неё 39 от последней строки. NoteCard на 14,3 ниже карточки |
+| Главная без доступа [9326] | Хедер как 9294. SubscribeCard 10–380 × 148–374,33 (r 22; паддинги 17,67 / 15,67 / 17,67 — замер этапа 2, было 18 / 16 / 19; заголовок 2 строки, текст 4 строки; зазоры заголовок → текст и текст → кнопка по 11, было ≈12; кнопка 203,33×47, r 17,5, по контенту — было 203×44, r 16). HotOffersCard x 6–384, с 388,33 (зазор 14; было 388,5), r 24, паддинг 15: пилюля-пламя 37×30, текст заголовка через 10 (глиф через 11,33; было «через 12»), шеврон 24 справа; карусель через 12, фото 124×151 (r 16), шаг 135,67, зазор 11,67 (было 135,7 и 12), cap цены на 8,33 ниже фото (было 8,7); Hot 50,67×21 (было ≈50×20) и ♡ Ø30 с отступом 7; края карусели гаснут (§12.7). Дальше сетка плиток **без блокировки** [решение 5] |
+| Главная, прокручено [9325] | Хедер **сворачивается**: лого и счётчик уходят, синяя полоса 0–83,33 закреплена — на 3,33 выше, чем дал бы один sticky-сдвиг (86,67) (замер этапа 2; было 0–83). Радиус низа 23 (у развёрнутого 29,0–29,3), строки `hero-edge` нет. Поиск 358×60 на 13,67 |
+| Настройки без доступа [9327] | Карточка как 9305, высота 447. Чип «Неактивен» 86,33×29 (было 86×29). Заголовок-состояние в 2 строки (переносится из-за чипа). Разделитель на 190. Абзац 3 строки (lh 18). Строки: первая в 2 строки (h 53), дальше по 51. Плашка 320×58, r 15, до неё 39 от последней строки. NoteCard на 14 ниже карточки (было 14,3) |
 
 ### 12.6 Размеры компонентов и иконки
 **Компоненты**
-- IconButton — 44×44.
-- Сердце на фото — Ø35, отступ 9 сверху и 10 справа.
-- Поиск — h 51,3.
-- Hot — ≈61×25, отступ 8.
-- SegmentedControl — трек 132×44: `padding 4; gap 5; columns 60px 60px`, элемент 60×36.
-- ProfileCard — h 94: аватар 60 (r 20), чипы h 26.
+- IconButton — 44×44; IconButton 42 — для ScreenHeader C.
+- Сердце на фото — Ø35,67, отступ 9 сверху и 9 справа от внешнего края фото; на 9319 (карточка 178) — Ø35,33 (замер этапа 2, 9300, 9317, 9318, 9321; было Ø35, 9 сверху и 10 справа).
+- Поиск — h 52,33 вместе с нижней белой рамкой; 51,3 — до конца линии фаски (замер этапа 2, 9295, 9297, 9299, 9322, 9328). Бокс лупы 24: у обычного поиска в (15,83; 13,83) от угла поля, у hero — в (17,5; 17,5).
+- Hot — 62,67×25,33 (по высоте до 25,67), слева 8,33 и сверху 8,67 от внешнего края фото (замер этапа 2, 9300, 9318, 9321; было ≈61×25, отступ 8). Малый Hot в карусели — 50,67×21, отступ 7 (замер этапа 2, 9326; было ≈50×20).
+- SegmentedControl — трек 133×44: рамка 1 `segment-border`, поле 3, сегменты 61 через 3, ползунок 61×36 (r 12, трек r 14); знак валюты и подпись через 5 (замер этапа 2, 9296; было трек 132×44, `padding 4; gap 5; columns 60px 60px`, элемент 60×36).
+- ProfileCard — h 94: аватар 60 (r 20), чипы h 26; рамка 1px белая и под верхом строка белого, под фото свечение `glow-avatar`.
+- CurrencyCard — h 93 (204–297), r 22, иконбокс 38 (r 14) с `coins` 20 (замер этапа 2, 9296).
 - SettingsList — строки по 73, иконбокс 42.
-- **PhotoDots**:
+- **PhotoDots** — точки в полупрозрачной пилюле (`dots-pill-*`, §12.1): рамка 1px и блик 1px под верхней рамкой, сверху светлая полоса 2px.
 
   | Вариант | Точка | Активная | Зазор | Пилюля | Положение |
   |---|---|---|---|---|---|
-  | `sm` (сетка) | Ø6 | 13×5,3 | 6,7 | — | справа 8, снизу 7,7 |
-  | `lg` (галерея) | Ø7 | 17×8 | ≈14 | 126×29 | по центру, снизу 11 |
+  | `sm` (сетка) | Ø6 | 13×6 | 6,5 (у активной 5,5) | h 23,33, ширина по числу точек: 3 — 55,67, 4 — 68, 5 — 80,67; поля с рамкой 9 / 10 | справа 8, снизу 8 от внутреннего края рамки фото |
+  | `xs` («Акции») | Ø5 | 11,33×5 | 4,33 (у активной 3,33) | 68×19,33 при любом числе точек | справа 6, снизу 8 |
+  | `lg` (галерея) | Ø7 | 17×8 | 14 (у активной 13) | 126×30, поля 12,5 | по центру, снизу 10 от внутреннего края рамки |
 
-- **HeroFavButton** — без подложки. Lucide `heart` size 22, `strokeWidth` 3,5, белый. Счётчик Ø23: `hero-counter-bg` / `-fg`.
-- **IconButton 42** — вариант для ScreenHeader C («Настройки», FAQ), стрелка ≈20, `#233044`.
-- **FavoriteButton** в списке поставщиков — Ø42, иконка 22; активное состояние — `favorite-btn-active`.
-- **Radio** — Ø22.
-- **DiscountBadge** — ≈60×25, как Hot.
-- **StatusChip** — 73×29; **SecondaryButton** — 167×44; **BackPill** — 105×38.
+  Замер этапа 2 (9300, 9301, 9317, 9318, 9321). Было: `sm` — активная 13×5,3, зазор 6,7, без пилюли, справа 8 и снизу 7,7; `lg` — пилюля 126×29, снизу 11; варианта `xs` не было. От чего зависит вид точек в «Акциях», по скриншотам не понять [уточнить].
 
-**Иконки** — Lucide, stroke 2, скруглённые концы.
+- **HeroFavButton** — без подложки. Lucide `heart` size 32,33, `strokeWidth` 3, белый; бокс сердца в (338; 18). Счётчик — белая пилюля 23,33×19,33 в кольце 1,33 цвета `hero-counter-fg`, в (12,33; 6,67) от угла сердца, цифра `counter-hero` (замер этапа 2, 9294, 9319, 9326; было heart 22, `strokeWidth` 3,5, счётчик Ø23).
+- **IconButton 42** — вариант для ScreenHeader C («Настройки», FAQ), стрелка 21 (замер этапа 2, 9305, 9306; было ≈20), `#233044` (токен `icon-button-42`).
+- **FavoriteButton**: `list` в списке поставщиков — Ø42, тень `shadow-favorite-list`; `photo` на фото товара — Ø35,67, стекло `heart-btn-glass`; `glass` в карусели — Ø30. Активное состояние — `favorite-btn-active`.
+- **Badge**: `nav` — Ø19 (§12.5); `hero` — см. HeroFavButton; `tab` — h 24, ширина 25 («0») / 24,33 («2») (замер этапа 2; было Ø24).
+- **Radio** — Ø22: выключено — кольцо 2, включено — кольцо 7 и центр Ø8.
+- **DiscountBadge** — h 25, ширина по тексту 59,33–60,67, поля 9 / 9,33 внутри рамки (замер этапа 2, 9318; было ≈60×25, как Hot).
+- **StatusChip** — 73×29 («Оплачен»), 86,33×29 («Неактивен»). **SecondaryButton** — 166,67×44 (было 167×44). **BackPill** — 105,33×38 (было 105×38).
+- **PrimaryButton**: `filter` («Фильтры») — 126,67×48, r 17 (было 125×48); `cta` («Оформить подписку») — 203,33×47, r 17,5 (было 203×44, r 16).
+- **ImportantPill** — 78×23 (замер этапа 2, 9294; было 77×23).
+- **LabelChip**: обычный («ОПИСАНИЕ») — h 30; accent («Категории») — h 26 (замер этапа 2, 9302, 9314).
+- **ChipButton** — h 58 (с двумя строками — 60), текст в 13,67 от каймы.
+- **SupplierAvatar**: квадрат — фото 68,33 и рамка 1, снаружи 70,33; портрет — высота 68, ширина по пропорциям фото (на 9317 — 47,67); r 14 по внешнему краю рамки.
+- **SupplierAction** — 160×67, рамка `supplier-action-border`, тень `shadow-supplier-action`.
+- **CategoryTile** — пропорция 5:6. Подпись масштабируется вместе с плиткой через `cqw`: шрифт — 14/113,33 ширины плитки, отступ сверху — 6,6/113,33, по бокам — 8/113,33 [уточнить].
+
+**Иконки** — Lucide, stroke 2, скруглённые концы. Где замер дал другой штрих, он указан в таблице.
 
 | Место | Иконка | `size` |
 |---|---|---|
 | Нав-бар | `layout-grid` / `house` / `heart` / `user-round` | 28 |
-| Кнопки 44 и поиск | `arrow-left`, `arrow-up-down`, `heart`, `search` | 24 |
-| Сердце на фото | `heart` | 21 |
-| Иконбоксы | `settings`, `circle-help`, `coins` | 22 |
+| Кнопки 44 | `arrow-left`, `arrow-up-down`, `heart` | 24, штрих 2,33 (замер этапа 2, 9295, 9300, 9301, 9314; было 2), цвет `text-primary` `#202A36` |
+| Поиск | `search` | 24: у обычного штрих 2, цвет `icon-search-field`; у hero штрих 2,33, цвет `icon-search` (замер этапа 2) |
+| IconButton 42 | `arrow-left` | 21, `#233044` (замер этапа 2; было ≈20) |
+| Сердце на фото и в списке поставщиков | `heart` | 21, штрих 2,67 (замер этапа 2, 9300, 9314, 9316, 9317, 9321, 9322; было 21 на фото и 22 в списке, штрих 2) |
+| ♡ в карусели «Горячих» | `heart` | 17, штрих 2,5 (замер этапа 2, 9326) |
+| Сердце в синем хедере | `heart` | 32,33, штрих 3, белое (замер этапа 2; было 22 / 3,5) |
+| Иконбоксы | `settings`, `circle-help`, `coins` | 22; `coins` в иконбоксе 38 CurrencyCard — 20 (замер этапа 2, 9296) |
 | «Все товары» в боксе 64 | `package` | 32 |
 | Шеврон | `chevron-right` | 20 |
 | ContactRow | `message-circle` | 28 |
-| Кнопки поставщика | `message-circle`, `store` | 26 |
+| Кнопки поставщика | `message-circle`, `store` | 25, цвет `icon-muted` (замер этапа 2, 9302, 9317; было 26) |
 | Чип | `badge-check` | 14 |
-| Hot | `flame` | 12 |
-| Строки «Настроек» | `calendar-days` / `clock` / `refresh-cw` | 18 (на 9327 ≈16) |
+| Hot | `flame` | в сетке 14, в карусели 12 (замер этапа 2, 9300, 9326; было 12) |
+| Строки «Настроек» | `calendar-days` / `clock` / `refresh-cw` | 17,33 на 9305 и 9327 (замер этапа 2; было 18, на 9327 ≈16) |
 | «Горячие предложения» | `flame` (белая, в пилюле) / `chevron-right` | 18 / 24 |
-| NoteCard | `shield-check` | 20 |
+| NoteCard | `shield-check` | 19,33 (замер этапа 2, 9305; было 20) |
 | Аккордеон FAQ | `chevron-down` / `chevron-up` | 20 |
 | «Фильтры» | `sliders-horizontal` | 18 |
 | Плейсхолдер аватара поставщика | `store` | 24 |
-| Кнопка «Избранное» на странице поставщика | `heart` | 26 |
+| Кнопка «Избранное» на странице поставщика | `heart` | 25 (замер этапа 2, 9317; было 26) |
+| BackPill | `arrow-left` | 24, штрих 2 (замер этапа 2, 9317) |
 
 Знаки ₽ и ₸ — глифы шрифта.
 
 ### 12.7 Компоненты и состояния (`packages/ui`)
 **Состав**
-- Навигация: AppHeader (с декором и HeroFavButton), ScreenHeader (A — заголовок слева с опциональным действием, B — заголовок по центру с сердцем), BottomNav, IconButton (44 / 36).
+- Навигация: AppHeader (с декором и HeroFavButton), ScreenHeader (A — заголовок слева с опциональным действием, B — заголовок по центру экрана с сердцем), BottomNav, IconButton (44 / 42 / 36).
 - Ввод: SearchField (обычный и hero), SegmentedTabs, SegmentedControl.
-- Карточки: InfoCard, CategoryTile, SubcategoryList / Row, ProductCard, ProductGallery, PhotoDots, PriceCard, SectionCard + LabelChip, SupplierBlock + SupplierAction, ProfileCard, CurrencyCard, SettingsList / Row.
-- Шторка: BottomSheet + ContactRow.
-- Мелочи: Badge / Counter, Chip, HotBadge, ImportantPill, EmptyState, Skeleton.
+- Карточки: InfoCard, CategoryTile, SubcategoryList / Row, ProductCard, ProductGallery, PhotoDots (`sm` / `xs` / `lg`), PriceCard, SectionCard + LabelChip, SupplierBlock + SupplierAction, ProfileCard, CurrencyCard, SettingsList / Row.
+- Шторка: BottomSheet + ContactRow. Заливка шторки полупрозрачная (§12.1 `gradient-sheet`), ручка на +19 от верха, высота не больше 72dvh [уточнить], нижний отступ задаёт содержимое.
+- Мелочи: Badge / Counter (`nav` / `hero` / `tab`), Chip, HotBadge (`md` / `sm`), ImportantPill, EmptyState, Skeleton.
 - Вторая партия:
   - ScreenHeader C (круг 42 + заголовок по центру), PageSubtitle;
   - SubscriptionCard, StatusChip, InfoRow, SecondaryButton, NoteCard;
   - Accordion / AccordionItem (несколько раскрытых одновременно; тело — абзацы и списки);
-  - FilterCard + LabelChip (accent) + PrimaryButton;
-  - SupplierList / SupplierRow, SupplierAvatar (квадрат в списке, портрет на странице, плейсхолдер `store`), FavoriteButton;
+  - FilterCard + LabelChip (accent) + PrimaryButton (`filter` / `cta`);
+  - SupplierList / SupplierRow, SupplierAvatar (квадрат в списке, портрет на странице, плейсхолдер `store`), FavoriteButton (`list` / `photo` / `glass`);
   - SupplierHeaderCard + BackPill, SupplierActionsCard;
   - ChipButton (мультивыбор), CategoryPickerSheet;
   - SortSheet + RadioRow;
   - DiscountBadge (lime / red), OldPrice; ProductCard: название до 2 строк, строка цены с OldPrice.
 - Режим без доступа (9325–9327):
-  - CollapsingHeroHeader: при прокрутке закрепляется синяя полоса с поиском;
+  - CollapsingHeroHeader: при прокрутке закрепляется синяя полоса с поиском. В `packages/ui` это состояние AppHeader;
   - SubscribeCard (вариант InfoCard с кнопкой CTA);
-  - HotOffersCard + HotCarousel + ProductCardCompact (124×151);
+  - HotOffersCard + HotCarousel + ProductCardCompact (124×151). HotCarousel — нативная прокрутка (`overflow-x`), без snap и без Embla: по §5.3 Embla грузится только в чанке товара, а на 9326 карусель стоит между точками привязки. Края гаснут маской `carousel-edge`: α .35 у края, полностью видно с 36 px. На 9326 гаснут обе стороны; в начале и в конце прокрутки гаснет только сторона со скрытым контентом [уточнить по видео];
   - StatusChip neutral («Неактивен»), StateTitle + StateDesc, InfoPlaque.
 - PaywallSheet [решение 11] — **выведен из компонентов**, своего скрина нет: BottomSheet → цена (как в SubscriptionCard) → кнопки способов оплаты (CTA-стиль) → форма email и согласий (SearchField-стиль) → NoteCard.
 
@@ -1053,9 +1155,9 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 - 402 → шторка paywall [ждём скрин];
 - тексты ошибок сети и 401 — [уточнить].
 
-Состояние «в избранном» теперь видно [9321/9322]: сердце залито `favorite` `#FE4F78`.
+Состояние «в избранном» теперь видно [9321/9322]: сердце залито `favorite` `#FE4F78`. На фото вокруг круга тоже есть кольцо 4px, подложка полупрозрачная розовая (§12.1 `favorite-btn-active`).
 
-**Motion.** На скриншотах анимаций не видно. Используем системные кривые: шторка — slide-up и fade подложки, карусели — свайп, переходы — View Transitions, где они поддерживаются. Учитываем `prefers-reduced-motion`. Подробности — по видео-референсу [уточнить].
+**Motion.** На скриншотах анимаций не видно. Используем системные кривые: шторка — slide-up и fade подложки, карусели — свайп, переходы — View Transitions, где они поддерживаются. Учитываем `prefers-reduced-motion`. Значения по умолчанию, это не замер (§19 п. 29): раскрытие аккордеона и поворот шеврона — 250 мс, переезд ползунка SegmentedControl — 120 мс, кривая `ease`, шиммер скелетона — 1,5 с linear. Подробности — по видео-референсу [уточнить].
 
 ### 12.8 Бот-баннеры (ассеты заказчика)
 - Растровые картинки с «вшитым» текстом. Палитра `#0A80FB` + `#B0FC73`, 3D-иллюстрации, крупный жирный гротеск.

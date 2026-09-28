@@ -4,6 +4,7 @@
 import type { Decorator, Preview } from '@storybook/react-vite';
 import { MotionConfig } from 'motion/react';
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { TAB_SCREEN_ATTR } from '../src/screens/_layout/TabScreen.tsx';
 import '../src/styles.css';
 import {
   FRAME,
@@ -13,6 +14,30 @@ import {
   VIEWPORT,
   type VisualParams,
 } from '../visual/harness/shared.ts';
+
+/**
+ * Калибровка рендера Chrome на macOS ↔ WebKit на iOS (PLAN §12.3): переменные `--type-*` задаёт
+ * src/styles.css под `[data-render-calibration="chrome-mac"]`. Атрибут — на <html> (шторки Base UI
+ * рендерятся порталом в body, вне кадра) и на кадре. `off` — продукт как есть: так снимаем
+ * истории в WebKit и смотрим стенд без компенсации (тулбар «Калибровка рендера»,
+ * `&globals=renderCalibration:off` в URL).
+ */
+const RENDER_CALIBRATION_ATTR = 'data-render-calibration';
+const RENDER_CALIBRATIONS = ['chrome-mac', 'off'] as const;
+type RenderCalibration = (typeof RENDER_CALIBRATIONS)[number];
+
+function renderCalibration(value: unknown): RenderCalibration {
+  return RENDER_CALIBRATIONS.includes(value as RenderCalibration)
+    ? (value as RenderCalibration)
+    : 'chrome-mac';
+}
+
+function applyRenderCalibration(value: RenderCalibration): void {
+  document.documentElement.setAttribute(RENDER_CALIBRATION_ATTR, value);
+}
+
+// До первого рендера — чтобы и первый кадр, и портал шторки уже были с калибровкой.
+applyRenderCalibration('chrome-mac');
 
 /** Сколько ждём одну картинку: ленивая картинка вне кадра не должна вешать снимок. */
 const IMAGE_TIMEOUT_MS = 5000;
@@ -72,12 +97,14 @@ function isScrollable(el: HTMLElement): boolean {
 }
 
 /**
- * Скролл-контейнер кадра: явно помеченный `data-visual-scroll`, иначе первый прокручиваемый
- * элемент сверху вниз — сам «вьюпорт» кадра (история выше кадра) или скролл-контейнер экрана
- * (у каждого таба свой, §5.1).
+ * Скролл-контейнер кадра: явно помеченный `data-visual-scroll`, затем скролл-контейнер экранного
+ * шаблона — корень TabScreen (`data-tab-screen`, у каждого таба свой, §5.1), иначе первый
+ * прокручиваемый элемент сверху вниз — сам «вьюпорт» кадра (история выше кадра) или вложенный.
  */
 function findScroller(viewport: HTMLElement): HTMLElement {
-  const marked = viewport.querySelector<HTMLElement>(`[${SCROLL_ATTR}]`);
+  const marked =
+    viewport.querySelector<HTMLElement>(`[${SCROLL_ATTR}]`) ??
+    viewport.querySelector<HTMLElement>(`[${TAB_SCREEN_ATTR}]`);
   if (marked) return marked;
   if (isScrollable(viewport)) return viewport;
   for (const el of viewport.querySelectorAll<HTMLElement>('*')) {
@@ -114,12 +141,13 @@ async function scrollFrame(viewport: HTMLElement, y: number): Promise<number> {
 
 interface ScreenFrameProps {
   storyId: string;
+  calibration: RenderCalibration;
   visual: VisualParams | undefined;
   frame: FrameParams | undefined;
   children: ReactNode;
 }
 
-function ScreenFrame({ storyId, visual, frame, children }: ScreenFrameProps) {
+function ScreenFrame({ storyId, calibration, visual, frame, children }: ScreenFrameProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const visualKey = JSON.stringify(visual ?? null);
 
@@ -174,7 +202,7 @@ function ScreenFrame({ storyId, visual, frame, children }: ScreenFrameProps) {
   const place = visual?.place;
 
   return (
-    <div {...{ [FRAME_ATTR]: storyId }} style={frameStyle}>
+    <div {...{ [FRAME_ATTR]: storyId, [RENDER_CALIBRATION_ATTR]: calibration }} style={frameStyle}>
       <div data-visual-viewport="" ref={viewportRef} style={viewportStyle}>
         {place ? (
           <div
@@ -202,21 +230,41 @@ function ScreenFrame({ storyId, visual, frame, children }: ScreenFrameProps) {
   );
 }
 
-const withScreenFrame: Decorator = (Story, context) => (
-  <ScreenFrame
-    storyId={context.id}
-    visual={context.parameters.visual as VisualParams | undefined}
-    frame={context.parameters.frame as FrameParams | undefined}
-  >
-    {/* Анимации Motion — по системной настройке: харнесс снимает с reducedMotion: 'reduce'. */}
-    <MotionConfig reducedMotion="user">
-      <Story />
-    </MotionConfig>
-  </ScreenFrame>
-);
+const withScreenFrame: Decorator = (Story, context) => {
+  const calibration = renderCalibration(context.globals.renderCalibration);
+  // Синхронно, до рендера истории: портал шторки читает переменные с <html>.
+  applyRenderCalibration(calibration);
+  return (
+    <ScreenFrame
+      storyId={context.id}
+      calibration={calibration}
+      visual={context.parameters.visual as VisualParams | undefined}
+      frame={context.parameters.frame as FrameParams | undefined}
+    >
+      {/* Анимации Motion — по системной настройке: харнесс снимает с reducedMotion: 'reduce'. */}
+      <MotionConfig reducedMotion="user">
+        <Story />
+      </MotionConfig>
+    </ScreenFrame>
+  );
+};
 
 const preview: Preview = {
   decorators: [withScreenFrame],
+  globalTypes: {
+    renderCalibration: {
+      description: 'Калибровка рендера Chrome ↔ WebKit (PLAN §12.3)',
+      toolbar: {
+        title: 'Калибровка рендера',
+        icon: 'contrast',
+        items: [
+          { value: 'chrome-mac', title: 'Chrome на macOS → как WebKit на iOS (сверка)' },
+          { value: 'off', title: 'Без калибровки (продукт как есть)' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
   parameters: {
     layout: 'fullscreen',
     viewport: {
@@ -233,6 +281,7 @@ const preview: Preview = {
   },
   initialGlobals: {
     viewport: { value: 'telegram', isRotated: false },
+    renderCalibration: 'chrome-mac',
   },
 };
 

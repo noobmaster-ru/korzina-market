@@ -11,12 +11,16 @@ import {
   blurs,
   capTrim,
   colors,
+  dropShadows,
+  durations,
   easing,
   exactRadii,
   fontFamily,
   type GradientToken,
   gradientLayers,
   gradients,
+  insetShadows,
+  masks,
   press,
   type Recipe,
   radii,
@@ -72,18 +76,33 @@ function splitTopLevel(value: string): string[] {
   return parts;
 }
 
-/** Объявление с отступом; длинный список через запятую — по элементу на строку, как в Biome. */
+/**
+ * Объявление с отступом, как печатает Biome, если строка длиннее LINE_WIDTH:
+ * - список через запятую — целиком на следующей строке, а если и так не влезает — по элементу
+ *   на строку;
+ * - одна функция (`linear-gradient(…)`) — по аргументу на строку.
+ */
 function decl(indent: string, property: string, value: string): string {
   const formatted = css(value);
   const line = `${indent}${property}: ${formatted};`;
-  const parts = splitTopLevel(formatted);
-  if (line.length <= LINE_WIDTH || parts.length < 2) {
-    return line;
-  }
+  if (line.length <= LINE_WIDTH) return line;
   const inner = `${indent}  `;
+  const parts = splitTopLevel(formatted);
+  if (parts.length >= 2) {
+    const next = `${inner}${formatted};`;
+    if (next.length <= LINE_WIDTH) return `${indent}${property}:\n${next}`;
+    return [
+      `${indent}${property}:`,
+      ...parts.map((part, i) => `${inner}${part}${i === parts.length - 1 ? ';' : ','}`),
+    ].join('\n');
+  }
+  const fn = /^([\w-]+)\((.*)\)$/s.exec(formatted);
+  if (!fn) return line;
+  const args = splitTopLevel(fn[2] ?? '');
   return [
-    `${indent}${property}:`,
-    ...parts.map((part, i) => `${inner}${part}${i === parts.length - 1 ? ';' : ','}`),
+    `${indent}${property}: ${fn[1]}(`,
+    ...args.map((arg, i) => `${inner}${arg}${i === args.length - 1 ? '' : ','}`),
+    `${indent});`,
   ].join('\n');
 }
 
@@ -146,6 +165,13 @@ function themeBlock(): string {
       `inset 0 ${px(bevel.insetLine.offsetY)} 0 var(--color-${bevel.insetLine.color})`,
     ),
   );
+  for (const [name, value] of Object.entries(insetShadows)) {
+    const layers = splitTopLevel(value).map((layer) => `inset ${layer}`);
+    lines.push(decl(i, `--inset-shadow-${name}`, layers.join(', ')));
+  }
+  for (const [name, value] of Object.entries(dropShadows)) {
+    lines.push(decl(i, `--drop-shadow-${name}`, value));
+  }
 
   section('§12.1: размытия → backdrop-blur-*');
   for (const [name, value] of Object.entries(blurs)) {
@@ -167,9 +193,12 @@ function themeBlock(): string {
     lines.push(decl(i, `--z-${name}`, String(value)));
   }
 
-  section('§12.7: motion → ease-standard, duration-press, animate-shimmer');
+  section('§12.7: motion → ease-standard, duration-press / duration-<имя>, animate-shimmer');
   lines.push(decl(i, '--ease-standard', easing.standard));
   lines.push(decl(i, '--transition-duration-press', `${press.durationMs}ms`));
+  for (const [name, value] of Object.entries(durations)) {
+    lines.push(decl(i, `--transition-duration-${name}`, `${value}ms`));
+  }
   lines.push(
     decl(i, '--animate-shimmer', `shimmer ${shimmer.durationMs}ms ${shimmer.timing} infinite`),
   );
@@ -205,6 +234,13 @@ function recipeUtility(name: string, recipe: Recipe): string {
     body.push('  background-origin: border-box;');
     body.push(decl('  ', 'border', `1px solid ${recipe.border}`));
   }
+  if (recipe.borderSides) {
+    const { top, right, bottom, left } = recipe.borderSides;
+    body.push('  background-origin: border-box;');
+    body.push('  border-width: 1px;');
+    body.push('  border-style: solid;');
+    body.push(decl('  ', 'border-color', `${top} ${right} ${bottom} ${left}`));
+  }
   if (recipe.color) {
     body.push(`  color: var(--color-${recipe.color});`);
   }
@@ -227,6 +263,13 @@ function recipeUtility(name: string, recipe: Recipe): string {
   return utility(`recipe-${name}`, body);
 }
 
+/** Маски прозрачности: `mask-<имя>` (переменные внутри задаёт компонент). */
+function maskUtilities(): string[] {
+  return Object.entries(masks).map(([name, token]) =>
+    utility(`mask-${name}`, [decl('  ', 'mask-image', token.image)]),
+  );
+}
+
 function bevelUtility(): string {
   return utility('bevel', [
     decl('  ', 'border', `${px(bevel.border.width)} solid var(--color-${bevel.border.color})`),
@@ -235,19 +278,53 @@ function bevelUtility(): string {
   ]);
 }
 
+/**
+ * Переменная калибровки рендера стиля (`--type-<стиль>-<свойство>`). Значения задаёт только стенд
+ * (packages/ui/src/styles.css, компенсация Chrome на macOS ↔ WebKit на iOS, PLAN §12.3); в
+ * приложении переменных нет и действует фолбэк — значение токена.
+ */
+export function calibrationVar(
+  name: string,
+  prop: 'size' | 'weight' | 'tracking' | 'accent-weight',
+) {
+  return `--type-${name}-${prop}`;
+}
+
+function calibrated(
+  name: string,
+  prop: Parameters<typeof calibrationVar>[1],
+  value: string,
+): string {
+  return `var(${calibrationVar(name, prop)}, ${value})`;
+}
+
 function typeUtility(name: string, style: TypeStyle): string {
   const body = [
-    `  font-size: ${px(style.size)};`,
-    `  font-weight: ${style.weight};`,
+    `  font-size: ${calibrated(name, 'size', px(style.size))};`,
+    `  font-weight: ${calibrated(name, 'weight', String(style.weight))};`,
     `  line-height: ${style.lineHeight};`,
+    `  letter-spacing: ${calibrated(name, 'tracking', style.letterSpacing ?? 'normal')};`,
   ];
-  if (style.letterSpacing) body.push(`  letter-spacing: ${style.letterSpacing};`);
   if (style.uppercase) body.push('  text-transform: uppercase;');
   if (style.lineThrough) {
     body.push('  text-decoration-line: line-through;');
     body.push(`  text-decoration-thickness: ${px(style.lineThrough.thickness)};`);
   }
   return utility(`type-${name}`, body);
+}
+
+/** Акцентная часть стиля (`list-lg`: «Все товары») — только вес, остальное — от `type-<имя>`. */
+function typeAccentUtility(name: string, weight: number): string {
+  return utility(`type-${name}-accent`, [
+    `  font-weight: ${calibrated(name, 'accent-weight', String(weight))};`,
+  ]);
+}
+
+function typeUtilities(): string[] {
+  return Object.entries(allTypeStyles).flatMap(([name, style]: [string, TypeStyle]) => [
+    typeUtility(name, style),
+    ...(style.accentWeight ? [typeAccentUtility(name, style.accentWeight)] : []),
+  ]);
 }
 
 function zUtilities(): string[] {
@@ -304,8 +381,10 @@ export function renderThemeCss(): string {
     ...Object.entries(recipes).map(([name, recipe]) => recipeUtility(name, recipe)),
     '/* §12.2: фаска — рамка 1px белая + линия inset снизу; тень отдельно: `bevel shadow-card` */',
     bevelUtility(),
-    '/* §12.3: стили текста (цвет — отдельно, text-*) */',
-    ...Object.entries(allTypeStyles).map(([name, style]) => typeUtility(name, style)),
+    '/* §12.3: стили текста (цвет — отдельно, text-*); var(--type-*) — калибровка рендера стенда */',
+    ...typeUtilities(),
+    '/* Маски прозрачности по замерам (в PLAN §12 их нет) */',
+    ...maskUtilities(),
     '/* §12.3: отступы до cap-height не зависят от платформы (iOS 18.2+, Chrome 133+) */',
     utility('trim-cap', [`  text-box: ${capTrim};`]),
     '/* §5.1: слои */',

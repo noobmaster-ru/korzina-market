@@ -9,13 +9,18 @@ import {
   componentColors,
   DEFAULT_LINE_HEIGHT,
   discountRedThreshold,
+  dropShadows,
+  durations,
   exactRadii,
   fontFamily,
   gradientLayers,
   gradients,
   iconStroke,
   icons,
+  insetShadows,
   layout,
+  masks,
+  measuredColors,
   noAccessColors,
   pageGutters,
   photoDots,
@@ -81,6 +86,7 @@ describe('цвета §12.1', () => {
       secondBatchColors,
       noAccessColors,
       componentColors,
+      measuredColors,
     ];
     const names = groups.flatMap((group) => Object.keys(group));
     expect(new Set(names).size).toBe(names.length);
@@ -110,7 +116,8 @@ describe('цвета §12.1', () => {
     expect(colors['bevel-line']).toBe('#EEF1F6');
     expect(colors['border-gallery']).toBe('#F3F7FB');
     expect(colors['sheet-handle']).toBe('#A7B2BE');
-    expect(colors['heart-btn-bg']).toBe('rgba(255, 255, 255, 0.9)');
+    // `heart-btn-bg` и `fav-glass-bg` §12.1 по замеру — стекло `heart-btn-glass`, токенов нет.
+    expect(colors).not.toHaveProperty(['heart-btn-bg']);
     expect(colors['dots-inactive']).toBe('rgba(255, 255, 255, 0.7)');
     // Замеры, расходящиеся с PLAN (см. JSDoc): 9296, 9318.
     expect(colors['segment-track']).toBe('#E6EDF5');
@@ -145,15 +152,27 @@ describe('цвета §12.1', () => {
     expect(colors['choice-chip-fg']).toBe('#1F2C3A');
     expect(colors['heart-icon']).toBe('#1D2A38');
     expect(colors['price-fg']).toBe('#192433');
-    expect(colors['price-old']).toBe('rgba(82, 96, 111, 0.7)');
+    // Замер 9318 (в PLAN ≈rgba(82,96,111,.7)): глиф и линия — одна основа.
+    expect(colors['price-old']).toBe('rgba(84, 93, 103, 0.7)');
     expect(colors['radio-on']).toBe('#1684FF');
+  });
+
+  it('замеры этапа 2.2 вне таблиц PLAN', () => {
+    expect(measuredColors['icon-search-field']).toBe('#98A2AA');
+    expect(measuredColors['label-chip-fg']).toBe(colorAlternatives['text-subtle'][1]);
+    expect(measuredColors['text-body-notice']).toBe(colorAlternatives['text-body'][0]);
+    expect(measuredColors['rate-fg']).toBe(colorAlternatives['text-muted'][0]);
+    expect(measuredColors['price-old-strike']).toBe('rgba(84, 93, 103, 0.64)');
+    expect(measuredColors['glass-bevel-line']).toBe('rgba(0, 0, 0, 0.045)');
+    expect(measuredColors['carousel-edge-fade']).toBe('rgba(0, 0, 0, 0.35)');
+    for (const name of Object.keys(measuredColors)) expect(colors, name).toHaveProperty([name]);
   });
 
   it('режим без доступа (9325–9328)', () => {
     expect(colors['subscribe-title']).toBe('#172131');
     expect(colors['subscribe-text']).toBe('#303946');
     expect(colors['hot-card-bg']).toBe('#FDFDFE');
-    expect(colors['fav-glass-bg']).toBe('rgba(255, 255, 255, 0.72)');
+    expect(colors).not.toHaveProperty(['fav-glass-bg']);
     expect(colors['chip-inactive-bg']).toBe('#EDF0F4');
     expect(colors['chip-inactive-fg']).toBe('#697687');
     expect(colors['text-state-desc']).toBe('#627082');
@@ -180,12 +199,8 @@ describe('градиенты и рецепты §12.1', () => {
   });
 
   it('ключевые значения по PLAN', () => {
-    expect(gradients.primary.base).toBe('linear-gradient(90deg, #3AA2FD, #2A8FF9 50%, #157DF8)');
     expect(gradients.page.base).toBe(
       'linear-gradient(180deg, #F8FAFE, #F3F6FB 30%, #F1F4FA 45%, #EEF2F8 70%, #EDF1F7)',
-    );
-    expect(gradients.nav.base).toBe(
-      'linear-gradient(180deg, rgba(253, 253, 254, 0.95), rgba(246, 248, 253, 0.95))',
     );
     expect(gradients.note.base).toBe('linear-gradient(180deg, #F2F4F7, #F7F9FB)');
     expect(gradients['info-plaque'].base).toBe('linear-gradient(90deg, #E8EEF6, #E3EBF5)');
@@ -211,8 +226,24 @@ describe('градиенты и рецепты §12.1', () => {
     for (const name of ['hot', 'discount-lime', 'discount-red'] as const) {
       expect(gradients[name].highlight).toMatch(/^radial-gradient\(22% 50% at 28% 17%, /);
     }
-    // Блик таба — пятно и полоса (два слоя).
+    // Блик таба — пятно и полоса (два слоя); база — пять стопов (замер 9295).
     expect(gradients.primary.highlight.match(/radial-gradient/g)).toHaveLength(2);
+    expect(gradients.primary.base).toBe(
+      'linear-gradient(90deg, #2A9AFD, #3A9DFE 25%, #248FFD 50%, #2E92FA 75%, #147DFA)',
+    );
+    // Этап 2.2: диагональная заливка нав-бара, полупрозрачная шторка, стекло ♡, чипы шторки.
+    expect(gradients.nav.base).toBe(
+      'linear-gradient(to bottom right, rgba(255, 255, 255, 0.95), rgba(248, 251, 255, 0.95))',
+    );
+    expect(gradients.sheet.base).toMatch(/^linear-gradient\(180deg, rgba\(248, 248, 249, 0\.97\)/);
+    expect(gradients['favorite-btn-active'].base).toBe(
+      'linear-gradient(155deg, #FFFFFF 20%, #FDCAD5)',
+    );
+    expect(gradients['heart-btn-glass'].base).toBe(
+      'linear-gradient(160deg, #FFFFFF 10%, rgba(228, 243, 255, 0.56))',
+    );
+    expect(gradients['choice-chip'].base).toBe('linear-gradient(147deg, #FCFDFE, #EEF4FB)');
+    expect(gradients['label-chip'].base).toBe('linear-gradient(90deg, #FAFBFD, #F0F3FA)');
   });
 
   it('рецепты ссылаются на существующие градиенты, тени и цвета; значения PLAN', () => {
@@ -222,7 +253,26 @@ describe('градиенты и рецепты §12.1', () => {
       if ('color' in recipe) expect(colors, name).toHaveProperty([recipe.color]);
       if ('border' in recipe) expect(isColor(recipe.border), name).toBe(true);
     }
-    expect(recipes.primary.inset).toEqual(['0 1px 0 rgba(255, 255, 255, 0.5)', '0 -1px 0 #3C93EC']);
+    expect(recipes.primary.inset).toEqual([
+      '0 1px 0 rgba(255, 255, 255, 0.5)',
+      '0 -1px 0 rgba(100, 140, 195, 0.25)',
+    ]);
+    expect(recipes.primary.textShadow).toBe('0 1px 0 rgba(15, 85, 180, 0.2)');
+    expect(recipes['button-primary'].shadow).toBe('glow-button-primary');
+    // Кайма по сторонам «от света» (замер 9315, 9303).
+    expect(recipes['choice-chip'].borderSides).toEqual({
+      top: '#FAFBFD',
+      right: '#FEFEFF',
+      bottom: '#FCFCFD',
+      left: '#FAFCFD',
+    });
+    for (const [name, recipe] of Object.entries(recipes)) {
+      if ('borderSides' in recipe) {
+        for (const color of Object.values(recipe.borderSides)) {
+          expect(isColor(color), name).toBe(true);
+        }
+      }
+    }
     expect(recipes['nav-active'].inset).toEqual([
       '0 1px 0 rgba(255, 255, 255, 0.42)',
       '0 -1px 0 #166FE4',
@@ -246,6 +296,7 @@ describe('градиенты и рецепты §12.1', () => {
       inset: ['0 1px 0 rgba(255, 255, 255, 0.35)'],
       shadow: 'glow-cta',
     });
+    expect(recipes['favorite-btn-active'].inset).toEqual(['0 -1px 0 #FEC7D2']);
     expect(recipes['favorite-btn-active'].ring).toEqual({
       width: 4,
       color: 'rgba(254, 79, 120, 0.14)',
@@ -263,24 +314,39 @@ describe('тени §12.2', () => {
       control: '0 10px 16px rgba(20, 40, 80, 0.07)',
       nav: '0 20px 50px rgba(20, 40, 80, 0.08)',
       photo: '0 18px 36px rgba(20, 40, 80, 0.1)',
-      'glow-tab': '0 15px 27px rgba(10, 128, 251, 0.27)',
       'glow-nav': '0 11px 22px rgba(10, 128, 251, 0.3)',
-      'glow-badge': '0 2px 6px rgba(10, 128, 251, 0.35)',
-      'glow-cta': '0 8px 20px rgba(23, 128, 250, 0.3)',
+    });
+    // Замеры, расходящиеся с PLAN (JSDoc shadows.ts): 9295, 9314, 9294, 9326.
+    expect(shadows).toMatchObject({
+      'glow-tab': '0 17px 29px rgba(10, 128, 251, 0.3)',
+      'glow-button-primary': '0 15px 27px rgba(10, 128, 251, 0.2)',
+      'glow-badge': '0 8.5px 16px rgba(10, 128, 251, 0.3)',
+      'glow-cta': '0 12px 22px rgba(23, 128, 250, 0.24)',
+      'product-card': '0 30px 70px rgba(20, 40, 80, 0.16)',
     });
     expect(bevel).toEqual({
       border: { width: 1, color: 'white' },
       insetLine: { offsetY: -1, color: 'bevel-line' },
     });
-    expect(blurs.backdrop).toBe(8);
+    expect(blurs).toEqual({ backdrop: 8 });
   });
 
-  it('цвета в тенях валидны', () => {
-    for (const [name, value] of Object.entries(shadows)) {
+  it('цвета в тенях валидны, inset-ободки ссылаются на существующие цвета', () => {
+    for (const [name, value] of Object.entries({ ...shadows, ...insetShadows, ...dropShadows })) {
       for (const color of colorsIn(value)) {
         expect(isColor(color), `${name}: ${color}`).toBe(true);
       }
     }
+    for (const [name, value] of Object.entries(insetShadows)) {
+      for (const [, token] of value.matchAll(/var\(--color-([\w-]+)\)/g)) {
+        expect(colors, name).toHaveProperty([token as string]);
+      }
+    }
+  });
+
+  it('маски и длительности', () => {
+    expect(masks['carousel-edge'].image).toContain('var(--fade-start, #000)');
+    expect(durations).toEqual({ accordion: 250, segment: 120 });
   });
 });
 
@@ -309,10 +375,15 @@ describe('типографика §12.3', () => {
   });
 
   it('первая таблица', () => {
+    // Вес — PLAN 800; 900 по замеру 9296 — калибровка рендера стенда (packages/ui/src/styles.css).
     expect(typeStyles.display).toMatchObject({ size: 32, weight: 800, lineHeight: 1.1 });
+    expect(typeStyles.display).not.toHaveProperty('letterSpacing');
+    expect(typeStyles.input).toMatchObject({ size: 18, weight: 500 });
+    expect(typeStyles['contact-value']).toMatchObject({ size: 16, weight: 800 });
+    expect(typeStyles.overline).toMatchObject({ size: 13, weight: 800 });
     expect(typeStyles['title-xl']).toMatchObject({ size: 23, weight: 900, lineHeight: '24px' });
     expect(typeStyles['list-lg']).toMatchObject({
-      size: 22,
+      size: 22.5,
       weight: 500,
       lineHeight: '25px',
       accentWeight: 800,
@@ -324,16 +395,21 @@ describe('типографика §12.3', () => {
       clamp: { lines: 2, ellipsis: true },
     });
     expect(typeStyles['button-2l']).toMatchObject({ size: 14.7, weight: 900, lineHeight: 1 });
+    // Замеры 9302, 9294 «эталон уже / светлее» (в PLAN 13/800 +0.05em и 12/900 +0.04em); вес
+    // label-caps — PLAN 800 (900 — калибровка стенда).
     expect(typeStyles['label-caps']).toMatchObject({
-      size: 13,
+      size: 12,
       weight: 800,
       lineHeight: 1,
-      letterSpacing: '0.05em',
+      letterSpacing: '0.15px',
       uppercase: true,
     });
-    expect(typeStyles['caption-caps']).toMatchObject({ letterSpacing: '0.04em', uppercase: true });
+    expect(typeStyles['caption-caps']).toMatchObject({ size: 12, weight: 800, uppercase: true });
+    expect(typeStyles['caption-caps']).not.toHaveProperty('letterSpacing');
     expect(typeStyles['micro-caps']).toMatchObject({ size: 11, weight: 900, uppercase: true });
     expect(typeStyles.rate).toMatchObject({ size: 10.5, weight: 800, lineHeight: 1.2 });
+    expect(typeStyles.rate.colors).toEqual(['rate-fg']);
+    expect(typeStyles['label-caps'].colors).toEqual(['label-chip-fg']);
   });
 
   it('вторая партия и режим без доступа', () => {
@@ -341,9 +417,19 @@ describe('типографика §12.3', () => {
       size: 28,
       weight: 900,
       align: 'center',
+      letterSpacing: '-0.017em',
     });
+    expect(secondBatchTypeStyles['state-title']).toMatchObject({ letterSpacing: '-0.2px' });
+    // Кегль по ширине строки (эталон шире) — калибровка стенда, в токене — PLAN.
+    expect(secondBatchTypeStyles['page-subtitle']).toMatchObject({ size: 14, weight: 800 });
+    expect(secondBatchTypeStyles['filter-sub']).toMatchObject({ size: 13, weight: 800 });
+    expect(secondBatchTypeStyles['sheet-subtitle']).toMatchObject({ size: 14.33, weight: 800 });
+    expect(secondBatchTypeStyles.cta).toMatchObject({ size: 15.33, weight: 800 });
+    expect(secondBatchTypeStyles.status).toMatchObject({ size: 11, weight: 800 });
+    expect(secondBatchTypeStyles['price-sm'].colors).toEqual(['text-primary']);
+    // Тексты «Настроек» ≈0,96 от PLAN (замер 9305/9327).
     expect(secondBatchTypeStyles['row-value']).toMatchObject({
-      size: 14,
+      size: 13.4,
       weight: 900,
       lineHeight: '16px',
     });
@@ -359,20 +445,23 @@ describe('типографика §12.3', () => {
       clamp: { lines: 2 },
     });
     expect(secondBatchTypeStyles['price-old']).toMatchObject({
-      size: 17,
-      weight: 800,
+      size: 18,
+      weight: 600,
       lineThrough: { thickness: 2 },
     });
     expect(secondBatchTypeStyles['subscribe-title']).toMatchObject({
-      size: 22,
+      size: 21,
       weight: 800,
       lineHeight: '23px',
     });
     expect(secondBatchTypeStyles['state-desc']).toMatchObject({
-      size: 14,
+      size: 13.5,
       weight: 700,
       lineHeight: '18px',
     });
+    // Стили по замерам этапа 2.2, которых нет в PLAN.
+    expect(secondBatchTypeStyles['filter-title']).toMatchObject({ size: 20.33, weight: 900 });
+    expect(secondBatchTypeStyles['supplier-page-name']).toMatchObject({ size: 21.33 });
     expect(secondBatchTypeStyles['chip-sm']).toMatchObject({ size: 11, weight: 800 });
   });
 });
@@ -384,7 +473,7 @@ describe('радиусы и отступы §12.4', () => {
     }
     expect(Object.keys(radii).map(Number)).toEqual([12, 14, 16, 20, 22, 24, 26, 30, 32]);
     expect(radii[12].measured).toBe('11');
-    expect(radii[30].measured).toBe('29,4');
+    expect(radii[30].measured).toBe('29,4; по краю 9294 — 29,0–29,3');
     expect(radiusPill).toBe('9999px');
     expect(radiusRound).toBe('50%');
   });
@@ -394,8 +483,10 @@ describe('радиусы и отступы §12.4', () => {
       'faq-card': 20,
       'choice-chip': 19,
       'button-primary': 17,
+      cta: 17.5,
       'note-card': 17,
-      'supplier-avatar': 12,
+      // Замер 9314/9317 по внешнему краю рамки (в PLAN ≈12).
+      'supplier-avatar': 14,
       plaque: 15,
       'hero-collapsed': 23,
     });
@@ -420,13 +511,19 @@ describe('ритм экранов §12.5 и методика §12.0', () => {
 
   it('выборка по экранам', () => {
     expect(layout.home.search).toEqual({ top: 65, bottom: 125, width: 358, height: 60 });
-    expect(layout.home.tiles).toEqual({ top: 365, rowHeight: 142, rowGap: 8, columnGap: 7 });
-    expect(layout.product.gallery).toEqual({ top: 73.7, bottom: 606.3, width: 362, height: 532 });
+    expect(layout.home.tiles).toEqual({ top: 365, rowHeight: 142.33, rowGap: 8, columnGap: 7 });
+    // Замер 9301 (в PLAN 73,7–606,3).
+    expect(layout.product.gallery).toEqual({ top: 72.67, bottom: 604.67, width: 362, height: 532 });
     // Кнопки шапки — замер 9300/9301/9314 (в PLAN 14,3–58,3), как у шапки поставщиков.
     expect(layout.product.buttons).toEqual({ top: 15.3, bottom: 59.3 });
     expect(layout.productList.buttons).toMatchObject({ top: 15.3, bottom: 59.3 });
     expect(layout.productList.buttons.top).toBe(layout.suppliers.headerButton.y);
-    expect(layout.favorites.tabs).toMatchObject({ width: 180, height: 54, gap: 10, counter: 24 });
+    expect(layout.favorites.tabs).toMatchObject({
+      width: 180,
+      height: 54,
+      gap: 10,
+      counter: { width: 25, height: 24 },
+    });
     expect(layout.bottomNav).toMatchObject({
       width: 372,
       height: 74,
@@ -446,7 +543,7 @@ describe('ритм экранов §12.5 и методика §12.0', () => {
       height: 151,
       radius: 16,
     });
-    expect(layout.homeScrolled.bar).toEqual({ top: 0, bottom: 83, radius: 23 });
+    expect(layout.homeScrolled.bar).toEqual({ top: 0, bottom: 83.33, radius: 23 });
     expect(layout.settingsNoAccess.plaque).toMatchObject({ width: 320, height: 58, radius: 15 });
   });
 });
@@ -454,29 +551,33 @@ describe('ритм экранов §12.5 и методика §12.0', () => {
 describe('размеры и иконки §12.6', () => {
   it('компоненты', () => {
     expect(sizes.iconButton).toBe(44);
-    expect(sizes.photoHeart).toEqual({ size: 35, top: 9, right: 10 });
-    expect(sizes.searchField.height).toBe(51.3);
-    expect(sizes.segmentedControl).toMatchObject({ padding: 4, gap: 5, columns: [60, 60] });
-    expect(sizes.heroFavButton).toEqual({ icon: 22, strokeWidth: 3.5, counter: 23 });
+    // Замеры этапа 2.2 (в PLAN: Ø35 / 9 / 10; 51,3; padding 4, gap 5, 60; heart 22 / 3,5).
+    expect(sizes.photoHeart).toEqual({ size: 35.67, top: 9, right: 9 });
+    expect(sizes.searchField.height).toBe(52.33);
+    expect(sizes.segmentedControl).toMatchObject({ padding: 3, gap: 3, columns: [61, 61] });
+    expect(sizes.heroFavButton).toMatchObject({ icon: 32.33, strokeWidth: 3 });
     expect(sizes.radio.size).toBe(22);
     expect(sizes.statusChip).toEqual({ width: 73, height: 29 });
-    expect(sizes.backPill).toEqual({ width: 105, height: 38 });
+    expect(sizes.backPill).toEqual({ width: 105.33, height: 38 });
   });
 
-  it('PhotoDots sm / lg', () => {
+  it('PhotoDots sm / xs / lg (замеры 9300, 9318, 9301)', () => {
     expect(photoDots.sm).toMatchObject({
       dot: 6,
-      active: { width: 13, height: 5.3 },
-      gap: 6.7,
-      position: { right: 8, bottom: 7.7 },
+      active: { width: 13, height: 6 },
+      gap: 6.5,
+      pill: { height: 23.33, paddingX: 9 },
+      position: { right: 8, bottom: 8 },
     });
+    expect(photoDots.xs).toMatchObject({ dot: 5, pill: { width: 68, height: 19.33 } });
     expect(photoDots.lg).toMatchObject({
       dot: 7,
       active: { width: 17, height: 8 },
       gap: 14,
-      pill: { width: 126, height: 29 },
-      position: { bottom: 11, centered: true },
+      pill: { width: 126, height: 30 },
+      position: { bottom: 10, centered: true },
     });
+    expect(photoDots.pillBorder).toBe(1);
   });
 
   it('иконки Lucide: kebab-case, размеры по таблице', () => {
@@ -489,7 +590,9 @@ describe('размеры и иконки §12.6', () => {
     }
     expect(icons.nav).toEqual({ names: ['layout-grid', 'house', 'heart', 'user-round'], size: 28 });
     expect(icons.button44).toMatchObject({ size: 24, strokeWidth: 2.33 });
-    expect(icons.photoHeart.size).toBe(21);
+    expect(icons.photoHeart).toMatchObject({ size: 21, strokeWidth: 2.67 });
+    expect(icons.favoriteButton).toMatchObject({ size: 21, strokeWidth: 2.67 });
+    expect(icons.heroFav).toMatchObject({ size: 32.33, strokeWidth: 3 });
     expect(icons.allProducts).toEqual({ names: ['package'], size: 32 });
     expect(icons.chip).toEqual({ names: ['badge-check'], size: 14 });
     expect(icons.hot).toEqual({ names: ['flame'], size: 12 });

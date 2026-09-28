@@ -5,6 +5,7 @@
 export * from './colors.ts';
 export * from './gradients.ts';
 export * from './layout.ts';
+export * from './masks.ts';
 export * from './motion.ts';
 export * from './radii.ts';
 export * from './shadows.ts';

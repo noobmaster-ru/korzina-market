@@ -3,3 +3,72 @@
 @import "tailwindcss";
 @import "@tema/ui-tokens/theme.css";
 @source "./";
+
+/*
+ * Калибровка рендера стенда (PLAN §12.3, «Замеры этапа 2»). Только здесь — не в компонентах,
+ * не в токенах и не в src/tailwind.css (приложение её не получает).
+ *
+ * Эталоны сняты в Telegram на iOS (WKWebView, WebKit), стенд — Chrome на macOS. При той же
+ * высоте глифов текст эталонов на 1,7–3,4 % шире и плотнее: WebKit сам рисует системный шрифт
+ * иначе. Конкурент — тоже веб-страница в WKWebView, поэтому в продукте стоят значения §12.3
+ * (вес, трекинг; размер — PLAN или замер cap), а разницу рендера компенсируем только тут, чтобы
+ * visual:compare сравнивал в Chrome то, что WebKit нарисует на iPhone.
+ *
+ * Правила:
+ * - калибровка — по стилю типографики (разница рендера зависит от кегля и веса), не по
+ *   компоненту; компоненту понадобилась своя поправка — стиль выбран неверно;
+ * - утилита `type-<стиль>` читает `--type-<стиль>-size | -weight | -tracking` (у `list-lg` ещё
+ *   `-accent-weight`) с фолбэком на значение токена (генератор — packages/ui-tokens);
+ * - значения — подбор по ширине и заливке глифов в Chrome против эталона (замеры — в JSDoc
+ *   packages/ui-tokens/src/typography.ts);
+ * - атрибут ставит .storybook/preview.tsx на <html> (шторки Base UI рендерятся порталом в body)
+ *   и на кадр; тулбар стенда «Калибровка рендера» выключает её — так видно продукт как есть.
+ * Окончательная проверка — на iPhone (§18.2) [уточнить].
+ */
+[data-render-calibration="chrome-mac"] {
+  /* Вес: эталон плотнее при той же ширине штриха по cap (заливка глифов в полосе cap). */
+  --type-title-md-weight: 980;
+  --type-body-weight: 590;
+  --type-subscribe-title-weight: 1000;
+  --type-subscribe-text-weight: 860;
+  --type-section-title-weight: 1000;
+  --type-tile-weight: 850;
+  --type-list-lg-weight: 600;
+  --type-list-lg-accent-weight: 880;
+  --type-display-weight: 900;
+  --type-overline-weight: 900;
+  --type-label-caps-weight: 900;
+  --type-contact-value-weight: 900;
+  --type-filter-sub-weight: 900;
+  --type-sheet-subtitle-weight: 900;
+  --type-cta-weight: 900;
+
+  /* Кегль: эталон шире, а высота cap — как у кегля §12.3. */
+  --type-input-size: 18.33px;
+  --type-page-subtitle-size: 14.17px;
+  --type-contact-value-size: 16.5px;
+  --type-filter-sub-size: 13.33px;
+  --type-supplier-name-size: 17.33px;
+  --type-supplier-desc-size: 14.33px;
+  --type-supplier-page-desc-size: 16.33px;
+  --type-radio-label-size: 17.33px;
+  --type-sheet-subtitle-body-size: 16.33px;
+
+  /* Трекинг: глифы эталона уезжают равномерно, на долю px на знак. */
+  --type-display-tracking: 0.13px;
+  --type-title-xl-tracking: 0.37px;
+  --type-overline-tracking: 0.45px;
+  --type-price-lg-tracking: 0.25px;
+  --type-price-tracking: 0.17px;
+  --type-product-name-tracking: 0.33px;
+  --type-row-title-tracking: 0.2px;
+  --type-card-title-sm-tracking: 0.18px;
+  --type-button-2l-tracking: 0.3px;
+  --type-supplier-block-name-tracking: 0.27px;
+  --type-faq-q-tracking: 0.2px;
+  --type-filter-chip-label-tracking: 0.12px;
+  --type-micro-tracking: 0.25px;
+  --type-micro-caps-tracking: 0.5px;
+  --type-chip-sm-tracking: 0.25px;
+  --type-status-tracking: 0.25px;
+}

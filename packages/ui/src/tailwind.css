@@ -3,7 +3,9 @@
      @import "tailwindcss";
      @import "@tema/ui/tailwind.css";
    Пути в @source считаются от этого файла, поэтому приложению не нужно знать, где лежит пакет.
-   Истории стенда в сборку приложения не попадают — их классы подключает src/styles.css. */
+   Истории стенда и их данные (_fixtures) в сборку приложения не попадают — их классы подключает
+   src/styles.css. */
 @import "@tema/ui-tokens/theme.css";
 @source "./";
 @source not "./**/*.stories.tsx";
+@source not "./_fixtures";

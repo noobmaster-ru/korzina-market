@@ -30,17 +30,25 @@ export interface GradientToken {
 export const gradients = {
   primary: {
     plan: 'gradient-primary',
-    base: 'linear-gradient(90deg, #3AA2FD, #2A8FF9 50%, #157DF8)',
+    /**
+     * Замер 9295 (на 9321 и 9322 таб тот же): подбор по 52 тыс. device-пикселей таба вне текста,
+     * счётчика и 2,5 px у края (МНК по стопам + симплекс по бликам, затем поправка стопов по
+     * остатку кадра) — база в пять стопов и два белых пятна; в кадре rmse 2,7 уровня, p95 6.
+     * Три стопа PLAN `linear-gradient(90deg, #3AA2FD, #2A8FF9 50%, #157DF8)` справа от середины
+     * темнее эталона на 7–13 уровней (140; 84: #2A91FB против #2185F6). Остаток: у эталона верхние
+     * 10 px синее на 3–6 по G/B, нижние темнее на 2–4, «стеклянная» полоса блика наклонена —
+     * слоями пятен это не передать. [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(90deg, #2A9AFD, #3A9DFE 25%, #248FFD 50%, #2E92FA 75%, #147DFA)',
     /**
      * Блик — пятно сверху и под ним вертикальная полоса, чуть смещённая вправо (на эталоне —
-     * косая «стеклянная» полоса: пик белого α≈0,59 у x≈54 вверху и α≈0,29 у x≈64 внизу).
-     * Замер 9295 (на 9321 таб тот же), точки вне текста и свечения счётчика: rmse 3,4, max 13;
-     * блик PLAN `radial-gradient(40% 80% at 22% 15%, rgba(255,255,255,.55), transparent 70%)`
-     * давал rmse 15,2, max 75. [уточнить] PLAN §12.1.
+     * косая полоса: пик белого α≈0,59 у x≈54 вверху и α≈0,29 у x≈64 внизу). Блик PLAN
+     * `radial-gradient(40% 80% at 22% 15%, rgba(255,255,255,.55), transparent 70%)` давал rmse
+     * 15,2, max 75. [уточнить] PLAN §12.1.
      */
     highlight:
-      'radial-gradient(32% 75% at 26.5% 11%, rgba(255, 255, 255, 0.52), transparent), radial-gradient(19% 172% at 30% 46%, rgba(255, 255, 255, 0.29), transparent)',
-    where: 'активный таб (ободки — recipe-primary)',
+      'radial-gradient(33.5% 79.6% at 26.1% 11%, rgba(255, 255, 255, 0.557), transparent), radial-gradient(18.1% 181.5% at 31.1% 78.1%, rgba(255, 255, 255, 0.24), transparent)',
+    where: 'активный таб SegmentedTabs (ободки, свечение, тень текста — recipe-primary)',
   },
   'nav-active': {
     plan: 'gradient-nav-active',
@@ -116,26 +124,99 @@ export const gradients = {
     base: 'linear-gradient(145deg, #FFFFFE, #E2F0FD)',
     where: 'неактивный таб',
   },
+  'counter-tab-active': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Счётчик на активном табе SegmentedTabs [9295 «Товары», 9321, 9322]: от #F8FBFE слева сверху
+     * к #ECF5FE справа снизу, под рамкой — строка белого (inset в recipe-counter-tab-active).
+     * В §12.1 заливки счётчика нет — [уточнить].
+     */
+    base: 'linear-gradient(145deg, #F9FCFE, #ECF5FE)',
+    where: 'Badge tab на активном табе (recipe-counter-tab-active)',
+  },
+  'counter-tab-inactive': {
+    plan: '— (замер вне PLAN)',
+    /** Счётчик на неактивном табе [9295/9321 «Поставщики», 9322 «Товары»]: #FAFCFE → #F4F9FE. [уточнить] */
+    base: 'linear-gradient(145deg, #FBFDFE, #F3F8FE)',
+    where: 'Badge tab на неактивном табе (recipe-counter-tab-inactive)',
+  },
   'label-chip': {
     plan: 'gradient-label-chip',
-    base: 'linear-gradient(90deg, #FDFEFD, #F1F4FA)',
+    /**
+     * Замер 9302 («ОПИСАНИЕ» 31–139,67, строки 270 и 292 над и под текстом): x 56 — #F9FAFD /
+     * #F7F9FC, x 116 — #F3F6FA / #F2F5FA; линейно до краёв чипа — #FAFBFD → #F0F3FA. PLAN
+     * `linear-gradient(90deg, #FDFEFD, #F1F4FA)` светлее в левой трети на 3–4 уровня по R (ревью
+     * этапа 2.2). [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(90deg, #FAFBFD, #F0F3FA)',
     where: 'LabelChip («ОПИСАНИЕ»)',
   },
   sheet: {
     plan: 'gradient-sheet',
-    base: 'linear-gradient(180deg, #F5F5F6, #ECEEEF 45%, #E5E8EC)',
-    where: 'шторка',
+    /**
+     * Шторка полупрозрачная: сквозь неё просвечивает экран. На 9315 под шторкой незатемнённый
+     * список поставщиков читается (текст #202A36 на белом даёт на шторке перепад 6–8 уровней —
+     * пропускание ≈3 %), на 9320 видны розовые пятна размытого экрана (±2 уровня). Одна заливка
+     * сходится на всех трёх: над затемнённой подложкой (#70767F–#727A85 на эталонах) она даёт
+     * непрозрачный градиент PLAN `linear-gradient(180deg, #F5F5F6, #ECEEEF 45%, #E5E8EC)`
+     * (9303 — #F4F4F5 → #E6E9ED, 9320 — #F5F5F6 … #E4E7EB), над белым списком 9315 — #F8F8F9 под
+     * верхом, #F1F3F5 к 420, #ECEEF3 к 610 (±2). Стопы — PLAN, пересчитанный на α 0,97…0,95:
+     * (замер − (1 − α) · подложка) / α. [уточнить] PLAN §12.1 (там непрозрачный).
+     */
+    base: 'linear-gradient(180deg, rgba(248, 248, 249, 0.97), rgba(245, 246, 246, 0.955) 26%, rgba(241, 243, 243, 0.95) 45%, rgba(234, 237, 240, 0.95))',
+    where: 'шторка BottomSheet (рамка — sheet-border, блик — inset-shadow-sheet)',
   },
   nav: {
     plan: 'nav-bg',
-    base: 'linear-gradient(180deg, rgba(253, 253, 254, 0.95), rgba(246, 248, 253, 0.95))',
+    /**
+     * Замер 9295, 9296, 9321, 9322 (под баром пустая страница): заливка идёт по диагонали —
+     * вверху слева #FEFEFE, внизу справа #F7FAFE, углы вверху справа и внизу слева одинаковые
+     * (#FBFDFE), то есть `to bottom right`; за вычетом просвечивающей страницы (α 0,95, §12.1) —
+     * белый → rgb(248, 251, 255). PLAN `linear-gradient(180deg, rgba(253,253,254,.95),
+     * rgba(246,248,253,.95))` — вертикальный. [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(to bottom right, rgba(255, 255, 255, 0.95), rgba(248, 251, 255, 0.95))',
     where: 'BottomNav, без blur: текст под баром резкий, пропускает ≈5%',
   },
   'favorite-btn-active': {
     plan: 'favorite-btn-active',
-    base: 'linear-gradient(180deg, #FEFCFC, #FED6DF)',
+    /**
+     * Замер 9322 (оба сердца списка, точки круга вне глифа и обода, ≈9,9 тыс. device px): заливка
+     * светлеет к левому верхнему краю и розовеет к правому нижнему — на одной высоте слева и справа
+     * разница до 25 уровней по G (строка 205: #FEF4F6 у x 326 → #FEDDE3 у x 356). Подбор «белый
+     * до 20 %, дальше линейно» с перебором угла: 155deg, rmse 3,4 уровня; вертикальный градиент
+     * PLAN `linear-gradient(180deg, #FEFCFC, #FED6DF)` — 5,7 (ревью этапа 2.2). [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(155deg, #FFFFFF 20%, #FDCAD5)',
     where:
       'активная кнопка-сердце в списке поставщиков [9322] (кайма, кольцо, свечение — recipe-favorite-btn-active)',
+  },
+  'favorite-btn-active-photo': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Активное сердце на фото [9321]: подложка полупрозрачная — сквозь низ круга видно фото
+     * (тёмное — #E0B0B4, светлое — #F9CCCE), верх белый и непрозрачный. Подбор по обоим сердцам
+     * 9321 (≈4,5 тыс. device px круга вне глифа и обода; фон — фикстура со стёртым кругом):
+     * out = стекло + фото · (1 − α), угол — перебором: 170deg, rmse 9 уровней (остаток — фактура
+     * фото). В §12.1 «на фото меняется только заливка» без значения — [уточнить].
+     */
+    base: 'linear-gradient(170deg, #FFFFFF, rgba(253, 196, 198, 0.8))',
+    where: 'FavoriteButton photo/glass в избранном: подменяет `--gradient-favorite-btn-active`',
+  },
+  'heart-btn-glass': {
+    plan: 'heart-btn-bg / fav-glass-bg',
+    /**
+     * Подложка ♡ на фото и в карусели — не ровная, как в §12.1 (`heart-btn-bg` белый α 0,9,
+     * `fav-glass-bg` белый α 0,72 + blur), а «стекло»: вверху белое и непрозрачное (9300, 9326:
+     * #FBFBFA…#FEFEFE над любым фото), книзу — голубое и полупрозрачное: сквозь него видно фото.
+     * Подбор по 14 кругам 9300, 9317, 9318, 9319, 9326 (≈30 тыс. device px круга вне глифа
+     * и обода; фон — фикстуры со стёртым кругом): out = стекло + фото · (1 − α), P и α линейны по
+     * градиенту (premultiplied, как в CSS), угол и стоп белого — перебором: rmse 7,7 уровня
+     * (остаток — фактура фото сквозь стекло). Размытия не видно: фото сквозь круг резкое.
+     * [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(160deg, #FFFFFF 10%, rgba(228, 243, 255, 0.56))',
+    where: 'FavoriteButton photo (Ø35,67 на фото товара) и glass (Ø30 в карусели «Горячих»)',
   },
   note: {
     plan: 'note-bg',
@@ -172,12 +253,23 @@ export const gradients = {
   },
   'choice-chip': {
     plan: 'gradient-choice-chip',
-    base: 'linear-gradient(90deg, #FAFCFE, #EFF4FB)',
+    /**
+     * Замер 9315: заливка темнеет и слева направо, и сверху вниз (R: 251 → 243 по верху чипа,
+     * 247 → 240 по низу). Подбор плоскостью по 10 точкам чипа «Новый Год» — 147deg; PLAN
+     * `linear-gradient(90deg, #FAFCFE, #EFF4FB)` — горизонтальный. [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(147deg, #FCFDFE, #EEF4FB)',
     where: 'чипы шторки категорий [9315] (кайма — recipe-choice-chip)',
   },
   'avatar-placeholder': {
     plan: 'avatar-placeholder',
-    base: 'linear-gradient(180deg, #F1F1F4, #EDEEF1)',
+    /**
+     * Замер 9316 (7-я строка, x 36): #F1F1F4 держится до 600 (фото с 587,67), дальше #F0F0F3 на
+     * 605–610, #EFEFF2 на 615, #EEEFF2 на 625 — первый стоп на 20 %. PLAN
+     * `linear-gradient(180deg, #F1F1F4, #EDEEF1)` темнеет от верха, и край рамки по бокам
+     * становится границей, которой у эталона нет. [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(180deg, #F1F1F4 20%, #EDEEF1)',
     where: 'поставщик без аватара (иконка store — text-primary)',
   },
   'discount-lime': {
@@ -230,6 +322,39 @@ export const gradients = {
     base: 'linear-gradient(90deg, #FED13B, #FE3F21)',
     where: 'пилюля с пламенем в заголовке «Горячих» [9326], иконка flame белая',
   },
+  'price-card': {
+    plan: 'price-card-bg',
+    /**
+     * Карточка цены [9302] — не ровная `price-card-bg` (≈#F7F8F9, §12.1), а сверху вниз: с тенью
+     * галереи сверху так выходит #E3E5E8 (эталон #E3E5E8, с ровным токеном — #E1E4E8, и верхний
+     * край теряется), ниже хвоста тени (y 232) — #F2F3F5 (эталон #F2F3F5, с токеном — #F6F7F8).
+     * `price-card-bg` — середина градиента. Утилита `bg-price-card` (цвет — `bg-price-card-bg`).
+     * [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(180deg, #F9FAFB, #F2F4F5)',
+    where: 'PriceCard [9302]',
+  },
+  'section-card': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Карточки страницы товара [9302, 9317]: почти белая заливка с лёгким затемнением сверху
+     * и заметнее снизу — замер 9302 по x 300 в «Описании»: 254 #FAFBFC, 272–295 #FDFDFE,
+     * 325 #FCFDFD, 350 #F8FAFA, 362 #F6F8F9 (в «Поставщике» так же). [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(180deg, #FBFCFC, #FDFDFE 20%, #FCFDFD 70%, #F6F8F9)',
+    where: 'SectionCard, SupplierBlock, SupplierActionsCard (SECTION_SURFACE)',
+  },
+  'supplier-header': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Шапка страницы поставщика [9317] (x 300/365): #FEFEFE сверху, #FDFEFE–#FDFDFE до 200,
+     * #FCFDFD на 210–215, дальше темнеет — #FBFCFC на 220, #F8F9FB на 230, ровный #F7F8FA на
+     * 231,67–237. У `surface` → `surface-soft` низ светлее на 4–5 уровней. Стопы — от верха рамки
+     * (высота 217,33): #FCFDFD на 89 % (215), #F7F8FA на 96,5 % (231,4). [уточнить] PLAN §12.1.
+     */
+    base: 'linear-gradient(180deg, #FEFEFE, #FCFDFD 89%, #F7F8FA 96.5%)',
+    where: 'SupplierHeaderCard [9317]',
+  },
   'info-plaque': {
     plan: 'gradient-info-plaque',
     base: 'linear-gradient(90deg, #E8EEF6, #E3EBF5)',
@@ -261,6 +386,16 @@ export interface Recipe {
    * (`background-origin: border-box`), поэтому габарит элемента равен замеру.
    */
   readonly border?: Color;
+  /**
+   * Рамка 1px с разным цветом по сторонам (верх, право, низ, лево) — кайма «от света»:
+   * чипы шторки и строка контакта [9315, 9303]. Вместо `border`.
+   */
+  readonly borderSides?: {
+    readonly top: Color;
+    readonly right: Color;
+    readonly bottom: Color;
+    readonly left: Color;
+  };
   /** Внутренние ободки и кольца — `box-shadow: inset …` (слот `inset-shadow-*` Tailwind). */
   readonly inset?: readonly string[];
   /** Кольцо снаружи элемента (слот `ring-*` Tailwind). */
@@ -299,12 +434,20 @@ export const recipes = {
     gradient: 'primary',
     /**
      * Верхний ободок — белый α 0,5, а не сплошной `#BDE0FE` из PLAN: на 9295 под ним то фон
-     * блика, то база (x 30 → #B9DEFF, x 100 → #A8D3FE, x 150 → #95C8FD). [уточнить] PLAN §12.1.
+     * блика, то база (x 30 → #B9DEFF, x 100 → #A8D3FE, x 150 → #95C8FD). Нижний — полупрозрачный,
+     * а не ровный `#3C93EC`: на эталоне он на (+16…+18; −1…+2; −15) уровней от заливки над ним
+     * в синей части (x 100: #3288EB на #2189FB, x 150: #3B8EEA на #298CF9); rgba(100,140,195,.25)
+     * точен там в ±2, слева на блике R на ≈8 ниже. [уточнить] PLAN §12.1.
      */
-    inset: ['0 1px 0 rgba(255, 255, 255, 0.5)', '0 -1px 0 #3C93EC'],
+    inset: ['0 1px 0 rgba(255, 255, 255, 0.5)', '0 -1px 0 rgba(100, 140, 195, 0.25)'],
     shadow: 'glow-tab',
     color: 'on-accent',
-    where: 'активный таб',
+    /**
+     * У подписи тень 1 px вниз без размытия: под глифами строка #65A8EE на заливке #7ABBFD
+     * [9295] — как у цифры активного счётчика. В PLAN её нет — [уточнить].
+     */
+    textShadow: '0 1px 0 rgba(15, 85, 180, 0.2)',
+    where: 'активный таб SegmentedTabs',
   },
   'nav-active': {
     plan: 'gradient-nav-active + glow-nav',
@@ -352,8 +495,8 @@ export const recipes = {
      * #1E8AFC). [уточнить] PLAN §12.1.
      */
     inset: ['0 1px 0 rgba(255, 255, 255, 0.38)'],
-    /** PLAN: «свечение ≈ glow-tab». */
-    shadow: 'glow-tab',
+    /** PLAN: «свечение ≈ glow-tab»; по замеру 9314 слабее — своё `glow-button-primary`. */
+    shadow: 'glow-button-primary',
     color: 'white',
     where: '«Фильтры» 125×48 [9314]',
   },
@@ -391,6 +534,11 @@ export const recipes = {
     plan: 'favorite-btn-active',
     gradient: 'favorite-btn-active',
     border: '#FFFFFF',
+    /**
+     * Снизу внутри круга — розовая линия 1px, «фаска» (9322: 221–222 #FEC7D2 над белой рамкой;
+     * 9321: #FFC6D0). В PLAN её нет — [уточнить].
+     */
+    inset: ['0 -1px 0 #FEC7D2'],
     ring: { width: 4, color: 'rgba(254, 79, 120, 0.14)' },
     shadow: 'glow-favorite',
     color: 'favorite',
@@ -399,10 +547,56 @@ export const recipes = {
   'choice-chip': {
     plan: 'gradient-choice-chip',
     gradient: 'choice-chip',
-    /** ≈ по PLAN. */
-    border: '#FDFEFE',
+    /**
+     * Кайма по замеру 9315 светлее справа и снизу, как от света сверху-слева: сверху #FAFBFD,
+     * справа #FEFEFF (369,67–371 — FB → FE), снизу #FCFCFD, слева #FAFCFD (сливается с заливкой).
+     * В PLAN одна ≈#FDFEFE — [уточнить].
+     */
+    borderSides: { top: '#FAFBFD', right: '#FEFEFF', bottom: '#FCFCFD', left: '#FAFCFD' },
+    /** Под каймой сверху — блик 1px (320,67 #FDFEFE, дальше заливка #F5F8FC); в PLAN нет — [уточнить]. */
+    inset: ['0 1px 0 rgba(255, 255, 255, 0.8)'],
+    shadow: 'choice-chip',
     color: 'choice-chip-fg',
     where: 'ChipButton шторки категорий [9315]',
+  },
+  'contact-row': {
+    plan: 'gradient-contact-row',
+    gradient: 'contact-row',
+    /**
+     * Рамка 1px светлая, по сторонам разная, как от света снизу справа [9303]: сверху #FAFCFE,
+     * справа #FDFDFE, снизу #FCFDFE, слева сливается с заливкой (#F8F9FC). В PLAN рамки нет —
+     * [уточнить].
+     */
+    borderSides: { top: '#FAFCFE', right: '#FDFDFE', bottom: '#FCFDFE', left: '#F8F9FC' },
+    /** Под рамкой сверху — светлая строка (#FCFDFE над #F4F6FA). [уточнить] */
+    inset: ['0 1px 0 rgba(255, 255, 255, 0.6)'],
+    /**
+     * Под строкой сразу под рамкой темнее шторки на ≈12 уровней (#DDE0E5 на #E9ECEF), сбоку —
+     * на 3–4: ближе всего `shadow-card`. В §12.2 тени у строки нет — [уточнить].
+     */
+    shadow: 'card',
+    where: 'ContactRow в шторке контактов [9303]',
+  },
+  'counter-tab-active': {
+    plan: '— (замер вне PLAN)',
+    gradient: 'counter-tab-active',
+    /** Под белой рамкой сверху — ещё строка белого (замер #FEFEFF на 91,33–93,33) [9295]. */
+    inset: ['0 1px 0 #FFFFFF'],
+    color: 'accent',
+    /** Цифра с тенью 1px вниз (#C8D8ED под штрихом на фоне #F3F8FE) [9295]. [уточнить] */
+    textShadow: '0 1px 0 rgba(30, 80, 150, 0.2)',
+    where: 'Badge tab на активном табе SegmentedTabs (рамка 1px белая — у Badge)',
+  },
+  'counter-tab-inactive': {
+    plan: '— (замер вне PLAN)',
+    gradient: 'counter-tab-inactive',
+    color: 'counter-tab-fg',
+    /**
+     * Вокруг — голубое свечение: под счётчиком #DBEDFE при фоне таба #E6F2FE, по бокам
+     * −3 уровня [9295, 9321]. [уточнить]
+     */
+    shadow: 'glow-counter-tab',
+    where: 'Badge tab на неактивном табе SegmentedTabs',
   },
   'hot-badge-lg': {
     plan: 'gradient-hot-badge-lg',

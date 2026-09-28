@@ -77,6 +77,42 @@ export const Sort9295: Story = {
 };
 
 /**
+ * Сортировка в «Избранном», товары [9321], §12.5: круг 44 на 336–380 × 14–58 — как на 9295
+ * (`measure col 358 --tol 0`: белая рамка с 14, линия фаски 56–57, рамка снизу 57–58; в задаче
+ * записано 14,33–58,33 — по замеру 14–58). Область — круг с запасом 6 px.
+ */
+export const Sort9321: Story = {
+  name: 'Сортировка (9321)',
+  tags: ['visual'],
+  args: { icon: ArrowUpDown, 'aria-label': 'Сортировка' },
+  parameters: {
+    visual: {
+      ref: '9321',
+      place: { x: 336, y: 14 },
+      region: { x: 330, y: 8, width: 56, height: 56.67 },
+    } satisfies VisualParams,
+  },
+};
+
+/**
+ * Сердце «в избранном» в шапке товара (ScreenHeader B): `pressed` → `aria-pressed="true"`, глиф
+ * залит `favorite` #FE4F78 (§12.1 «активное сердце везде», 9321/9322). [ждём скрин] Нажатого
+ * сердца в шапке товара на скриншотах нет — без ref; круг — как у обычной кнопки 44, [уточнить].
+ */
+export const HeartPressed: Story = {
+  name: 'Избранное, в избранном',
+  args: { icon: Heart, 'aria-label': 'В избранное', pressed: true },
+  parameters: { visual: { place: { x: 334, y: 15.33 } } satisfies VisualParams },
+};
+
+/** Сердце-переключатель, не в избранном: `aria-pressed="false"`, вид как на 9301. */
+export const HeartToggleOff: Story = {
+  name: 'Избранное, переключатель выкл.',
+  args: { icon: Heart, 'aria-label': 'В избранное', pressed: false },
+  parameters: { visual: { place: { x: 334, y: 15.33 } } satisfies VisualParams },
+};
+
+/**
  * ScreenHeader C «Настройки» [9305], §12.5: круг 42 в (16; 20), стрелка 21 `#233044`.
  * Остаток: стрелка эталона на 0,33 px правее и ниже (p95 0,47 — сдвиг по диагонали);
  * max ≈8,6 px — две точки на слабом верхнем крае круга.
