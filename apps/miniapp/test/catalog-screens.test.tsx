@@ -92,6 +92,12 @@ describe('каталог [9297]', () => {
     ).not.toBeNull();
   });
 
+  it('поле поиска не даёт набрать больше 100 символов: длиннее API ответит 400', async () => {
+    const app = await renderApp('/catalog', { boot: boot(), api: catalogApi });
+    await vi.waitFor(() => expect(app.pane('catalog')?.querySelector('input')).not.toBeNull());
+    expect(app.pane('catalog')?.querySelector('input')?.maxLength).toBe(100);
+  });
+
   it('пустая выдача — заглушка', async () => {
     const app = await renderApp('/catalog?q=Шуба', {
       boot: boot(),

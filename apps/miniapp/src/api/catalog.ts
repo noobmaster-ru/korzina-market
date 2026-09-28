@@ -10,6 +10,12 @@ import type { ApiClient } from './client.ts';
 /** Минимальная длина запроса поиска (`SEARCH_QUERY_MIN_LENGTH` в @tema/contracts, §19 п. 38). */
 export const SEARCH_MIN_LENGTH = 2;
 
+/**
+ * Максимальная длина запроса поиска и «Найти в избранном» (`SEARCH_QUERY_MAX_LENGTH`,
+ * `FAVORITES_QUERY_MAX_LENGTH` в @tema/contracts): длиннее API ответит 400.
+ */
+export const SEARCH_MAX_LENGTH = 100;
+
 /** API-клиент из контекста роутера (main.tsx). */
 export function useApi(): ApiClient {
   return useRouteContext({ from: rootRouteId }).api;

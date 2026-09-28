@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { SearchFieldProps } from '@tema/ui';
 import type { SearchContent } from '@tema/ui/screens';
 import type { KeyboardEvent } from 'react';
-import { SEARCH_MIN_LENGTH, searchQuery, useApi } from '../api/catalog.ts';
+import { SEARCH_MAX_LENGTH, SEARCH_MIN_LENGTH, searchQuery, useApi } from '../api/catalog.ts';
 import { SEARCH_PLACEHOLDER, STATE_TEXTS } from '../texts.ts';
 import { useSearchText } from '../ui/use-search-text.ts';
 import type { ProductCards } from './product-cards.tsx';
@@ -23,6 +23,9 @@ export function useSearchField(
   return {
     placeholder: SEARCH_PLACEHOLDER,
     value: search.text,
+    // Длиннее API не примет (400 выглядел бы как сбой сети): поле не даёт набрать и вставить
+    // больше.
+    maxLength: SEARCH_MAX_LENGTH,
     onChange: (event) => search.setText(event.target.value),
     enterKeyHint: 'search',
     // «Найти» на клавиатуре — искать сразу и убрать клавиатуру: выдача под ней.
