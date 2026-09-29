@@ -37,6 +37,13 @@ export {
   type ProfileScreenProps,
 } from './profile/ProfileScreen.tsx';
 export {
+  type SettingsRow,
+  type SettingsRowIcon,
+  SettingsScreen,
+  type SettingsScreenProps,
+  type SettingsSubscription,
+} from './profile/SettingsScreen.tsx';
+export {
   type SupplierHeader,
   SupplierScreen,
   type SupplierScreenProps,

@@ -11,6 +11,7 @@ export {
   CategoryPickerSheet,
   type CategoryPickerSheetProps,
 } from './CategoryPickerSheet.tsx';
+export { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet.tsx';
 export {
   ContactRow,
   type ContactRowProps,

@@ -216,6 +216,7 @@ export {
   CategoryPickerSheet,
   type CategoryPickerSheetProps,
 } from './sheets/CategoryPickerSheet.tsx';
+export { ConfirmSheet, type ConfirmSheetProps } from './sheets/ConfirmSheet.tsx';
 export {
   ContactRow,
   type ContactRowProps,

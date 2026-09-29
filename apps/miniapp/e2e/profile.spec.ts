@@ -103,3 +103,44 @@ test('фото профиля (§5.4) — грузится с нашего origi
   // Кадр @3x: браузер взял источник 3x пресета `avatar`, адрес — на нашем origin.
   expect(loaded).toBe('/img/avatar@3x');
 });
+
+test('«Настройки» [9305]: подписка оплачена; «Отменить подписку» — подтверждение, автопродление выключено', async ({
+  page,
+}) => {
+  const calls = await mockApi(page, { access: 'paid' });
+  await page.goto('/profile');
+  const pane = page.locator(profilePane);
+  await pane.getByRole('button', { name: /Настройки/ }).click();
+  await expect(page).toHaveURL(/\/profile\/settings$/);
+  await expect(pane.getByRole('heading', { name: 'Настройки', level: 1 })).toBeVisible();
+  await expect(pane.getByText('Оплачен', { exact: true })).toBeVisible();
+  await expect(pane.getByText('Включено', { exact: true })).toBeVisible();
+
+  await pane.getByRole('button', { name: 'Отменить подписку' }).click();
+  await expect(page).toHaveURL(/\/profile\/settings\?sheet=cancel$/);
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Отключить автопродление?')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Отключить' }).click();
+
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(/\/profile\/settings$/);
+  await expect(pane.getByText('Выключено', { exact: true })).toBeVisible();
+  await expect(
+    pane.getByText('Автопродление выключено. Текущий доступ не изменится.'),
+  ).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Отменить подписку' })).toBeHidden();
+  expect(calls).toContain('POST /api/v1/billing/autorenew');
+});
+
+test('«Настройки» без доступа [9327]: «Нет активного доступа», кнопок оплаты и отмены нет', async ({
+  page,
+}) => {
+  await mockApi(page, { access: 'inactive' });
+  await page.goto('/profile/settings');
+  const pane = page.locator(profilePane);
+  await expect(pane.getByText('Неактивен', { exact: true })).toBeVisible();
+  await expect(pane.getByRole('heading', { name: 'Нет активного доступа' })).toBeVisible();
+  await expect(pane.getByText('Нет активного периода')).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Отменить подписку' })).toBeHidden();
+  await expect(pane.getByRole('button', { name: 'Оформить подписку' })).toBeHidden();
+});

@@ -32,3 +32,8 @@ export const CategoryPickerSheet = lazy(() =>
 export const PaywallSheet = lazy(() =>
   loadSheets().then((sheets) => ({ default: sheets.PaywallSheet })),
 );
+
+/** Подтверждение «Отменить подписку» в «Настройках» [9305]. */
+export const ConfirmSheet = lazy(() =>
+  loadSheets().then((sheets) => ({ default: sheets.ConfirmSheet })),
+);

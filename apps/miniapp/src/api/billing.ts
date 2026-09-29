@@ -1,4 +1,6 @@
+import { queryOptions } from '@tanstack/react-query';
 import type {
+  BillingStatusDto,
   CheckoutDataBody,
   CheckoutResponse,
   Paywall,
@@ -6,8 +8,29 @@ import type {
 } from '@tema/contracts';
 import type { ApiClient } from './client.ts';
 
-// Оплата из шторки (PLAN §6.2 «Шторка оплаты», §8.3 п. 1 и 3, §8.4 п. 1; этап 5.5): данные для
-// чека и согласия, ссылка редиректора на оплату картой, счёт Stars.
+// Оплата (PLAN §6.2; этапы 5.5, 5.6): из шторки — данные для чека и согласия, ссылка редиректора
+// на оплату картой, счёт Stars; в «Настройках» — статус подписки и «Отменить подписку».
+
+export const BILLING_PATH = '/api/v1/billing';
+export const AUTORENEW_PATH = '/api/v1/billing/autorenew';
+
+/** Статус подписки для «Настроек» [9305, 9327]: свежий при каждом показе экрана. */
+export const billingQueryKey = ['billing', 'status'] as const;
+
+export function billingQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: billingQueryKey,
+    queryFn: ({ signal }) => api.request<BillingStatusDto>(BILLING_PATH, { signal }),
+  });
+}
+
+/** «Отменить подписку» — отказ от автосписаний (376-ФЗ); ответ — статус заново. */
+export function cancelAutorenew(api: ApiClient): Promise<BillingStatusDto> {
+  return api.request<BillingStatusDto>(AUTORENEW_PATH, {
+    method: 'POST',
+    body: { enabled: false },
+  });
+}
 
 export const CHECKOUT_DATA_PATH = '/api/v1/billing/checkout-data';
 export const CHECKOUT_PATH = '/api/v1/billing/checkout';

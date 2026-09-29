@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type {
   AccessStateName,
+  BillingStatusDto,
   BootstrapResponse,
   CategoryNodeDto,
   CategoryResponse,
@@ -319,6 +320,44 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
   // bootstrap.
   let emailFormRequired = options.emailFormRequired ?? true;
   let paidAccess = access;
+  // «Настройки» (этап 5.6): статус подписки по доступу; «Отменить подписку» выключает продление.
+  let autoRenew = true;
+  const billingStatus = (): BillingStatusDto => {
+    const { plan } = bootstrap(options).payments;
+    const none = { next_charge_at: null, next_charge_amount: null, provider: null, card: null };
+    if (access === 'inactive') {
+      return {
+        plan,
+        status: 'inactive',
+        access_until: null,
+        days_left: 0,
+        auto_renew: false,
+        ...none,
+      };
+    }
+    const until = new Date(Date.now() + 29 * 86_400_000 + 3_600_000).toISOString();
+    if (access === 'trial') {
+      return {
+        plan,
+        status: 'trial',
+        access_until: until,
+        days_left: 29,
+        auto_renew: false,
+        ...none,
+      };
+    }
+    return {
+      plan,
+      status: access,
+      access_until: until,
+      days_left: 29,
+      auto_renew: autoRenew,
+      next_charge_at: autoRenew ? until : null,
+      next_charge_amount: autoRenew ? { amount: plan.price_rub, currency: 'RUB' } : null,
+      provider: 'yookassa',
+      card: { last4: '4477', type: 'MasterCard' },
+    };
+  };
   const saved: SavedFavorites = {
     products: [...(options.favorites?.products ?? [])],
     suppliers: [...(options.favorites?.suppliers ?? [])],
@@ -367,6 +406,11 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       case '/api/v1/bootstrap':
         access = paidAccess;
         return json(bootstrap({ ...options, access, currency, emailFormRequired }, saved));
+      case '/api/v1/billing':
+        return json(billingStatus());
+      case '/api/v1/billing/autorenew':
+        autoRenew = false;
+        return json(billingStatus());
       // Оплата (§6.2 «Шторка оплаты», этап 5.5).
       case '/api/v1/billing/checkout-data':
         emailFormRequired = false;

@@ -2,9 +2,9 @@
 
 /**
  * Шторки открываются поверх текущего экрана через `?sheet=` (§5.1): оплата [решение 11],
- * контакты, сортировка, фильтр поставщиков.
+ * контакты, сортировка, фильтр поставщиков, подтверждение «Отменить подписку» в «Настройках».
  */
-export const SHEETS = ['payment', 'contacts', 'sort', 'filter'] as const;
+export const SHEETS = ['payment', 'contacts', 'sort', 'filter', 'cancel'] as const;
 export type Sheet = (typeof SHEETS)[number];
 
 export interface SheetSearch {
