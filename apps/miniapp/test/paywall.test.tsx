@@ -45,7 +45,7 @@ describe('шторка оплаты', () => {
     });
     await app.click(subscribe);
     expect(app.router.state.location.search).toMatchObject({ sheet: 'payment' });
-    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Подписка {BRAND}'));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Подписка ТЕМА'));
     expect(dialog()?.textContent).toMatch(/499\s₽/);
     expect(dialog()?.textContent).toContain('/мес');
     expect(dialog()?.textContent).toContain(PAYWALL_TEXTS.card);
@@ -86,7 +86,7 @@ describe('шторка оплаты', () => {
       return button;
     });
     await app.click(contacts);
-    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Подписка {BRAND}'));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Подписка ТЕМА'));
     expect(app.router.state.location.pathname).toBe(`/catalog/p/${PRODUCT_ID}`);
   });
 });

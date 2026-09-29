@@ -6,7 +6,7 @@ import { AppHeader, HeroFavButton } from '../src/navigation/AppHeader.tsx';
 afterEach(cleanup);
 
 describe('AppHeader', () => {
-  it('header: кнопка избранного со счётчиком, hero-поиск, заглушка логотипа {BRAND}', () => {
+  it('header: кнопка избранного со счётчиком, hero-поиск, заглушка логотипа «ТЕМА»', () => {
     const onFavoritesClick = vi.fn();
     render(
       <AppHeader
@@ -24,7 +24,7 @@ describe('AppHeader', () => {
     expect(onFavoritesClick).toHaveBeenCalledOnce();
     const search = screen.getByRole('searchbox', { name: 'Поиск' });
     expect(search.parentElement?.dataset.variant).toBe('hero');
-    expect(screen.getByText('{BRAND}')).toBeTruthy();
+    expect(screen.getByText('ТЕМА')).toBeTruthy();
   });
 
   it('слоты логотипа и декора', () => {
@@ -38,7 +38,7 @@ describe('AppHeader', () => {
       />,
     );
     expect(screen.getByAltText('Логотип')).toBeTruthy();
-    expect(screen.queryByText('{BRAND}')).toBeNull();
+    expect(screen.queryByText('ТЕМА')).toBeNull();
     expect(screen.getByTestId('decor')).toBeTruthy();
   });
 

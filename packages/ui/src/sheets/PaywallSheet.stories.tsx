@@ -27,7 +27,7 @@ const meta = {
   component: PaywallSheet,
   args: {
     defaultOpen: true,
-    title: 'Подписка {BRAND}',
+    title: 'Подписка ТЕМА',
     price: '499 ₽',
     period: '/мес',
     methods: { card: true, stars: true },

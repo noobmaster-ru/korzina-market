@@ -7,10 +7,7 @@ import type { ApiClient } from './client.ts';
 
 export const ME_SETTINGS_PATH = '/api/v1/me/settings';
 
-/**
- * FAQ приложения [9306–9313]: вопросы и ответы (абзацы и списки) из админки. Тексты с бренд-
- * плейсхолдерами `{BRAND}` — как и остальные строки до бренд-ассетов заказчика (§19 п. 25).
- */
+/** FAQ приложения [9306–9313]: вопросы и ответы (абзацы и списки) из админки. */
 export function faqQuery(api: ApiClient) {
   return queryOptions({
     queryKey: ['faq'],

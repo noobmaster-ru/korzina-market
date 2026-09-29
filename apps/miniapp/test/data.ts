@@ -126,7 +126,7 @@ export function boot({
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },
     payments: {
       plan: {
-        title: 'Подписка {BRAND}',
+        title: 'Подписка ТЕМА',
         period_label: '/мес',
         price_rub: 49_900,
         price_xtr: 299,

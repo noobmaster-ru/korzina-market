@@ -61,8 +61,8 @@ const COMMON: Readonly<Record<string, string>> = {
   'autoSave.error': 'Не сохранено',
   'autoSave.loading': 'Сохраняется…',
   'autoSave.idle': 'Ждёт изменений',
-  'documentTitle.default': '{BRAND} — админка',
-  'documentTitle.suffix': ' | {BRAND} — админка',
+  'documentTitle.default': 'ТЕМА — админка',
+  'documentTitle.suffix': ' | ТЕМА — админка',
   'table.actions': 'Действия',
 };
 
