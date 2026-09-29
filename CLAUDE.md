@@ -261,7 +261,12 @@
   - worker (`src/billing/stars.ts`): оплата → `applyPayment` (продление по `invoice_payload`, повторное оформление старым счётом, конфликт — `stars.cancel` в той же транзакции), возврат → `applyRefund` (мимо нас — `external` и `stars.cancel`), `subscription` → флаг автопродления, при конфликте — сообщение `stars_conflict`; `stars.cancel` — `editUserStarSubscription`; `stars.reconcile` раз в сутки от `app_settings.stars_transactions_offset` (миграция `20260929180000_stars_reconcile`), старые резервы — `canceled`;
   - `billing.refund` — общий для ЮKassa и Stars (`src/jobs/billing.ts`): Stars — возврат, затем отмена продления; «Отменить подписку» для Stars — флаг и `stars.cancel` вместо 409;
   - тексты отказов pre_checkout, описание счёта и `stars.conflict` — наши заглушки (TEXTS.md).
-- [ ] 5.5 Шторка оплаты в Mini App [решение 11].
+- [x] 5.5 Шторка оплаты в Mini App [решение 11]:
+  - шторка и оплата — отдельный чанк `apps/miniapp/src/shell/PaywallContent.tsx` (2,7 КБ gz; каркас держит только признак «открывали», экраны без доступа грузят её заранее — `preloadPaywall`), действия — `shell/paywall-actions.ts`; старт — 141,6 КБ gz;
+  - карта: ссылка редиректора заранее, по тапу `openLink` синхронно из кэша запросов; нет данных для чека — форма email и согласий (`checkout-data`), затем ссылка; Stars — счёт и `invoice.openUrl` (`platform/payments.ts`), после `paid` — повторы bootstrap, пока не появится доступ;
+  - после начатой оплаты — bootstrap при возврате в приложение (`visibilitychange`, `miniApp.isActive`); доступ появился — шторка закрывается;
+  - оферта и политика — на лендинге `<APP_DOMAIN>` (`shell/legal-links.ts`), ссылка на оферту — и в заметке [закон]; подписи галочек = `CHECKOUT_CONSENT_TEXTS`; уведомления об исходе — Toast (заглушки, TEXTS.md);
+  - тесты — `test/paywall.test.tsx`, E2E — `e2e/paywall.spec.ts` (dev-мок Telegram закрывает окно счёта с исходом из sessionStorage `tema:dev-invoice-status`).
 - [ ] 5.6 Экран «Настройки» во всех состояниях (9305, 9327 и выведенные по §8.1), `/v1/billing`, «Отменить подписку» с учётом провайдера.
 - [ ] 5.7 Лендинг на `<domain>`: тарифы, оферта, политика ПД, контакты. `legal_documents`.
 - **Готово, когда:** выполнены пункты 5–7 из §18.

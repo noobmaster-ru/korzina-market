@@ -10,4 +10,5 @@ export {
   type PlatformInfo,
 } from './init.ts';
 export { getRawInitData, openLink, openTelegramLink } from './links.ts';
+export { type InvoiceResult, onAppResume, openInvoice } from './payments.ts';
 export { isLowEndDevice, markDevicePerformance } from './performance.ts';

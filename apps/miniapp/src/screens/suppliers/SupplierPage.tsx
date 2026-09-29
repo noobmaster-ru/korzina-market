@@ -10,13 +10,13 @@ import { useProductCards } from '../../catalog/product-cards.tsx';
 import { productGridContent } from '../../catalog/product-grid.tsx';
 import { useSupplierFavorites } from '../../favorites/favorites.ts';
 import type { Sheet } from '../../navigation/search.ts';
+import { preloadPaywall } from '../../shell/Paywall.tsx';
 import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { SupplierContacts } from '../../suppliers/SupplierContacts.tsx';
 import { BACK_LABEL, STATE_TEXTS, SUPPLIERS_TEXTS } from '../../texts.ts';
 import { errorText } from '../../ui/error-text.ts';
 import { photoSources } from '../../ui/Picture.tsx';
-import { preloadSheets } from '../../ui/sheets.tsx';
 
 // Страница поставщика (PLAN §2.2, этап 3.5) [9317]: шапка (пилюля «Назад», портрет, имя,
 // описание), [Контакты поставщика] [Избранное] и ассортимент — сетка товаров, новые сначала,
@@ -49,7 +49,7 @@ export function SupplierPage() {
   const locked = noAccess || isPaymentRequired(header.error) || isPaymentRequired(products.error);
   // Карточка подписки на экране: чанк шторок — заранее, к нажатию шторка оплаты уже готова.
   useEffect(() => {
-    if (locked) preloadSheets();
+    if (locked) preloadPaywall();
   }, [locked]);
   const data = header.data;
   const grid = productGridContent(products, cards.card, {

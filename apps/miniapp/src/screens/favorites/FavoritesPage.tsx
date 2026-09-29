@@ -18,6 +18,7 @@ import { useSearchField } from '../../catalog/search.tsx';
 import { SORT_OPTIONS } from '../../catalog/sort.ts';
 import { useFavoriteIds, useSupplierFavorites } from '../../favorites/favorites.ts';
 import type { FavoritesSearch, SheetSearch } from '../../navigation/search.ts';
+import { preloadPaywall } from '../../shell/Paywall.tsx';
 import { usePane, useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { useVirtualRows } from '../../suppliers/virtual-rows.tsx';
@@ -25,7 +26,7 @@ import { FAVORITES_TEXTS, SORT_TEXTS, STATE_TEXTS, SUPPLIERS_TEXTS } from '../..
 import { errorText } from '../../ui/error-text.ts';
 import { LoadMore } from '../../ui/LoadMore.tsx';
 import { photoSources } from '../../ui/Picture.tsx';
-import { preloadSheets, SortSheet } from '../../ui/sheets.tsx';
+import { SortSheet } from '../../ui/sheets.tsx';
 
 // Избранное (PLAN §2.2, этап 3.6) [пусто — 9295; товары — 9321; поставщики — 9322]: «Найти
 // в избранном», табы «Товары N / Поставщики N» и список выбранного таба с сервера (§6.2),
@@ -117,7 +118,7 @@ export function FavoritesPage() {
   const locked = kind === 'suppliers' && (noAccess || isPaymentRequired(suppliers.error));
   // Карточка подписки на экране: чанк шторок — заранее, к нажатию шторка оплаты уже готова.
   useEffect(() => {
-    if (locked) preloadSheets();
+    if (locked) preloadPaywall();
   }, [locked]);
 
   // Пусто и с запросом — «ничего не нашлось»; избранное пусто вовсе — «пока пусто» [9295].

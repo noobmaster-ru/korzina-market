@@ -30,12 +30,24 @@ export interface PaymentMethods {
   stars: boolean;
 }
 
-/** Согласие: текст и ссылка на документ (оферта, политика ПД — `legal_documents`, §5.7). */
+/**
+ * Согласие: текст и ссылка на документ (оферта, политика ПД — `legal_documents`, §5.7). Подпись
+ * целиком (`text` + `linkText` + `after`) — та, что видит человек у галочки: её sha256 пишется в
+ * `consents` (§8.3 п. 1).
+ */
 export interface PaywallConsent {
-  /** Текст до ссылки: «Принимаю» [уточнить]. */
+  /** Текст до ссылки: «Принимаю условия» [уточнить]. */
   text: ReactNode;
-  /** Текст ссылки: «условия оферты и автоплатежа» [уточнить]. */
+  /** Текст ссылки: «публичной оферты» [уточнить]. */
   linkText: ReactNode;
+  href: string;
+  /** Текст после ссылки — продолжение подписи. */
+  after?: ReactNode;
+}
+
+/** Ссылка на документ в тексте шторки: оферта в заметке об автопродлении [закон]. */
+export interface PaywallLink {
+  text: ReactNode;
   href: string;
 }
 
@@ -80,6 +92,8 @@ export interface PaywallSheetProps
   checkoutForm?: PaywallCheckoutForm;
   /** Заметка об автопродлении (NoteCard) [уточнить текст]. */
   note?: ReactNode;
+  /** Ссылка на оферту в конце заметки [закон, §6.2 «Шторка оплаты»]. */
+  noteLink?: PaywallLink;
   /**
    * Идёт оплата этим способом (запрос к API): кнопка `disabled` + `aria-busy`, остальные кнопки и
    * форма недоступны, чтобы не создать второй платёж.
@@ -105,6 +119,7 @@ export function PaywallSheet({
   starsLabel,
   checkoutForm,
   note,
+  noteLink,
   pending,
   onPay,
   onCheckoutSubmit,
@@ -128,26 +143,30 @@ export function PaywallSheet({
     onCheckoutSubmit?.({ email: email.trim(), offerAccepted: true, privacyAccepted: true });
   };
 
+  const renderLink = (link: PaywallLink) => (
+    <a
+      href={link.href}
+      target="_blank"
+      rel="noreferrer"
+      // [уточнить] Ссылка — `accent-text` (как текстовые ссылки-акценты §12.1) с подчёркиванием.
+      className="text-accent-text underline"
+      onClick={
+        onOpenLink
+          ? (event: MouseEvent<HTMLAnchorElement>) => {
+              event.preventDefault();
+              onOpenLink(link.href);
+            }
+          : undefined
+      }
+    >
+      {link.text}
+    </a>
+  );
+
   const renderConsent = (consent: PaywallConsent) => (
     <>
-      {consent.text}{' '}
-      <a
-        href={consent.href}
-        target="_blank"
-        rel="noreferrer"
-        // [уточнить] Ссылка — `accent-text` (как текстовые ссылки-акценты §12.1) с подчёркиванием.
-        className="text-accent-text underline"
-        onClick={
-          onOpenLink
-            ? (event: MouseEvent<HTMLAnchorElement>) => {
-                event.preventDefault();
-                onOpenLink(consent.href);
-              }
-            : undefined
-        }
-      >
-        {consent.linkText}
-      </a>
+      {consent.text} {renderLink({ text: consent.linkText, href: consent.href })}
+      {consent.after}
     </>
   );
 
@@ -239,8 +258,13 @@ export function PaywallSheet({
           </form>
         )}
 
-        {/* Заметка об автопродлении — NoteCard [9305]; ссылка на оферту — в тексте [закон]. */}
-        {note !== undefined && <NoteCard className="mt-24">{note}</NoteCard>}
+        {/* Заметка об автопродлении — NoteCard [9305]; ссылка на оферту — в конце [закон]. */}
+        {note !== undefined && (
+          <NoteCard className="mt-24">
+            {note}
+            {noteLink !== undefined && <> {renderLink(noteLink)}</>}
+          </NoteCard>
+        )}
       </div>
     </BottomSheet>
   );

@@ -25,6 +25,7 @@ export {
   type PaymentMethods,
   type PaywallCheckoutForm,
   type PaywallConsent,
+  type PaywallLink,
   PaywallSheet,
   type PaywallSheetProps,
 } from './PaywallSheet.tsx';

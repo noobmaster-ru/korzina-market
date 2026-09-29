@@ -10,10 +10,10 @@ import { useProductCards } from '../../catalog/product-cards.tsx';
 import { skeletons } from '../../catalog/product-grid.tsx';
 import { useSearchField, useSearchResults } from '../../catalog/search.tsx';
 import { useTiles } from '../../catalog/tiles.tsx';
+import { preloadPaywall } from '../../shell/Paywall.tsx';
 import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { HOME_TEXTS } from '../../texts.ts';
-import { preloadSheets } from '../../ui/sheets.tsx';
 
 // Главная (PLAN §2.2, этап 3.2): синий хедер со сворачиванием [9325] и поиском на месте [9319],
 // дальше по доступу:
@@ -44,7 +44,7 @@ export function HomePage() {
   // Без доступа на экране «Оформить подписку»: чанк шторок — заранее, к нажатию он уже готов.
   const noAccess = boot !== undefined && !access;
   useEffect(() => {
-    if (noAccess) preloadSheets();
+    if (noAccess) preloadPaywall();
   }, [noAccess]);
 
   const openPaywall = () => {

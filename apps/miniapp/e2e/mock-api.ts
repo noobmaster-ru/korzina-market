@@ -185,6 +185,13 @@ export interface MockOptions {
   currency?: Currency;
   /** Есть ли у пользователя фото профиля (§5.4): картинки мока — однотонная заглушка. */
   avatar?: boolean;
+  /** Нужна ли форма email и согласий перед оплатой картой (§8.3 п. 1); по умолчанию — да. */
+  emailFormRequired?: boolean;
+  /**
+   * Оплата проходит (этап 5.5): после выдачи ссылки на оплату картой или счёта Stars следующий
+   * bootstrap — с доступом. Сам bootstrap шторка запросит при возврате в приложение.
+   */
+  paysSuccessfully?: boolean;
 }
 
 /** FAQ приложения [9306–9313]: первые пункты TEXTS.md, бренд — плейсхолдером, как в сидах. */
@@ -252,7 +259,13 @@ function favoriteSuppliers(saved: SavedFavorites, url: URL): SupplierPage {
 }
 
 export function bootstrap(
-  { access = 'trial', favorites, currency = 'RUB', avatar = false }: MockOptions = {},
+  {
+    access = 'trial',
+    favorites,
+    currency = 'RUB',
+    avatar = false,
+    emailFormRequired = true,
+  }: MockOptions = {},
   saved: SavedFavorites = { products: [], suppliers: [], ...favorites },
 ): BootstrapResponse {
   const until = access === 'inactive' ? null : new Date(Date.now() + 86_400_000).toISOString();
@@ -293,7 +306,7 @@ export function bootstrap(
         trial_days: 30,
       },
       methods: ['yookassa', 'stars'],
-      email_form_required: true,
+      email_form_required: emailFormRequired,
     },
   };
 }
@@ -301,7 +314,11 @@ export function bootstrap(
 /** Подменяет `/api/v1/*` и `/img/*` страницы; возвращает журнал запросов к API. */
 export async function mockApi(page: Page, options: MockOptions = {}): Promise<string[]> {
   const calls: string[] = [];
-  const access = options.access ?? 'trial';
+  let access = options.access ?? 'trial';
+  // Оплата (этап 5.5): форма заполнена — данные для чека есть; оплачено — доступ со следующего
+  // bootstrap.
+  let emailFormRequired = options.emailFormRequired ?? true;
+  let paidAccess = access;
   const saved: SavedFavorites = {
     products: [...(options.favorites?.products ?? [])],
     suppliers: [...(options.favorites?.suppliers ?? [])],
@@ -324,10 +341,13 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       json(
         {
           error: { code: 'payment_required', message: 'Нужна подписка' },
-          paywall: bootstrap(options).payments,
+          paywall: bootstrap({ ...options, emailFormRequired }).payments,
         },
         402,
       );
+    const paid = () => {
+      if (options.paysSuccessfully) paidAccess = 'paid';
+    };
 
     // Избранное (§6.2): товары — и без доступа, поставщики — только с доступом.
     const [, , , section, kind, id] = url.pathname.split('/');
@@ -345,7 +365,23 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
 
     switch (url.pathname) {
       case '/api/v1/bootstrap':
-        return json(bootstrap({ ...options, currency }, saved));
+        access = paidAccess;
+        return json(bootstrap({ ...options, access, currency, emailFormRequired }, saved));
+      // Оплата (§6.2 «Шторка оплаты», этап 5.5).
+      case '/api/v1/billing/checkout-data':
+        emailFormRequired = false;
+        return json(bootstrap({ ...options, emailFormRequired }).payments);
+      case '/api/v1/billing/checkout':
+        if (emailFormRequired) return json({ status: 'form_required' });
+        paid();
+        return json({
+          status: 'ready',
+          url: '/pay/checkout?t=e2e-token',
+          expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+        });
+      case '/api/v1/billing/stars/invoice':
+        paid();
+        return json({ status: 'ready', url: 'https://t.me/$e2eStarsInvoice' });
       case '/api/v1/faq':
         return json(FAQ);
       case '/api/v1/me/settings': {

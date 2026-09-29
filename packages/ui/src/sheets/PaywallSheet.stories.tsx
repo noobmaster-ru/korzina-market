@@ -11,9 +11,11 @@ const FORM = {
   emailLabel: 'Email для чека',
   emailPlaceholder: 'Email для чека',
   offer: {
-    text: 'Принимаю',
-    linkText: 'условия оферты и автоплатежа',
+    text: 'Принимаю условия',
+    linkText: 'публичной оферты',
     href: 'https://example.com/offer',
+    after:
+      ' и соглашаюсь на ежемесячное автоматическое списание оплаты подписки по условиям автоплатежей',
   },
   privacy: {
     text: 'Даю согласие на',
@@ -35,6 +37,7 @@ const meta = {
     starsLabel: '299 ⭐',
     checkoutForm: FORM,
     note: 'Подписка продлевается автоматически каждый месяц. Отменить автопродление можно в «Настройках» [уточнить текст].',
+    noteLink: { text: 'Условия подписки — в публичной оферте', href: 'https://example.com/offer' },
     onPay: () => {},
     onCheckoutSubmit: () => {},
   },

@@ -230,6 +230,7 @@ export {
   type PaymentMethods,
   type PaywallCheckoutForm,
   type PaywallConsent,
+  type PaywallLink,
   PaywallSheet,
   type PaywallSheetProps,
 } from './sheets/PaywallSheet.tsx';

@@ -19,6 +19,7 @@ import { suppliersQuery } from '../../api/suppliers.ts';
 import { skeletons } from '../../catalog/product-grid.tsx';
 import { useSupplierFavorites } from '../../favorites/favorites.ts';
 import { filterCategoryIds, type Sheet } from '../../navigation/search.ts';
+import { preloadPaywall } from '../../shell/Paywall.tsx';
 import { usePane, useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { useVirtualRows, type VirtualRow } from '../../suppliers/virtual-rows.tsx';
@@ -26,7 +27,7 @@ import { BACK_LABEL, STATE_TEXTS, SUPPLIERS_TEXTS } from '../../texts.ts';
 import { errorText } from '../../ui/error-text.ts';
 import { LoadMore } from '../../ui/LoadMore.tsx';
 import { photoSources } from '../../ui/Picture.tsx';
-import { CategoryPickerSheet, preloadSheets } from '../../ui/sheets.tsx';
+import { CategoryPickerSheet } from '../../ui/sheets.tsx';
 
 // Поставщики (PLAN §2.2, этап 3.5) [9314; прокручено — 9316]: шапка, карточка фильтра и список —
 // 400–500 строк, виртуализирован (§5.1, suppliers/virtual-rows.tsx), страницы по 30 (§6.2).
@@ -84,7 +85,7 @@ export function SuppliersPage() {
   const items = suppliers.data?.pages.flatMap((page) => page.items) ?? [];
   // Карточка подписки на экране: чанк шторок — заранее, к нажатию шторка оплаты уже готова.
   useEffect(() => {
-    if (locked) preloadSheets();
+    if (locked) preloadPaywall();
   }, [locked]);
 
   const replaceSearch = (update: (prev: SuppliersSearch) => SuppliersSearch) => {
