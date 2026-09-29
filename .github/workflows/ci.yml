@@ -1,6 +1,5 @@
-# CI (PLAN §13.3): Biome → tsc → Vitest → сборка. При push в main — образы в registry
-# и деплой на staging. Прод — вручную через deploy.yml (workflow_dispatch).
-# Playwright, size-limit и Lighthouse CI добавятся в job check вместе с Mini App (этап 3).
+# CI (PLAN §13.3): Biome → tsc → Vitest → сборка → size-limit → Playwright → Lighthouse. При push
+# в main — образы в registry и деплой на staging. Прод — вручную через deploy.yml (workflow_dispatch).
 #
 # Настройки репозитория (Settings → Secrets and variables → Actions):
 #   vars.REGISTRY                    полный префикс образов, напр. cr.yandex/<id>/tema [уточнить]
@@ -92,6 +91,30 @@ jobs:
         run: pnpm --filter @tema/db codegen:check
 
       - run: pnpm build
+
+      # Бюджеты §5.3 по готовой сборке Mini App: старт, маршруты, шторки, CSS, HTML
+      # (apps/miniapp/.size-limit.ts).
+      - run: pnpm size
+
+      # E2E Mini App (§18): dev-сервер Vite с моком Telegram и API, браузер — Google Chrome
+      # раннера (браузеры Playwright не скачиваем).
+      - run: pnpm --filter @tema/miniapp test:e2e
+
+      # Lighthouse по прод-сборке (§5.3, §18 п. 4): 4G + VPN, CPU — телефон среднего класса
+      # (множитель калибруется по индексу машины), медиана трёх прогонов
+      # (apps/miniapp/tooling/lighthouse.ts).
+      - run: pnpm lighthouse
+
+      - name: Отчёты Lighthouse и Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniapp-reports
+          path: |
+            apps/miniapp/.lighthouse/
+            apps/miniapp/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
       # В бандлах api/bot/worker нет кода из node_modules: сторонние пакеты остаются external и
       # ставятся в образ из lockfile (infra/docker/Dockerfile, PLAN §13.3). Vite при build

@@ -1,3 +1,4 @@
+import { bootstrapRoute, tmaAuthorization } from '@tema/contracts';
 import { telegramColors } from '@tema/ui-tokens';
 import { describe, expect, it, vi } from 'vitest';
 import html from '../index.html?raw';
@@ -118,6 +119,52 @@ describe('index.html: шаг 0 §5.2', () => {
     });
     expect(() => run(topLevel({ TelegramWebviewProxy: { postEvent } }))).not.toThrow();
     expect(postEvent).toHaveBeenLastCalledWith('web_app_ready', undefined);
+  });
+});
+
+describe('index.html: шаг 0 — bootstrap до загрузки JS (§5.3)', () => {
+  const INIT_DATA = 'user=%7B%22id%22%3A1%7D&auth_date=1&signature=s&hash=h';
+  const hash = (params: Record<string, string>) => `#${new URLSearchParams(params)}`;
+  const launch = hash({ tgWebAppData: INIT_DATA, tgWebAppVersion: '9.1', tgWebAppPlatform: 'ios' });
+
+  it('launch params во фрагменте — GET bootstrap с тем же заголовком, что у клиента API', () => {
+    const response = new Promise<Response>(() => undefined);
+    const fetch = vi.fn(() => response);
+    const win = topLevel({ location: { hash: launch }, fetch });
+    run(win);
+
+    expect(fetch.mock.calls).toEqual([
+      [bootstrapRoute.path, { headers: { Authorization: tmaAuthorization(INIT_DATA) } }],
+    ]);
+    expect(win.__temaBootstrap).toEqual({ initData: INIT_DATA, response });
+  });
+
+  it('фрагмента с initData нет (перезагрузка, dev) — запроса нет', () => {
+    const fetch = vi.fn();
+    const win = topLevel({ location: { hash: '' }, fetch });
+    run(win);
+    run(topLevel({ location: { hash: hash({ tgWebAppVersion: '9.1' }) }, fetch }));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(win.__temaBootstrap).toBeUndefined();
+  });
+
+  it('отказ сети не даёт необработанного отклонения', async () => {
+    const fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    const win = topLevel({ location: { hash: launch }, fetch });
+    run(win);
+    // Необработанное отклонение Vitest считает ошибкой прогона.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(win.__temaBootstrap).toBeDefined();
+  });
+
+  it('fetch бросил синхронно — страница цела, запрос сделает приложение', () => {
+    const fetch = vi.fn(() => {
+      throw new TypeError('fetch недоступен');
+    });
+    const win = topLevel({ location: { hash: launch }, fetch });
+    expect(() => run(win)).not.toThrow();
+    expect(win.__temaBootstrap).toBeUndefined();
   });
 });
 

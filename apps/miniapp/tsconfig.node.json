@@ -1,4 +1,4 @@
 {
   "extends": "@tema/config/tsconfig/node.json",
-  "include": ["vite.config.ts", "tooling"]
+  "include": ["vite.config.ts", ".size-limit.ts", "tooling"]
 }

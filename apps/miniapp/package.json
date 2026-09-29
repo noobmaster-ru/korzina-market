@@ -10,7 +10,9 @@
     "routes": "node tooling/generate-routes.ts",
     "typecheck": "node tooling/generate-routes.ts && tsc --noEmit -p . && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p e2e",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "size": "size-limit",
+    "lighthouse": "node tooling/lighthouse.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.0",
@@ -26,6 +28,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@size-limit/file": "^14.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-plugin": "^1.168.40",
     "@tema/config": "workspace:*",
@@ -33,6 +36,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^6.1.1",
     "happy-dom": "^20.14.5",
+    "size-limit": "^14.1.0",
     "tailwindcss": "^4.3.3",
     "typescript": "catalog:",
     "vite": "catalog:",

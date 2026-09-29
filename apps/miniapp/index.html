@@ -8,7 +8,8 @@
     <meta name="color-scheme" content="light" />
     <title>{BRAND}</title>
     <!--
-      Шаг 0 PLAN §5.2: снимаем нативную заглушку Telegram и красим хедер, пока грузится бандл.
+      Шаг 0 PLAN §5.2: снимаем нативную заглушку Telegram, красим хедер и отправляем bootstrap,
+      пока грузится бандл.
       Транспорт — как в @tma.js/bridge 2.3 (postEvent): iframe (Web A/K) → parent.postMessage
       на https://web.telegram.org; iOS/Android → TelegramWebviewProxy.postEvent;
       Desktop → window.external.notify. Вне Telegram ничего не делает. Скрипт разрешён в CSP
@@ -45,18 +46,250 @@
         // Сначала цвет, потом ready: заглушка снимается уже с зелёным хедером.
         post('web_app_set_header_color', { color: '#8CFF8C' });
         post('web_app_ready');
+        // Данные старта (§6.1) — сразу, параллельно загрузке JS (§5.3). initData — из launch
+        // params во фрагменте URL; ответ заберёт клиент API (src/shell/boot.ts). Фрагмента нет
+        // (перезагрузка, dev) — запрос сделает приложение.
+        try {
+          const initData = new URLSearchParams(w.location.hash.slice(1)).get('tgWebAppData');
+          if (initData) {
+            const response = w.fetch('/api/v1/bootstrap', {
+              headers: { Authorization: `tma ${initData}` },
+            });
+            // Сбой сети — не ошибка страницы: приложение повторит запрос само.
+            response.catch(() => {});
+            w.__temaBootstrap = { initData, response };
+          }
+        } catch (_e) {
+          // запрос сделает приложение
+        }
       })(window);
     </script>
-    <!-- Фон страницы до загрузки CSS, без вспышки: первая точка gradient-page (§12.1) -->
+    <!--
+      Фон страницы до загрузки CSS — первая точка gradient-page (§12.1) — и скелетон главной
+      (§5.3, этап 3.9; вид — решение заказчика 29.09.2026): хедер с поиском, заготовка карточки на
+      месте InfoCard, плитки и нав-бар, как на 9294. Стили приложения не блокируют первую
+      отрисовку (tooling/deferred-styles.ts), поэтому скелетон — на своём CSS, без утилит
+      Tailwind; всё, что меняет preflight, задано явно. Геометрия — из компонентов @tema/ui,
+      цвета — токены §12 (test/boot-skeleton.test.ts, e2e/boot.spec.ts). Каркас убирает скелетон,
+      когда экран получил данные старта (src/shell/boot.ts).
+    -->
     <style>
       html,
       body {
         margin: 0;
         background: #f8fafe;
       }
+      #boot {
+        --boot-page: linear-gradient(180deg, #f8fafe, #f3f6fb 30%, #f1f4fa 45%, #eef2f8 70%, #edf1f7);
+        --boot-brand-blue: #0a80fb;
+        --boot-hero-edge: rgba(0, 0, 0, 0.045);
+        --boot-brand-lime: #b0fc73;
+        --boot-surface: #ffffff;
+        --boot-icon-search: #a2acb0;
+        --boot-text-placeholder: #aab2bb;
+        --boot-skeleton: #dce1e8;
+        --boot-nav: linear-gradient(to bottom right, rgba(255, 255, 255, 0.975), rgba(248, 251, 255, 0.975));
+        --boot-nav-bevel-line: #e4eaf2;
+        --boot-shadow-nav: 0 20px 50px rgba(20, 40, 80, 0.08);
+        --boot-icon-nav: #353e4c;
+        --boot-nav-active: linear-gradient(145deg, #3e9cfe, #1476f3);
+        --boot-nav-active-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 #166fe4;
+        --boot-shadow-glow-nav: 0 11px 22px rgba(10, 128, 251, 0.3);
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        overflow: hidden;
+        background: var(--boot-page);
+        font-family: -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Segoe UI", sans-serif;
+        line-height: 1.2;
+        -webkit-font-smoothing: antialiased;
+      }
+      /* Общие правила — без веса id: частные (.boot-search svg и т. п.) идут после них */
+      :where(#boot) * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      :where(#boot) svg {
+        display: block;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      /* AppHeader: синяя подложка 0–138, скругление низа 30, строка края 1 px */
+      .boot-header {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        height: 138px;
+        border-radius: 0 0 30px 30px;
+        background: var(--boot-brand-blue);
+        box-shadow: inset 0 -1px 0 var(--boot-hero-edge);
+      }
+      /* Заглушка логотипа {BRAND} — слот 97×28 по центру, top 20 [ждём ассет] */
+      .boot-logo {
+        position: absolute;
+        top: 20px;
+        left: calc(50% - 48.5px);
+        display: flex;
+        width: 97px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        color: var(--boot-brand-lime);
+        font-size: 24px;
+        font-weight: 900;
+        line-height: 1;
+      }
+      /* HeroFavButton без счётчика: сердце 32,33 в (right 19,67; top 18) */
+      .boot-heart {
+        position: absolute;
+        top: 18px;
+        right: 19.67px;
+        color: #ffffff;
+      }
+      /* Hero-поиск 65–125, поля 16, r 22; лупа 24 в (17,5; 17,5), текст с 66,33 */
+      .boot-search {
+        position: absolute;
+        top: 65px;
+        right: 16px;
+        left: 16px;
+        height: 60px;
+        border-radius: 22px;
+        background: var(--boot-surface);
+      }
+      .boot-search svg {
+        position: absolute;
+        top: 17.5px;
+        left: 17.5px;
+        color: var(--boot-icon-search);
+      }
+      .boot-search span {
+        position: absolute;
+        top: 0;
+        bottom: 3.33px;
+        left: 66.33px;
+        display: flex;
+        align-items: center;
+        color: var(--boot-text-placeholder);
+        font-size: 18px;
+        font-weight: 500;
+      }
+      /* Заготовки — `skeleton` #DCE1E8 (§12.1) без шиммера: анимация фона рисуется в основном
+         потоке и на старте спорила бы с разбором JS, а на слабых Android и вовсе дорога */
+      .boot-card,
+      .boot-tiles i {
+        background: var(--boot-skeleton);
+      }
+      /* Место InfoCard: 10–380 × 148–351, r 22 [9294] */
+      .boot-card {
+        position: absolute;
+        top: 148px;
+        right: 10px;
+        left: 10px;
+        height: 203px;
+        border-radius: 22px;
+      }
+      /* CategoryGrid home: с 365, поля 10, 3 колонки, зазоры 7 × 8; плитка 5:6, r 16 */
+      .boot-tiles {
+        position: absolute;
+        top: 365px;
+        right: 10px;
+        left: 10px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px 7px;
+      }
+      .boot-tiles i {
+        display: block;
+        aspect-ratio: 5 / 6;
+        border-radius: 16px;
+      }
+      /* BottomNav: 9–381, низ в 16, h 74, фаска и тень; активный круг Ø44 — «Главная» */
+      .boot-nav {
+        position: absolute;
+        right: 9px;
+        bottom: 16px;
+        left: 9px;
+        display: grid;
+        height: 74px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        align-items: center;
+        justify-items: center;
+        border: 1px solid #ffffff;
+        border-radius: 9999px;
+        background: var(--boot-nav) border-box;
+        box-shadow:
+          inset 0 -1px 0 var(--boot-nav-bevel-line),
+          var(--boot-shadow-nav);
+        color: var(--boot-icon-nav);
+      }
+      .boot-nav b {
+        display: flex;
+        width: 44px;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--boot-nav-active);
+        box-shadow:
+          var(--boot-nav-active-inset),
+          var(--boot-shadow-glow-nav);
+        color: #ffffff;
+      }
     </style>
   </head>
   <body>
+    <div id="boot" aria-hidden="true">
+      <div class="boot-header">
+        <span class="boot-logo">{BRAND}</span>
+        <svg aria-hidden="true" class="boot-heart" width="32.33" height="32.33" viewBox="0 0 24 24" stroke-width="3">
+          <path
+            d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+          />
+        </svg>
+        <div class="boot-search">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="2.33">
+            <path d="m21 21-4.34-4.34" />
+            <circle cx="11" cy="11" r="8" />
+          </svg>
+          <span>Поиск</span>
+        </div>
+      </div>
+      <div class="boot-card"></div>
+      <div class="boot-tiles">
+        <i></i><i></i><i></i>
+        <i></i><i></i><i></i>
+        <i></i><i></i><i></i>
+        <i></i><i></i><i></i>
+      </div>
+      <div class="boot-nav">
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" stroke-width="2">
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </svg>
+        <b>
+          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" stroke-width="2">
+            <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+            <path
+              d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+            />
+          </svg>
+        </b>
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" stroke-width="2">
+          <path
+            d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+          />
+        </svg>
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" stroke-width="2">
+          <circle cx="12" cy="8" r="5" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
+        </svg>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

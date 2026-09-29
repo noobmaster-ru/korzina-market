@@ -16,8 +16,11 @@ import { NAV_LABELS } from '../src/texts.ts';
 export type ApiHandler = (path: string, options: RequestOptions) => unknown;
 
 export interface RenderAppOptions {
-  /** Ответ bootstrap; нет — приложение «вне Telegram», bootstrap не выполняется. */
-  boot?: BootstrapResponse;
+  /**
+   * Ответ bootstrap (или промис — ответ позже); нет — приложение «вне Telegram», bootstrap не
+   * выполняется.
+   */
+  boot?: BootstrapResponse | Promise<BootstrapResponse>;
   /** Ответы остальных запросов по пути; не найдено — исключение (тест упадёт). */
   api?: ApiHandler;
 }

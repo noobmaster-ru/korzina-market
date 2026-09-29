@@ -24,7 +24,7 @@ import type {
 export const uuid = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
 /** PNG 1×1 цвета `placeholder` (#DCE1E8). */
-const PIXEL = Buffer.from(
+export const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO48/AFAAVCAqYrkvfWAAAAAElFTkSuQmCC',
   'base64',
 );

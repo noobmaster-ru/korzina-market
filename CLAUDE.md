@@ -50,10 +50,12 @@
 | Типы | `pnpm typecheck` |
 | Тесты | `pnpm test` (нужна dev-инфра: тесты создают одноразовые БД на `TEST_DATABASE_URL`) |
 | Сборка | `pnpm build` (api/bot/worker → `apps/*/dist/main.js`, miniapp → `apps/miniapp/dist` + `csp-hashes.json`, admin → `apps/admin/dist`) |
-| Всё сразу | `pnpm check` |
+| Всё сразу | `pnpm check` (линт, типы, тесты, сборка, `pnpm size`; E2E и Lighthouse — отдельно) |
 | Админка (dev) | `pnpm --filter @tema/admin dev` → https://admin.localhost:8443 (нужны `pnpm infra:up` и `pnpm --filter @tema/api dev`) |
 | Создать администратора | `pnpm --filter @tema/api admin:create -- --email <email> --role admin\|moderator [--generate-password] [--reset]`; на сервере — только в работающем api-1: `deploy.sh compose exec api-1 node dist/admin-create.js …` (не `compose run`: его вывод уходит в лог контейнера и Loki; ранбук — `infra/deploy/README.md`, «Админка») |
 | Сиды каталога (плитки, категории, FAQ, тариф, настройки) | dev — `pnpm db:seed`; сервер, разово — `deploy.sh compose run --rm --no-deps migrate node dist/seed.js` |
+| Бюджеты размера Mini App (§5.3) | `pnpm size` (после `pnpm build`; конфиг — `apps/miniapp/.size-limit.ts`) |
+| Lighthouse Mini App (§5.3) | `pnpm lighthouse` (после `pnpm build`; нужен Google Chrome; отчёты — `apps/miniapp/.lighthouse/`). Другой профиль — `LH_RTT_MS`, `LH_THROUGHPUT_KBPS`, `LH_CPU` |
 | Контрактный тест paywall (§18.8) | `pnpm --filter @tema/api exec vitest run test/paywall.test.ts` |
 | Токены → `theme.css` (§12) | `pnpm --filter @tema/ui-tokens gen` (проверка без записи — `node packages/ui-tokens/scripts/generate-css.ts --check`); как устроено — `packages/ui-tokens/README.md` |
 | Стенд компонентов (Storybook) | `pnpm --filter @tema/ui storybook` → http://127.0.0.1:6006; сборка — `pnpm --filter @tema/ui build-storybook`. Контракт компонентов и историй — `packages/ui/README.md` |
@@ -168,11 +170,15 @@
   - FAQ (`/profile/faq`): `GET /v1/faq`, ответы — абзацы и списки, раскрыто сразу несколько. При открытии все пункты закрыты (решение заказчика 28.09.2026, §19 п. 49). Бренд в ответах — плейсхолдеры `{BRAND}`, `{BRAND_PREP}`, `{BRAND_ACC}` из сидов, как и везде до бренд-ассетов;
   - CSS удержан в бюджете: новые шаблоны берут существующие классы (14,96 КБ из 15).
 - [x] 3.8 Ответ 402 открывает шторку оплаты (до этапа 5 — заглушка): одна шторка в каркасе (`shell/Paywall.tsx`) по `?sheet=payment` с любого экрана. Тариф, цены и способы — из bootstrap, кнопки способов пока без действия [этап 5.5].
-- [ ] 3.9 Производительность (§5.3): size-limit ≤ 150 КБ gz на старте (решение заказчика 28.09.2026; было 140), Lighthouse CI (+100 мс RTT), RUM. Сейчас после 3.7 (gzip по отчёту Vite):
-  - старт на `/home` — `index` и все чанки, которые он и маршрут `/home` импортируют статически (рекурсивно), — 148,3 КБ в 16 чанках (с фото профиля; до него — 148,0). Без экранов 3.7 было бы 145,7 КБ в 10 чанках. Прежняя оценка «≈144» учитывала только прямые импорты. Бюджет 150 выполнен; 140 без замены React недостижимо: react-dom + react + scheduler ≈ 71 КБ вместо заложенных 60 (разбивка по source maps — PLAN §5.3);
-  - новые ленивые маршруты дробят общие с главной модули на мелкие чанки: `index` уменьшился (131,7 → 127,7), а старт вырос на 2,6 КБ. Лечить стратегией чанков (группы Rolldown, минимальный размер чанка) и мерить size-limit. Главная загружается отдельным чанком после старта — лишний круг запросов (≈ 100–200 мс при VPN): перенести её в основной чанк, байты старта от этого не растут;
-  - чанк списка — 1,3 КБ, шторки — 28,0 КБ отдельно (общие с аккордеоном модули Base UI ушли в общий ленивый чанк); поставщики — 2,2 КБ, избранное — 2,7 КБ, TanStack Virtual — их общий чанк 8,7 КБ; страница поставщика — 2,1 КБ; профиль — 3,6 КБ, FAQ — 6,5 КБ, «Настройки» — 0,3 КБ;
-  - CSS — 14,96 КБ при бюджете 15: `@tema/ui/tailwind.css` сканирует все компоненты пакета.
+- [x] 3.9 Производительность (§5.3). Решения заказчика 29.09.2026: у шторок свой бюджет 35 КБ; скелетон — как 9294; Lighthouse — профиль 4G + VPN; ранний bootstrap из шага 0. Замер после 3.9:
+  - size-limit (`apps/miniapp/.size-limit.ts`, граф чанков — манифест Vite): старт /home — 140,9 КБ gz одним чанком (было 148,3 в 16), маршруты ≤ 14 КБ (бюджет 30), шторки — 32,0 (свой бюджет 35), CSS — 14,4 (бюджет 15), HTML — 9,7 КБ без сжатия (бюджет 20). Главная — в основном чанке (`codeSplitGroupings: []`), старт — одним чанком (группа Rolldown `$initial`); сливать мелкие общие чанки маршрутов не стали: маршруты тянули бы чужой код;
+  - скелетон главной в `index.html` (свой инлайн-CSS, без шиммера) поверх каркаса, уходит, когда экран получил данные старта (`src/shell/boot.ts`); CSS приложения — `preload`, stylesheet вставляет JS до первого рендера (`tooling/deferred-styles.ts`). Геометрию сверяет `e2e/boot.spec.ts`, цвета — `test/boot-skeleton.test.ts`;
+  - bootstrap уходит из инлайн-скрипта шага 0 (initData из фрагмента URL), клиент API забирает ответ: холодный LCP −0,9 с;
+  - CSS: тени — `@theme inline` (−0,4 КБ). Сузить сканирование Tailwind не дало ничего: истории — −0,03 КБ, а исключать неиспользуемые компоненты «Настроек» опасно — при подключении они молча остались бы без стилей;
+  - слабые Android: `data-perf="low"` по UA (`src/platform/performance.ts`), правила — из токенов в `theme.css`: без свечений и blur шторки (`e2e/low-end.spec.ts`);
+  - Lighthouse (`pnpm lighthouse`, `tooling/lighthouse.ts`): 4G + VPN (9 Мбит/с, RTT 70 + 100 мс), CPU — телефон среднего класса (множитель — индекс машины / 500), троттлинг применённый: FCP 0,72 с, LCP 1,75 / 1,38 с, CLS 0, TBT 51 мс;
+  - CI: после сборки — size-limit, E2E Mini App (Chrome раннера) и Lighthouse; при падении — отчёты артефактом;
+  - не сделано: persist публичных ответов Query (приём §5.3) [уточнить].
 - **Готово, когда:** E2E проходят по экранам 9294–9326 и 9328, кроме «Настроек»; экранные истории проходят сверку §18.3; бюджеты §5.3 выполнены; проверено на матрице устройств (§18.2).
 
 ### Этап 4. Бот и доступ (PLAN §7, §8.1)

@@ -27,6 +27,8 @@ apps/miniapp/src/routeTree.gen.ts
 playwright-report/
 test-results/
 .tanstack/
+# Отчёты Lighthouse (apps/miniapp/tooling/lighthouse.ts)
+.lighthouse/
 
 # Визуальная сверка (packages/ui, этап 2.3): эталоны и фикстуры выводятся из baza_competitor
 # скриптами `pnpm --filter @tema/ui refs|fixtures`, результаты сравнения — одноразовые.

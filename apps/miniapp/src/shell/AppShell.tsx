@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBootstrap } from '../api/bootstrap.ts';
 import { parentPath, TAB_ROOTS, type Tab } from '../navigation/tabs.ts';
 import { NAV_LABELS } from '../texts.ts';
+import { removeBootSkeleton } from './boot.ts';
 import { useKeyboardInset } from './keyboard.ts';
 import { Paywall } from './Paywall.tsx';
 import { ShellProvider } from './shell-context.ts';
@@ -26,6 +27,16 @@ export function AppShell() {
   const keyboard = useKeyboardInset();
   const navigate = useNavigate();
   const router = useRouter();
+
+  // Скелетон главной из index.html (§5.3) закрывает каркас, пока экран без данных старта: он
+  // уходит в том же кадре, где экран их получил, — или ошибку, или без Telegram (запроса нет),
+  // или без сети (React Query поставил запрос на паузу до её возвращения).
+  const started =
+    tabs.active !== undefined &&
+    (bootstrap.status !== 'pending' || bootstrap.fetchStatus !== 'fetching');
+  useLayoutEffect(() => {
+    if (started) removeBootSkeleton();
+  }, [started]);
 
   // Действия каркаса стабильны: экраны (и скрытые табы) не перерисовываются на каждом переходе.
   const latest = useRef(tabs);

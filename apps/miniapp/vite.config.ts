@@ -5,6 +5,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { cspHashes } from './tooling/csp-hashes.ts';
+import { deferredStyles } from './tooling/deferred-styles.ts';
 import { forbidInBundle } from './tooling/forbid-in-bundle.ts';
 
 const appDir = import.meta.dirname;
@@ -47,6 +48,7 @@ export default defineConfig(({ mode, command }) => {
       }),
       react(),
       tailwindcss(),
+      deferredStyles(),
       cspHashes(),
       forbidInBundle(),
     ],
@@ -72,6 +74,17 @@ export default defineConfig(({ mode, command }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      // Граф чанков для бюджетов §5.3 (.size-limit.ts). В образ не попадает (infra/docker/Dockerfile).
+      manifest: true,
+      rolldownOptions: {
+        output: {
+          // Всё, что старт импортирует статически, — одним чанком (§5.3, этап 3.9). Без группы
+          // Rolldown выносит модули, общие у главной с ленивыми маршрутами, в мелкие общие чанки:
+          // 14 файлов на старте и +6 КБ gz, по отдельности они сжимаются хуже. Мелкие общие
+          // чанки маршрутов не сливаем: маршрут потянул бы чужой код (профиль +3,8 КБ, шторки +3,4).
+          codeSplitting: { groups: [{ name: 'app', tags: ['$initial'] }] },
+        },
+      },
     },
     test: {
       environment: 'happy-dom',

@@ -102,6 +102,7 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=90s --start-interval=1s -
 # miniapp: vite build → apps/miniapp/dist + dist/csp-hashes.json (sha256 инлайн-скриптов
 # и стилей). Из хешей собирается заголовок CSP §13.1 — в конфиг Caddy он попадает файлом
 # /etc/caddy/csp.caddy, поэтому хеши всегда соответствуют index.html в этом же образе.
+# dist/.vite/manifest.json (граф чанков для size-limit) не отдаём.
 # admin: vite build → apps/admin/dist (§11). CSP админки — в Caddyfile.prod (nonce стилей
 # подставляет директива templates в index.html), хешей не нужно.
 FROM deps AS web-build
@@ -112,7 +113,7 @@ COPY . .
 RUN pnpm --filter @tema/miniapp --filter @tema/admin build
 RUN mkdir -p /out \
  && node infra/docker/caddy/gen-csp.mjs apps/miniapp/dist/csp-hashes.json > /out/csp.caddy \
- && rm apps/miniapp/dist/csp-hashes.json \
+ && rm -r apps/miniapp/dist/csp-hashes.json apps/miniapp/dist/.vite \
  && cp -R apps/miniapp/dist /out/app \
  && cp -R apps/admin/dist /out/admin \
  && cp -R apps/web/public /out/web

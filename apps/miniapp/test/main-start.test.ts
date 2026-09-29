@@ -23,6 +23,7 @@ vi.mock('../src/platform/index.ts', () => ({
     log.push('mount');
     return new Promise<void>(() => {});
   },
+  markDevicePerformance: () => undefined,
 }));
 
 it('рендер и bootstrap не ждут монтирования SDK', async () => {

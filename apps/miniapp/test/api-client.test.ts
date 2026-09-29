@@ -172,3 +172,69 @@ describe('request (§6.1 п. 3)', () => {
     });
   });
 });
+
+describe('ранний bootstrap из index.html (§5.3)', () => {
+  const early = (response: Promise<Response>, initData = INIT_DATA) => ({ initData, response });
+
+  it('первый bootstrap берёт готовый ответ — своего запроса нет', async () => {
+    const api = fakeApi();
+    const client = createApiClient({
+      getInitData: () => INIT_DATA,
+      fetch: api.fetch,
+      earlyBootstrap: early(Promise.resolve(json(200, bootstrapBody('early')))),
+    });
+
+    expect((await client.bootstrap()).session.token).toBe('early');
+    expect(api.bootstraps()).toBe(0);
+    await expect(client.request('/api/v1/ping')).resolves.toEqual({ ok: 'early' });
+  });
+
+  it('повторный bootstrap (сессия истекла) — новым запросом, не прежним ответом', async () => {
+    const api = fakeApi({ valid: (token) => token !== 'early' });
+    const client = createApiClient({
+      getInitData: () => INIT_DATA,
+      fetch: api.fetch,
+      earlyBootstrap: early(Promise.resolve(json(200, bootstrapBody('early')))),
+    });
+
+    await expect(client.request('/api/v1/ping')).resolves.toEqual({ ok: 'token-1' });
+    expect(api.bootstraps()).toBe(1);
+  });
+
+  it('initData другой — ранний ответ не берётся', async () => {
+    const api = fakeApi();
+    const client = createApiClient({
+      getInitData: () => INIT_DATA,
+      fetch: api.fetch,
+      earlyBootstrap: early(Promise.resolve(json(200, bootstrapBody('early'))), 'other'),
+    });
+
+    expect((await client.bootstrap()).session.token).toBe('token-1');
+  });
+
+  it('ранний запрос упал (сеть) — обычный запрос', async () => {
+    const api = fakeApi();
+    const client = createApiClient({
+      getInitData: () => INIT_DATA,
+      fetch: api.fetch,
+      earlyBootstrap: early(Promise.reject(new TypeError('Failed to fetch'))),
+    });
+
+    expect((await client.bootstrap()).session.token).toBe('token-1');
+    expect(api.bootstraps()).toBe(1);
+  });
+
+  it('ранний ответ — ошибка API: та же ошибка, что у обычного запроса', async () => {
+    const api = fakeApi();
+    const client = createApiClient({
+      getInitData: () => INIT_DATA,
+      fetch: api.fetch,
+      earlyBootstrap: early(
+        Promise.resolve(json(403, { error: { code: 'forbidden', message: 'нет доступа' } })),
+      ),
+    });
+
+    await expect(client.bootstrap()).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+    expect(api.bootstraps()).toBe(0);
+  });
+});

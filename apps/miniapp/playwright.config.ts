@@ -11,7 +11,7 @@ const PORT = 5174;
  * initData для мока Telegram. Подпись не проверяется: API подменён. Поле `signature` нужно
  * tma.js (Bot API 8.0+), иначе мок откажется его разбирать.
  */
-const DEV_INIT_DATA = [
+export const DEV_INIT_DATA = [
   `user=${encodeURIComponent(JSON.stringify({ id: 1, first_name: 'E2E' }))}`,
   'auth_date=1759040000',
   'signature=ZTJl',

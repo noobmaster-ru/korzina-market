@@ -13,7 +13,9 @@
     "test": "turbo run test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "size": "pnpm --filter @tema/miniapp size",
+    "lighthouse": "pnpm --filter @tema/miniapp lighthouse",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm size",
     "infra:up": "docker compose -f infra/compose.yaml up -d",
     "infra:down": "docker compose -f infra/compose.yaml down",
     "infra:smoke": "bash infra/dev/smoke.sh",
@@ -27,6 +29,8 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@types/node": "catalog:",
+    "chrome-launcher": "^1.2.1",
+    "lighthouse": "^13.5.0",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

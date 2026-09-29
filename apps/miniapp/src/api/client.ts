@@ -22,7 +22,18 @@ export interface ApiClientOptions {
   getInitData: () => string | undefined;
   /** Каждый успешный bootstrap, включая молчаливый повтор на 401: свежие данные для UI. */
   onBootstrap?: (data: BootstrapResponse) => void;
+  /**
+   * Bootstrap, который инлайн-скрипт index.html отправил до загрузки JS (§5.3): первый bootstrap
+   * берёт его ответ вместо своего запроса, если initData тот же. Сбой сети — обычный запрос.
+   */
+  earlyBootstrap?: EarlyBootstrap | undefined;
   fetch?: typeof fetch;
+}
+
+/** Запрос bootstrap из инлайн-скрипта index.html. */
+export interface EarlyBootstrap {
+  initData: string;
+  response: Promise<Response>;
 }
 
 export interface RequestOptions {
@@ -56,6 +67,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   let token: string | undefined;
   let inflight: Promise<BootstrapResponse> | undefined;
+  let early = options.earlyBootstrap;
+
+  const fetchBootstrap = (initData: string) =>
+    doFetch(BOOTSTRAP_PATH, { headers: { Authorization: `tma ${initData}` } });
 
   async function runBootstrap(): Promise<BootstrapResponse> {
     const initData = options.getInitData();
@@ -66,9 +81,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         'initData недоступен: приложение открыто не в Telegram',
       );
     }
-    const response = await doFetch(BOOTSTRAP_PATH, {
-      headers: { Authorization: `tma ${initData}` },
-    });
+    // Ранний ответ — только для первого bootstrap: повтор на 401 должен уйти заново.
+    const ready = early?.initData === initData ? early.response : undefined;
+    early = undefined;
+    const response = ready
+      ? await ready.catch(() => fetchBootstrap(initData))
+      : await fetchBootstrap(initData);
     if (!response.ok) {
       throw await toApiError(response);
     }

@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import type { BootstrapResponse } from '@tema/contracts';
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BOOT_SKELETON_ID } from '../src/shell/boot.ts';
+import { boot } from './data.ts';
 import { renderApp, unmountAll } from './render-app.tsx';
 
 // Каркас (этап 3.1, PLAN §5.1): табы на <Activity>, у каждого свой экран и скролл-контейнер,
@@ -86,5 +91,48 @@ describe('каркас: табы и нав-бар (§5.1)', () => {
     await app.go('/unknown');
     expect(app.visible('home')).toBe(false);
     expect(app.container.querySelector('nav')).not.toBeNull();
+  });
+});
+
+describe('скелетон главной из index.html (§5.3, этап 3.9)', () => {
+  const addSkeleton = () => {
+    const skeleton = document.createElement('div');
+    skeleton.id = BOOT_SKELETON_ID;
+    document.body.append(skeleton);
+  };
+  const skeleton = () => document.getElementById(BOOT_SKELETON_ID);
+
+  it('закрывает экран, пока нет данных старта, и уходит вместе с ними', async () => {
+    addSkeleton();
+    let answer: (data: BootstrapResponse) => void = () => {};
+    const app = await renderApp('/home', {
+      boot: new Promise<BootstrapResponse>((resolve) => {
+        answer = resolve;
+      }),
+    });
+    expect(app.screen('home')).not.toBeNull();
+    expect(skeleton()).not.toBeNull();
+
+    await act(async () => answer(boot()));
+    await vi.waitFor(() => expect(skeleton()).toBeNull());
+  });
+
+  it('без сети (bootstrap на паузе) — уходит: экран без данных, но живой', async () => {
+    addSkeleton();
+    onlineManager.setOnline(false);
+    try {
+      const app = await renderApp('/home', { boot: boot() });
+      expect(app.api.bootstrap).not.toHaveBeenCalled();
+      expect(skeleton()).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('вне Telegram (bootstrap не выполняется) — уходит с первым экраном', async () => {
+    addSkeleton();
+    const app = await mount('/catalog');
+    expect(app.visible('catalog')).toBe(true);
+    expect(skeleton()).toBeNull();
   });
 });

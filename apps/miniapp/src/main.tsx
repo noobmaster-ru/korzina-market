@@ -5,8 +5,14 @@ import { createRoot } from 'react-dom/client';
 import { bootstrapQueryKey, bootstrapQueryOptions } from './api/bootstrap.ts';
 import { createApiClient } from './api/client.ts';
 import { createQueryClient } from './api/query-client.ts';
-import { getRawInitData, launchPlatform, mountPlatform } from './platform/index.ts';
+import {
+  getRawInitData,
+  launchPlatform,
+  markDevicePerformance,
+  mountPlatform,
+} from './platform/index.ts';
 import { createAppRouter } from './router.ts';
+import { loadAppStyles, takeEarlyBootstrap } from './shell/boot.ts';
 import './styles.css';
 
 async function start(): Promise<void> {
@@ -17,15 +23,20 @@ async function start(): Promise<void> {
     installDevTelegramEnv();
   }
 
+  // Слабый Android — без свечений и размытия шторки (§5.3): до первого рендера.
+  markDevicePerformance();
+
   const queryClient = createQueryClient();
   const api = createApiClient({
     getInitData: getRawInitData,
     onBootstrap: (data) => queryClient.setQueryData(bootstrapQueryKey, data),
+    earlyBootstrap: takeEarlyBootstrap(),
   });
 
   // Шаг 1 §5.2 — синхронно и до роутера: init() кэширует launch params из фрагмента URL.
   const platform = launchPlatform();
-  // bootstrap стартует сразу, параллельно монтированию SDK и первому рендеру (§5.3).
+  // bootstrap стартует сразу, параллельно монтированию SDK и первому рендеру (§5.3); обычно его
+  // запрос уже отправил инлайн-скрипт index.html.
   if (platform.rawInitData !== undefined) {
     void queryClient.prefetchQuery(bootstrapQueryOptions(api));
   }
@@ -35,6 +46,9 @@ async function start(): Promise<void> {
   if (!container) {
     throw new Error('index.html: нет #root');
   }
+  // Пока грузился JS, на экране был скелетон из index.html со своим CSS; стили приложения —
+  // до первого рендера (§5.3).
+  await loadAppStyles();
   createRoot(container).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
