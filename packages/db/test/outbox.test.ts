@@ -6,6 +6,8 @@ import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
 // Постановка сообщений бота (этап 4.6): строка notifications_sent и задача outbox.dispatch —
 // одной транзакцией. pg-boss подменён: задача пишется в таблицу теста ТЕМ ЖЕ исполнителем SQL.
 
+const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 let testDb: TestDatabase;
 let userId: string;
 const sent: { name: string; options: Record<string, unknown> }[] = [];
@@ -68,8 +70,23 @@ describe('enqueueOutbox', () => {
     );
     expect(await jobs()).toEqual(['b1']);
     expect(sent).toEqual([
-      { name: JOB_QUEUES.outboxDispatch, options: { priority: 30, group: { id: userId } } },
+      {
+        name: JOB_QUEUES.outboxDispatch,
+        options: { id: expect.stringMatching(UUIDV7), priority: 30, group: { id: userId } },
+      },
     ]);
+  });
+
+  it('id задачи — uuidv7 из БД: растёт в порядке постановки (из группы pg-boss берёт меньший)', async () => {
+    for (const kind of ['b2', 'support', 'terms'] as const) {
+      await testDb.db
+        .transaction()
+        .execute((trx) => enqueueOutbox(boss, trx, { user_id: userId, kind, priority: 'reply' }));
+    }
+    const ids = sent.map((item) => String(item.options.id));
+    for (const id of ids) expect(id).toMatch(UUIDV7);
+    expect(new Set(ids).size).toBe(3);
+    expect([...ids].sort()).toEqual(ids);
   });
 
   it('без уведомления — каждый раз; приоритет по виду отправки', async () => {

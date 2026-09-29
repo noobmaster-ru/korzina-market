@@ -1,4 +1,4 @@
-import { CompiledQuery, type Kysely } from 'kysely';
+import { CompiledQuery, type Kysely, sql } from 'kysely';
 import type { NotificationKind } from './enums.ts';
 import type { DB } from './generated/db.ts';
 
@@ -159,6 +159,8 @@ export function kyselyJobExecutor(trx: Kysely<DB>): PgBossExecutor {
 
 /** Опции `send` pg-boss 12, которые ставят задачи этого проекта. */
 export interface JobSendOptions {
+  /** Свой id задачи; без него pg-boss берёт случайный UUID. */
+  readonly id?: string;
   readonly singletonKey?: string;
   readonly priority?: number;
   readonly startAfter?: number | string | Date;
@@ -241,6 +243,11 @@ export interface OutboxDispatchJob {
  * его сообщения worker отправляет по одному, в порядке постановки. Порядок pg-boss — по времени
  * создания задачи, а оно в одной транзакции одно (`now()`): одному пользователю — одно сообщение
  * на транзакцию, иначе их порядок не определён.
+ *
+ * id задачи — `uuidv7()` из БД, то есть тоже порядок постановки: worker выбирает задачи пачкой
+ * (apps/worker/src/jobs/outbox-dispatch.ts), а из нескольких задач одной группы в выборке pg-boss
+ * берёт задачу с наименьшим id. Со случайным UUID по умолчанию второе сообщение пользователю
+ * могло уйти раньше первого.
  */
 export async function enqueueOutbox(
   boss: PgBossSender,
@@ -264,8 +271,12 @@ export async function enqueueOutbox(
       .onConflict((oc) => oc.columns(['user_id', 'kind', 'ref']).doNothing())
       .execute();
   }
+  const { rows } = await sql<{ id: string }>`SELECT uuidv7()::text AS id`.execute(trx);
+  const jobId = rows[0]?.id;
+  if (jobId === undefined) throw new Error('outbox: uuidv7() не вернул id задачи');
   const id = await boss.send(JOB_QUEUES.outboxDispatch, job, {
     db: kyselyJobExecutor(trx),
+    id: jobId,
     priority: OUTBOX_PRIORITIES[job.priority],
     group: { id: job.user_id },
   });

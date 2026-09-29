@@ -142,7 +142,14 @@ describe('startTrialIfNew', () => {
           priority: 'reply',
           notification: { kind: 'b1', ref: 'trial' },
         },
-        options: { priority: 30, group: { id: userId } },
+        // id — uuidv7 из БД (`enqueueOutbox`): порядок сообщений пользователя в пачке worker.
+        options: {
+          id: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+          ),
+          priority: 30,
+          group: { id: userId },
+        },
       },
     ]);
     const faq = (await fake.jobs(JOB_QUEUES.botFaq)).filter((job) => job.data.user_id === userId);

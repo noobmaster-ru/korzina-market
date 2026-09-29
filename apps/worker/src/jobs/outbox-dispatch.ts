@@ -2,7 +2,7 @@ import { JOB_QUEUES, type OutboxDispatchJob } from '@tema/db';
 import { createS3Client } from '@tema/storage/s3';
 import { createSendLimiter, type SendLimiter } from '@tema/telegram';
 import type { Api } from 'grammy';
-import type { PgBoss, Queue } from 'pg-boss';
+import type { JobResult, JobWithMetadata, PgBoss, Queue } from 'pg-boss';
 import { type OutboxContext, type OutboxOutcome, runOutboxDispatch } from '../bot/outbox.ts';
 import type { JobDeps } from '../jobs.ts';
 import { attemptOf } from './images-process.ts';
@@ -30,6 +30,17 @@ export const OUTBOX_QUEUE_OPTIONS = {
  * Четыре сообщения одновременно, но одному пользователю — по одному: задачи идут в группе
  * `users.id` (`enqueueOutbox`), и порядок сообщений в чате — порядок постановки.
  *
+ * Выборка одна: пачка до четырёх задач, а не четыре параллельных выборщика. Проверку группы
+ * pg-boss делает в запросе выборки (`NOT EXISTS` активной задачи группы) без общей блокировки, и
+ * два одновременных выборщика не видели незакоммиченную задачу друг друга: второй пропускал
+ * занятую первую задачу пользователя и брал следующую — два сообщения одному пользователю уходили
+ * одновременно, а то и не по порядку (ловил тест outbox-queue.test.ts). Внутри одной выборки
+ * pg-boss оставляет не больше одной задачи группы — ту, у которой меньше id (uuidv7 из
+ * `enqueueOutbox`, то есть первую поставленную). Это держится, пока worker один (§13.1).
+ *
+ * Исход — по каждой задаче (`perJobResults`): упавшая задача идёт на повтор одна, а отправленные
+ * соседи по пачке не повторяются. Полная пачка — следующая выборка сразу (`burstWhenBatchFull`).
+ *
  * Опрос раз в секунду и при NOTIFY: NOTIFY приходит только при создании задачи, а задача,
  * которая ждала предыдущее сообщение того же пользователя или паузу перед повтором, становится
  * доступной без него. С опросом по умолчанию (30 с при NOTIFY) второе сообщение пользователю
@@ -37,18 +48,62 @@ export const OUTBOX_QUEUE_OPTIONS = {
  */
 const WORK_OPTIONS = {
   includeMetadata: true,
-  batchSize: 1,
-  localConcurrency: 4,
+  batchSize: 4,
+  localConcurrency: 1,
   groupConcurrency: 1,
+  perJobResults: true,
+  burstWhenBatchFull: true,
   pollingIntervalSeconds: 1,
   notifyPollingIntervalSeconds: 1,
 } as const;
 
+/**
+ * Срок одной попытки — меньше `expireInSeconds`: не уложившуюся пачку pg-boss валит целиком,
+ * вместе с уже отправленными сообщениями соседей, а задача, превысившая свой срок, идёт на повтор
+ * одна.
+ */
+export const OUTBOX_ATTEMPT_TIMEOUT_MS = (OUTBOX_QUEUE_OPTIONS.expireInSeconds - 10) * 1000;
+
 export interface OutboxRegistrationOptions {
-  /** Для тестов: подмена Bot API, лимитера и часов. */
+  /** Для тестов: подмена Bot API, лимитера, часов и срока попытки. */
   api?: Api;
   limiter?: SendLimiter;
   now?: () => Date;
+  attemptTimeoutMs?: number;
+}
+
+/** Одна задача пачки: исход или ошибка для повтора pg-boss — не дольше `timeoutMs`. */
+async function settleOutboxJob(
+  ctx: OutboxContext,
+  job: JobWithMetadata<OutboxDispatchJob>,
+  timeoutMs: number,
+): Promise<JobResult> {
+  const deadline = new AbortController();
+  const attempt = attemptOf(job);
+  const signal =
+    attempt.signal === undefined
+      ? deadline.signal
+      : AbortSignal.any([attempt.signal, deadline.signal]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`outbox: попытка дольше ${timeoutMs} мс — повтор`);
+      deadline.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    const output = await Promise.race([
+      runOutboxDispatch(ctx, job.data, { ...attempt, signal }),
+      timeout,
+    ]);
+    return { id: job.id, status: 'completed', output };
+  } catch (error) {
+    // Как исключение из обработчика: pg-boss повторит задачу (retryLimit, backoff).
+    return { id: job.id, status: 'failed', output: error };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function registerOutboxDispatch(
@@ -88,12 +143,10 @@ export async function registerOutboxDispatch(
     appDomain: messaging.appDomain,
     now: options.now ?? (() => new Date()),
   };
-  await boss.work<OutboxDispatchJob, OutboxOutcome | null, typeof WORK_OPTIONS>(
+  const timeoutMs = options.attemptTimeoutMs ?? OUTBOX_ATTEMPT_TIMEOUT_MS;
+  await boss.work<OutboxDispatchJob, OutboxOutcome, typeof WORK_OPTIONS>(
     queue,
     WORK_OPTIONS,
-    async ([job]) => {
-      if (job === undefined) return null;
-      return runOutboxDispatch(ctx, job.data, attemptOf(job));
-    },
+    (jobs) => Promise.all(jobs.map((job) => settleOutboxJob(ctx, job, timeoutMs))),
   );
 }
