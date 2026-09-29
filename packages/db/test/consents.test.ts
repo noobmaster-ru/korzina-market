@@ -58,16 +58,24 @@ async function consent(userId: string, type: (typeof CONSENT_TYPES)[number], doc
 }
 
 describe('legal_documents', () => {
-  it('миграция ставит черновики всех четырёх типов; sha256 — от текста, переданное значение не действует', async () => {
+  it('миграции ставят все четыре типа: черновики в истории, действует редакция 2026-09-29; sha256 — от текста', async () => {
     const documents = await loadCurrentDocuments(db);
     expect([...documents.keys()].sort()).toEqual([...LEGAL_DOCUMENT_TYPES].sort());
-    const offer = await db
+    for (const document of documents.values()) expect(document.version).toBe('2026-09-29');
+    const offers = await db
       .selectFrom('legal_documents')
       .select(['body', 'sha256', 'version'])
       .where('type', '=', 'offer')
-      .executeTakeFirstOrThrow();
-    expect(offer.version).toBe('draft-2026-09-29');
-    expect(offer.sha256).toBe(createHash('sha256').update(offer.body, 'utf8').digest('hex'));
+      .orderBy('effective_from')
+      .execute();
+    expect(offers.map((offer) => offer.version)).toEqual(['draft-2026-09-29', '2026-09-29']);
+    for (const offer of offers) {
+      expect(offer.sha256).toBe(createHash('sha256').update(offer.body, 'utf8').digest('hex'));
+    }
+    // Подписи галочек формы оплаты (`CHECKOUT_CONSENT_TEXTS`) — те же, что в тексте документов.
+    expect(offers[1]?.body).toContain(
+      '«Принимаю условия публичной оферты и соглашаюсь на ежемесячное автоматическое списание оплаты подписки по условиям автоплатежей»',
+    );
 
     const inserted = await db
       .insertInto('legal_documents')

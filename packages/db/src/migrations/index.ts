@@ -15,6 +15,7 @@ import * as m20260929150000 from './20260929150000_billing.ts';
 import * as m20260929160000 from './20260929160000_billing_consents.ts';
 import * as m20260929170000 from './20260929170000_b8_notifications.ts';
 import * as m20260929180000 from './20260929180000_stars_reconcile.ts';
+import * as m20260929190000 from './20260929190000_legal_documents_v1.ts';
 
 /**
  * Явный реестр миграций. Прод-бандл Vite не видит папку на диске, поэтому и kysely-ctl,
@@ -43,4 +44,5 @@ export const migrations: Readonly<Record<string, Migration>> = {
   '20260929160000_billing_consents': m20260929160000,
   '20260929170000_b8_notifications': m20260929170000,
   '20260929180000_stars_reconcile': m20260929180000,
+  '20260929190000_legal_documents_v1': m20260929190000,
 };
