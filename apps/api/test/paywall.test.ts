@@ -1,6 +1,7 @@
 import {
   bearerAuthorization,
   bootstrapResponseSchema,
+  checkoutResponseSchema,
   favoriteCountsSchema,
   paymentRequiredResponseSchema,
   paywallSchema,
@@ -237,6 +238,11 @@ beforeAll(async () => {
     },
     rum: { body: { platform: 'ios', metrics: [{ name: 'LCP', value: 1200 }] } },
     // Форма шторки оплаты (§8.3 п. 1): доступ не нужен — она перед оплатой.
+    // Ссылка на оплату картой (§8.3 п. 3): доступ не нужен; в тесте ЮKassa не настроена.
+    checkout: {
+      withoutAccess: (body) =>
+        expect(checkoutResponseSchema.parse(body)).toEqual({ status: 'unavailable' }),
+    },
     checkoutData: {
       body: {
         email: ' Buyer@Example.com ',
@@ -286,7 +292,8 @@ describe('реестр маршрутов', () => {
     // Маршрут с контрактом вне `routes` (или вовсе без контракта) не попал бы в пробы ниже, и
     // платные данные могли бы уйти мимо теста (§18 п. 8: «ни в одном ответе»). Исключения:
     // HEAD (Fastify добавляет его к GET сам), admin API (свой реестр adminRoutes, проверка —
-    // test/admin/auth.test.ts), маршруты только для тестов (test/helpers.ts) и всё вне /api:
+    // test/admin/auth.test.ts), маршруты только для тестов (test/helpers.ts), вебхуки
+    // провайдеров (не Mini App: IP allowlist, test/billing-webhook.test.ts) и всё вне /api:
     // Caddy наружу отдаёт только /api и /pay, а GET /metrics — внутренний (src/metrics.ts).
     const known = new Set(Object.values(routes).map((route) => `${route.method} ${route.path}`));
     const miniApp = registeredRoutes(ctx.app).filter(
@@ -294,6 +301,7 @@ describe('реестр маршрутов', () => {
         route.method !== 'HEAD' &&
         route.url.startsWith('/api/') &&
         !route.url.startsWith('/api/admin/') &&
+        !route.url.startsWith('/api/webhooks/') &&
         !route.url.startsWith('/api/v1/__test/'),
     );
     expect(miniApp.length).toBeGreaterThanOrEqual(ROUTE_NAMES.length);

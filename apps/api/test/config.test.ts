@@ -38,7 +38,23 @@ describe('loadConfig', () => {
         salt: IMGPROXY_SALT,
         sourcePrefix: 's3://tema-staging-images/',
       },
+      // ЮKassa не задана — оплата картой выключена (этап 5.2).
+      yookassa: null,
     });
+  });
+
+  it('ЮKassa: магазин с ключом и адресом возврата; без ключа — ошибка без значений', () => {
+    expect(
+      loadConfig({
+        ...BASE_ENV,
+        YOOKASSA_SHOP_ID: '123456',
+        YOOKASSA_SECRET_KEY: 'test_secret-value',
+        YOOKASSA_RETURN_URL: 'https://t.me/tema_bot',
+      }).yookassa,
+    ).toMatchObject({ shopId: '123456', returnUrl: 'https://t.me/tema_bot' });
+    expect(() => loadConfig({ ...BASE_ENV, YOOKASSA_SHOP_ID: '123456' })).toThrow(
+      /YOOKASSA_SECRET_KEY/,
+    );
   });
 
   it('imgproxy: ключ и соль — hex, источник — префикс URL со слешем в конце (§5.4)', () => {

@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import {
+  checkoutDataReady,
   type Database,
   enqueueOutbox,
   JOB_QUEUES,
@@ -7,7 +9,7 @@ import {
   type OutboxKind,
   type PgBossSender,
 } from '@tema/db';
-import { resolveAccess } from '@tema/domain';
+import { hasRenewingSubscription, resolveAccess } from '@tema/domain';
 import type { ExternalId } from '@tema/platform';
 import type { Logger } from './logger.ts';
 import { startTrialIfNew } from './trial.ts';
@@ -21,11 +23,23 @@ import { type BotUserProfile, upsertBotUser } from './users.ts';
 /** Ответы на кнопки и команды (§7.2): без учёта — на каждое нажатие свой ответ. */
 export type BotReply = Extract<OutboxKind, 'b2' | 'support' | 'paysupport' | 'terms'>;
 
+/**
+ * Итог кнопки оплаты картой (§7.2, §8.3 п. 3–4): `link` — worker создаст платёж и пришлёт B5,
+ * `b4a` — нужна форма данных для чека, `b2` — подписка с автопродлением уже есть (защита от
+ * двойной оплаты), `disabled` — оплата картой в боте выключена флагом (§8.2), `busy` — кнопку
+ * нажали только что (ссылка уже готовится).
+ */
+export type PayOutcome = 'link' | 'b4a' | 'b2' | 'disabled' | 'busy';
+
 export interface BotActions {
   /** /start: B1 с началом триала, иначе статус (B2) или предложение оплатить (B4). */
   start(profile: BotUserProfile): Promise<void>;
   /** «👤 Профиль» — B2, «🆘 Тех поддержка», /paysupport, /terms. */
   reply(profile: BotUserProfile, reply: BotReply): Promise<void>;
+  /** «Оплата РФ картой» под B4 (§7.2): B5 (через worker), B4a или B2. */
+  payCard(profile: BotUserProfile): Promise<PayOutcome>;
+  /** «🔁 Обновить ссылку» под B5 (§8.3 п. 4): новый платёж вместо прежнего. */
+  payRefresh(profile: BotUserProfile, paymentId: string): Promise<PayOutcome>;
   /** Пользователь заблокировал (`true`) или снова запустил (`false`) бота: `my_chat_member`. */
   setBlocked(externalId: ExternalId, blocked: boolean): Promise<void>;
   /** Вошли в закрытый канал по ссылке бота (`chat_member`, §7.4): отозвать её — `channel.revoke`. */
@@ -60,6 +74,9 @@ export interface BotActionsDeps {
 /** Сколько помнить обработанный апдейт: повторы приходят в первые минуты после рестарта. */
 export const UPDATE_SEEN_TTL_S = 24 * 60 * 60;
 
+/** Кнопки оплаты — не чаще раза в столько секунд на пользователя (§8.3 п. 4: rate limit). */
+export const PAY_BUTTON_COOLDOWN_S = 5;
+
 export function createBotActions(deps: BotActionsDeps): BotActions {
   const { db, boss } = deps;
 
@@ -67,6 +84,86 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
     db
       .transaction()
       .execute((trx) => enqueueOutbox(boss, trx, { user_id: userId, kind, priority: 'reply' }));
+
+  /**
+   * Кнопку оплаты нажали только что — ссылка уже готовится. Valkey недоступен — пропускаем:
+   * второй платёж не страшен, дубль вернётся (§8.3 п. 8).
+   */
+  const payCooldown = async (userId: string): Promise<boolean> => {
+    try {
+      const set = await deps.valkey.set(
+        `pay:button:${userId}`,
+        '1',
+        'EX',
+        PAY_BUTTON_COOLDOWN_S,
+        'NX',
+      );
+      return set === null;
+    } catch (err) {
+      deps.logger.warn({ err }, 'bot: лимит кнопок оплаты недоступен');
+      return false;
+    }
+  };
+
+  /** Проверки кнопки оплаты; `null` — можно создавать платёж. */
+  const payPrecheck = async (userId: string, now: Date): Promise<PayOutcome | null> => {
+    const settings = await db
+      .selectFrom('app_settings')
+      .select('yookassa_enabled_in_bot')
+      .executeTakeFirstOrThrow();
+    if (!settings.yookassa_enabled_in_bot) return 'disabled';
+    const sources = await loadAccessSources(db, userId);
+    if (sources !== undefined && hasRenewingSubscription(sources.subscriptions, now)) {
+      await enqueueReply(userId, 'b2');
+      return 'b2';
+    }
+    if (!(await checkoutDataReady(db, userId))) {
+      await enqueueReply(userId, 'b4a');
+      return 'b4a';
+    }
+    return null;
+  };
+
+  /**
+   * Строка платежа (`creating`, §8.3 п. 2) и задача worker — одной транзакцией: worker создаст
+   * платёж ЮKassa с ключом строки и пришлёт B5. С `supersedes` — прежний платёж получает
+   * `superseded_by` (цепочка для дублей, §8.3 п. 8).
+   */
+  const queueLink = async (userId: string, supersedes?: string) => {
+    await db.transaction().execute(async (trx) => {
+      const plan = await trx
+        .selectFrom('plans')
+        .select('price_rub')
+        .where('is_active', '=', true)
+        .executeTakeFirstOrThrow();
+      const row = await trx
+        .insertInto('payments')
+        .values({
+          user_id: userId,
+          provider: 'yookassa',
+          kind: 'initial',
+          amount: plan.price_rub,
+          currency: 'RUB',
+          status: 'creating',
+          idempotence_key: `bot-${randomUUID()}`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      if (supersedes !== undefined) {
+        await trx
+          .updateTable('payments')
+          .set({ superseded_by: row.id })
+          .where('id', '=', supersedes)
+          .where('superseded_by', 'is', null)
+          .execute();
+      }
+      await boss.send(
+        JOB_QUEUES.yookassaCreateLink,
+        { payment_id: row.id, ...(supersedes === undefined ? {} : { supersedes }) },
+        { db: kyselyJobExecutor(trx) },
+      );
+    });
+  };
 
   return {
     async start(profile) {
@@ -84,6 +181,41 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
     async reply(profile, reply) {
       const user = await upsertBotUser(db, profile, { now: deps.now(), started: false });
       await enqueueReply(user.userId, reply);
+    },
+
+    async payCard(profile) {
+      const now = deps.now();
+      const user = await upsertBotUser(db, profile, { now, started: false });
+      if (await payCooldown(user.userId)) return 'busy';
+      const blocked = await payPrecheck(user.userId, now);
+      if (blocked !== null) return blocked;
+      await queueLink(user.userId);
+      return 'link';
+    },
+
+    async payRefresh(profile, paymentId) {
+      const now = deps.now();
+      const user = await upsertBotUser(db, profile, { now, started: false });
+      if (await payCooldown(user.userId)) return 'busy';
+      const blocked = await payPrecheck(user.userId, now);
+      if (blocked !== null) return blocked;
+      const previous = await db
+        .selectFrom('payments')
+        .select(['id', 'status'])
+        .where('id', '=', paymentId)
+        .where('user_id', '=', user.userId)
+        .where('provider', '=', 'yookassa')
+        .executeTakeFirst();
+      // Прежний платёж уже оплачен — подписка есть, ссылка не нужна (§8.3 п. 4).
+      if (
+        previous !== undefined &&
+        ['succeeded', 'duplicate', 'refunded'].includes(previous.status)
+      ) {
+        await enqueueReply(user.userId, 'b2');
+        return 'b2';
+      }
+      await queueLink(user.userId, previous?.id);
+      return 'link';
     },
 
     async setBlocked(externalId, blocked) {

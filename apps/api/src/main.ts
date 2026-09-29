@@ -1,11 +1,15 @@
 import { createDb } from '@tema/db';
 import { createImgproxySigner } from '@tema/storage';
 import { createTelegramAuth } from '@tema/telegram';
+import { createYooKassaClient, yookassaProvider } from '@tema/yookassa';
 import { PgBoss } from 'pg-boss';
 import { createAdminDeps } from './admin/deps.ts';
 import { type App, buildApp } from './app.ts';
 import { pgBossAvatarJobs } from './avatars.ts';
+import type { BillingDeps } from './billing/deps.ts';
+import { payLinkKey } from './billing/pay-link.ts';
 import { type ApiConfig, loadConfig } from './config.ts';
+import { pgBossJobs } from './jobs.ts';
 import { createLogger } from './logger.ts';
 import { closeValkey, createValkey } from './valkey.ts';
 
@@ -62,6 +66,22 @@ async function closeDeps(): Promise<void> {
   ]);
 }
 
+// Оплата (§8.3, этап 5.2): ЮKassa — если заданы ключи магазина.
+const billing: BillingDeps = {
+  jobs: pgBossJobs(boss),
+  yookassa:
+    config.yookassa === null
+      ? null
+      : {
+          provider: yookassaProvider({
+            client: createYooKassaClient(config.yookassa),
+            receipt: config.yookassa.receipt,
+          }),
+          returnUrl: config.yookassa.returnUrl,
+        },
+  payLinkKey: payLinkKey(config.botToken),
+};
+
 let app: App;
 try {
   await boss.start();
@@ -75,6 +95,7 @@ try {
     logger,
     imgproxy,
     avatars: pgBossAvatarJobs(boss),
+    billing,
     sessionTtlSeconds: config.sessionTtlSeconds,
     bootstrapRateLimitPerMin: config.bootstrapRateLimitPerMin,
     trustProxy: config.trustProxy,

@@ -282,10 +282,54 @@ describe('виды сообщений', () => {
       .execute();
     await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
     const sheet = 'https://app.staging.example.ru/home?v=build-7&sheet=payment';
+    // Карта — в чат: B5 или B4a (этап 5.2); звёзды — пока шторка Mini App (счёт — этап 5.4).
     expect(bot.calls[1]?.payload.reply_markup).toEqual({
       inline_keyboard: [
-        [{ text: 'Оплата РФ картой 🇷🇺', web_app: { url: sheet } }],
+        [{ text: 'Оплата РФ картой 🇷🇺', callback_data: 'pay_card' }],
         [{ text: 'Оплата звёздами ⭐', web_app: { url: sheet } }],
+      ],
+    });
+  });
+
+  it('B4a — форма в шторке оплаты; B5 — ссылка текстом [9289] и «Обновить ссылку» с платежом', async () => {
+    const user = await createTestUser(testDb.db);
+    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4a', priority: 'reply' }, first);
+    expect(String(bot.calls[0]?.payload.text)).toContain('<b>Заполните данные для чека</b>');
+    expect(bot.calls[0]?.payload.reply_markup).toEqual({
+      inline_keyboard: [
+        [
+          {
+            text: 'Заполнить данные 🧾',
+            web_app: { url: 'https://app.staging.example.ru/home?v=build-7&sheet=payment' },
+          },
+        ],
+      ],
+    });
+
+    const payUrl = 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=2e5f-abc';
+    const paymentId = '0192f000-0000-7000-8000-0000000000b5';
+    await runOutboxDispatch(
+      ctx(),
+      {
+        user_id: user.userId,
+        kind: 'b5',
+        priority: 'reply',
+        pay_url: payUrl,
+        payment_id: paymentId,
+      },
+      first,
+    );
+    expect(bot.calls[1]?.payload.text).toBe(
+      [
+        '🔗 Ссылка для оплаты доступна ниже 🇷🇺 👇',
+        payUrl,
+        '',
+        '<blockquote expandable>Данная ссылка действительна в течение 10 минут. Ваш доступ к базе придет в бот после оплаты. Доступ приходит сразу, в случае задержки напишите в поддержку @noobmaster_rus</blockquote>',
+      ].join('\n'),
+    );
+    expect(bot.calls[1]?.payload.reply_markup).toEqual({
+      inline_keyboard: [
+        [{ text: '🔁 Обновить ссылку', callback_data: `pay_refresh:${paymentId}` }],
       ],
     });
   });

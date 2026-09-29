@@ -10,6 +10,7 @@ import { registerChannel } from './jobs/channel.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
 import { registerOutboxDispatch } from './jobs/outbox-dispatch.ts';
+import { registerYooKassa } from './jobs/yookassa.ts';
 import type { Logger } from './logger.ts';
 import type { WorkerTelegram } from './telegram.ts';
 import type { Valkey } from './valkey.ts';
@@ -34,7 +35,8 @@ export interface JobDeps {
  *   `fx.fetch` (1.5);
  * - этап 4: `bot.profile_sync` (4.1), `access.recompute` (4.3), `channel.invite`,
  *   `channel.kick` и `channel.revoke` (4.5), `outbox.dispatch` и `bot.faq` (4.6);
- * - этап 5: `yookassa.process_event`, `yookassa.reconcile_pending`, `yookassa.reconcile_daily` (5.2),
+ * - этап 5: `yookassa.create_link`, `yookassa.process_event`, `yookassa.reconcile_pending`,
+ *   `yookassa.reconcile_daily` (5.2),
  *   `billing.charge_due`, `billing.dunning` (5.3), `stars.reconcile` (5.4);
  * - этап 3.7: `avatars.fetch` — фото профиля Telegram в S3, `avatars.cleanup` — прежние фото
  *   из S3 (решение заказчика 28.09.2026).
@@ -53,4 +55,5 @@ export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   // Очереди канала — до access.recompute: он ставит в них задачи.
   await registerChannel(boss, deps);
   await registerAccessRecompute(boss, deps);
+  await registerYooKassa(boss, deps);
 }

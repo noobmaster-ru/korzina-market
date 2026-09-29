@@ -1,6 +1,7 @@
 import { type ExternalId, toExternalId } from '@tema/platform';
 import type { ImgproxyConfig, S3Config } from '@tema/storage';
 import { parseApiRoots } from '@tema/telegram';
+import { type YooKassaConfig, yookassaConfigFromEnv } from '@tema/yookassa';
 import { z } from 'zod';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -211,6 +212,11 @@ export interface WorkerConfig {
   channel?: ChannelConfig | undefined;
   /** Почему `channel` нет — для предупреждения при старте. */
   channelDisabledReason?: string;
+  /**
+   * ЮKassa (§8.3, этап 5.2): ссылки в боте, уведомления, сверки. `undefined` — не задан
+   * YOOKASSA_SHOP_ID: обработчики не регистрируются, задачи ждут в очереди.
+   */
+  yookassa?: YooKassaConfig | undefined;
 }
 
 /**
@@ -296,6 +302,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     telegram !== undefined && data.TG_CHANNEL_ID !== undefined
       ? { chatId: toExternalId(data.TG_CHANNEL_ID) }
       : undefined;
+  let yookassa: YooKassaConfig | null;
+  try {
+    yookassa = yookassaConfigFromEnv(env);
+  } catch (error) {
+    // Текст ошибки — без значений (ключ магазина).
+    throw new Error(`Некорректное окружение apps/worker:\n${(error as Error).message}`);
+  }
   return {
     databaseUrl: data.DATABASE_URL,
     logLevel: data.LOG_LEVEL,
@@ -311,5 +324,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     ...(channel === undefined
       ? { channelDisabledReason: `не задан ${channelMissing.join(', ')}` }
       : {}),
+    ...(yookassa === null ? {} : { yookassa }),
   };
 }

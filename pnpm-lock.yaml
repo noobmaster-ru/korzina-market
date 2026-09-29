@@ -358,6 +358,9 @@ importers:
       '@tema/telegram':
         specifier: workspace:*
         version: link:../../packages/telegram
+      '@tema/yookassa':
+        specifier: workspace:*
+        version: link:../../packages/yookassa
       '@tma.js/init-data-node':
         specifier: 'catalog:'
         version: 2.0.8(typescript@7.0.2)
@@ -567,6 +570,9 @@ importers:
       '@tema/telegram':
         specifier: workspace:*
         version: link:../../packages/telegram
+      '@tema/yookassa':
+        specifier: workspace:*
+        version: link:../../packages/yookassa
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20

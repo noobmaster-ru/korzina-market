@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { type YooKassaConfig, yookassaConfigFromEnv } from '@tema/yookassa';
 import { z } from 'zod';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -105,6 +106,8 @@ export interface ApiConfig {
   readonly trustProxy: readonly string[];
   /** Подпись URL imgproxy (§5.4): `createImgproxySigner` из @tema/storage. */
   readonly imgproxy: { readonly key: string; readonly salt: string; readonly sourcePrefix: string };
+  /** ЮKassa (§8.3, этап 5.2): `null` — не настроена, оплата картой недоступна. */
+  readonly yookassa: YooKassaConfig | null;
 }
 
 /**
@@ -139,6 +142,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
       salt: data.IMGPROXY_SALT,
       sourcePrefix: data.IMG_SOURCE_PREFIX,
     },
+    yookassa: yookassaConfigFromEnv(env),
   };
 }
 

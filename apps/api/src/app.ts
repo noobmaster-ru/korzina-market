@@ -19,6 +19,7 @@ import type { AdminDeps } from './admin/context.ts';
 import { adminRoutes } from './admin/routes.ts';
 import { createSessionHook, routeFromContract } from './auth.ts';
 import type { AvatarJobs } from './avatars.ts';
+import type { BillingDeps } from './billing/deps.ts';
 import { billingRoutes } from './billing/routes.ts';
 import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
@@ -77,6 +78,8 @@ export interface AppDeps {
   readonly avatars?: AvatarJobs;
   /** Метрики Prometheus (src/metrics.ts); нет — свой реестр у приложения. */
   readonly metrics?: AppMetrics;
+  /** Оплата (src/billing/deps.ts); нет — ссылка на оплату и вебхуки недоступны. */
+  readonly billing?: BillingDeps;
 }
 
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
@@ -93,6 +96,8 @@ export interface RouteContext {
   readonly avatars: AvatarJobs | null;
   /** Метрики Prometheus: RUM (§5.3) и то, что отдаёт `GET /metrics`. */
   readonly metrics: AppMetrics;
+  /** Оплата (`AppDeps.billing`); `null` — не настроена. */
+  readonly billing: BillingDeps | null;
   readonly healthTimeoutMs: number;
   /** Лимит bootstrap в минуту на личность платформы (src/routes/bootstrap.ts). */
   readonly bootstrapRateLimitPerMin: number;
@@ -190,6 +195,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     imgproxy: deps.imgproxy,
     admin: deps.admin ?? null,
     avatars: deps.avatars ?? null,
+    billing: deps.billing ?? null,
     metrics: deps.metrics ?? createMetrics(),
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
     bootstrapRateLimitPerMin: deps.bootstrapRateLimitPerMin ?? BOOTSTRAP_RATE_LIMIT_PER_MIN,

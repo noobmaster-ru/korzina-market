@@ -45,3 +45,36 @@ export const checkoutDataRoute = defineRoute({
     response: { 200: paywallSchema, ...sessionErrorResponses },
   },
 });
+
+/**
+ * Итог запроса ссылки на оплату картой (§6.2 «Шторка оплаты», §8.3 п. 3):
+ * - `ready` — `url` редиректора `/pay/checkout?t=…` (одноразовый токен); шторка держит его
+ *   заранее и открывает синхронно по тапу — окно жеста у `openLink` (§5.2);
+ * - `form_required` — нет email или согласий: сначала форма (`checkout-data`);
+ * - `already_subscribed` — есть подписка с автопродлением: вторая оплата была бы дублем (§7.2);
+ * - `unavailable` — оплата картой в Mini App выключена флагом (§8.2) или не настроена.
+ */
+export const checkoutResponseSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('ready'),
+    /** Путь на том же origin: `/pay/checkout?t=…`. */
+    url: z.string().startsWith('/pay/checkout?t='),
+    /** Когда токен перестанет действовать: шторка возьмёт новый заранее. */
+    expires_at: z.iso.datetime({ offset: true }),
+  }),
+  z.object({ status: z.literal('form_required') }),
+  z.object({ status: z.literal('already_subscribed') }),
+  z.object({ status: z.literal('unavailable') }),
+]);
+export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
+/** `POST /v1/billing/checkout`: ссылка на оплату картой для шторки (платёж создаст `/pay`). */
+export const checkoutRoute = defineRoute({
+  method: 'POST',
+  path: '/api/v1/billing/checkout',
+  auth: 'session',
+  requiresAccess: false,
+  schema: {
+    response: { 200: checkoutResponseSchema, ...sessionErrorResponses },
+  },
+});

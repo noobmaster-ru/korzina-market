@@ -4,6 +4,7 @@ import {
   type BillingSubscription,
   billingStatus,
   decideSucceededPayment,
+  hasRenewingSubscription,
   PaymentDataError,
   type PaymentDecisionInput,
   periodEndAfterRefund,
@@ -360,5 +361,23 @@ describe('billingStatus: одна функция для B2 и «Настроек
     const status = billingStatus({ trialEndsAt: null, subscriptions: [extra, main] }, NOW);
     expect(status.subscription?.id).toBe('sub-1');
     expect(status.until).toEqual(at('2026-12-01T00:00:00Z'));
+  });
+});
+
+describe('hasRenewingSubscription (§7.2: кнопка оплаты при автопродлении → B2)', () => {
+  it('живая с автопродлением — да; без автопродления, истёкшая, отжившая — нет', () => {
+    expect(hasRenewingSubscription([subscription()], NOW)).toBe(true);
+    expect(hasRenewingSubscription([subscription({ autoRenew: false })], NOW)).toBe(false);
+    expect(
+      hasRenewingSubscription([subscription({ status: 'expired', autoRenew: false })], NOW),
+    ).toBe(false);
+    // Запас на продление кончился, подписку ещё не перевели в expired.
+    expect(
+      hasRenewingSubscription(
+        [subscription({ currentPeriodEnd: at('2026-09-27T00:00:00Z') })],
+        NOW,
+      ),
+    ).toBe(false);
+    expect(hasRenewingSubscription([], NOW)).toBe(false);
   });
 });

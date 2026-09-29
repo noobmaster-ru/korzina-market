@@ -47,6 +47,7 @@ export {
   billingStatus,
   type DuplicatePolicy,
   decideSucceededPayment,
+  hasRenewingSubscription,
   PaymentDataError,
   type PaymentDecision,
   type PaymentDecisionInput,

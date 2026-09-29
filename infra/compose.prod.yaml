@@ -65,11 +65,24 @@ x-env-s3: &env-s3
   S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
   S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
 
+# ЮKassa (§8.3, этап 5.2): api создаёт платёж по ссылке редиректора /pay и принимает вебхуки,
+# worker — ссылки в боте, уведомления, сверки. Ключи магазина — в infra/secrets/<env>.env.
+# Пусто — оплата картой выключена: ссылки недоступны, задачи ЮKassa ждут в очереди.
+x-env-yookassa: &env-yookassa
+  YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+  YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+  # Куда ЮKassa вернёт после оплаты — чат с ботом этого окружения (https://t.me/<бот>).
+  YOOKASSA_RETURN_URL: ${YOOKASSA_RETURN_URL:-}
+  # Параметры чека 54-ФЗ до реквизитов юрлица (§19 п. 2, этап 7.5): без НДС, услуга, полный расчёт.
+  YOOKASSA_VAT_CODE: ${YOOKASSA_VAT_CODE:-1}
+  YOOKASSA_PAYMENT_SUBJECT: ${YOOKASSA_PAYMENT_SUBJECT:-service}
+  YOOKASSA_PAYMENT_MODE: ${YOOKASSA_PAYMENT_MODE:-full_payment}
+
 x-api: &api
   <<: *node-hardening
   image: ${REGISTRY:?}/api:${TAG:?}
   environment:
-    <<: [*env-core, *env-telegram, *env-images, *env-s3]
+    <<: [*env-core, *env-telegram, *env-images, *env-s3, *env-yookassa]
     API_HOST: 0.0.0.0
     API_PORT: '3000'
     INIT_DATA_MAX_AGE_S: ${INIT_DATA_MAX_AGE_S:-86400}
@@ -189,7 +202,7 @@ services:
     <<: *node-hardening
     image: ${REGISTRY:?}/worker:${TAG:?}
     environment:
-      <<: [*env-core, *env-telegram, *env-images, *env-s3]
+      <<: [*env-core, *env-telegram, *env-images, *env-s3, *env-yookassa]
       # Профиль бота в Telegram (описание, команды, кнопка меню с ?v=<build>) выставляет worker
       # при старте каждого релиза (§5.2, §7.1, bot.profile_sync). Только здесь: у локального
       # worker с токеном staging-бота флага нет.

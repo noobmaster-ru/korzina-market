@@ -64,6 +64,10 @@ describe('startWorker', () => {
       'fx.fetch',
       'images.process',
       'outbox.dispatch',
+      'yookassa.create_link',
+      'yookassa.process_event',
+      'yookassa.reconcile_daily',
+      'yookassa.reconcile_pending',
     ]);
 
     // Задача «в работе» в момент остановки: graceful stop должен её дождаться.

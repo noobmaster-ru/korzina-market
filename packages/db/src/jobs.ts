@@ -46,6 +46,17 @@ export const JOB_QUEUES = {
   channelKick: 'channel.kick',
   /** Вход по ссылке бота (апдейт `chat_member`): отметить вход и сразу отозвать ссылку (§7.4). */
   channelRevoke: 'channel.revoke',
+  /**
+   * Ссылка на оплату в боте (§7.2 B5, §8.3 п. 3–4; этап 5.2): бот записал строку `payments`,
+   * worker создаёт платёж ЮKassa и ставит B5. «🔁 Обновить ссылку» — с `supersedes`.
+   */
+  yookassaCreateLink: 'yookassa.create_link',
+  /** Уведомление ЮKassa (§8.3 п. 6): API записал `webhook_events`, worker делает GET и applyPayment. */
+  yookassaProcessEvent: 'yookassa.process_event',
+  /** Сверка раз в 2 минуты: платежи `creating`/`pending` младше 70 минут (§8.3 п. 7). */
+  yookassaReconcilePending: 'yookassa.reconcile_pending',
+  /** Сверка раз в сутки: список платежей ЮKassa ↔ `metadata.payment_row_id` (§8.3 п. 7). */
+  yookassaReconcileDaily: 'yookassa.reconcile_daily',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -151,6 +162,8 @@ export const OUTBOX_KINDS = [
   'b2',
   'b3',
   'b4',
+  'b4a',
+  'b5',
   'b6',
   'invite',
   'support',
@@ -187,6 +200,9 @@ export interface OutboxDispatchJob {
   readonly covers?: readonly { readonly kind: NotificationKind; readonly ref: string }[];
   /** `invite`, `b6`: одноразовая ссылка в канал (§7.4). У B6 без ссылки — нет. */
   readonly invite_link?: string;
+  /** `b5`: ссылка на оплату (`confirmation_url` ЮKassa) и платёж для «🔁 Обновить ссылку». */
+  readonly pay_url?: string;
+  readonly payment_id?: string;
 }
 
 /**
@@ -255,6 +271,22 @@ export interface ChannelInviteJob {
 /** `channel.kick`: кого удалить из канала, если доступа нет. */
 export interface ChannelKickJob {
   readonly user_id: string;
+}
+
+// ─── Платежи ЮKassa (§8.3, этап 5.2) ───────────────────────────────────────
+
+/**
+ * `yookassa.create_link`: строка `payments` (`creating`), записанная ботом. С `supersedes` —
+ * «🔁 Обновить ссылку»: сначала спросить прежний платёж, вдруг он уже оплачен (§8.3 п. 4).
+ */
+export interface YookassaCreateLinkJob {
+  readonly payment_id: string;
+  readonly supersedes?: string;
+}
+
+/** `yookassa.process_event`: строка `webhook_events`. */
+export interface YookassaProcessEventJob {
+  readonly event_id: string;
 }
 
 /** `channel.revoke`: вход по ссылке бота — канал, ссылка и Telegram id вошедшего. */

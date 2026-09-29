@@ -32,6 +32,8 @@ const jobSchema = z.object({
   notification: notificationSchema.optional(),
   covers: z.array(notificationSchema).optional(),
   invite_link: z.url().optional(),
+  pay_url: z.url().optional(),
+  payment_id: z.uuid().optional(),
 });
 
 export interface OutboxContext {

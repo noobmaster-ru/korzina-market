@@ -5,8 +5,10 @@ import {
   type BotBannerKey,
   type BotTextKey,
   type BotTextVars,
+  checkoutFormKeyboard,
   mainKeyboard,
   paymentKeyboard,
+  refreshLinkKeyboard,
   renderBotText,
   SUPPORT_FALLBACK,
 } from '@tema/telegram';
@@ -167,6 +169,26 @@ export async function renderOutboxMessage(
         'b4',
         { PRICE: formatPlanPrice(plan.price_rub, plan.period_label), ...counts },
         { ...(keyboard === undefined ? {} : { keyboard }), banner: 'b4' },
+      );
+    }
+    case 'b4a':
+      // Данных для чека нет (§7.2, 54-ФЗ): форма — в шторке оплаты Mini App.
+      return render(
+        ctx,
+        'b4a',
+        {},
+        { keyboard: checkoutFormKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl) },
+      );
+    case 'b5': {
+      // Ссылка на оплату текстом [9289] и «🔁 Обновить ссылку» с этим платежом (§8.3 п. 3–4).
+      if (job.pay_url === undefined || job.payment_id === undefined) {
+        throw new Error('b5 без ссылки или платежа');
+      }
+      return render(
+        ctx,
+        'b5',
+        { PAY_URL: job.pay_url, ...(await supportVars(ctx.db)) },
+        { keyboard: refreshLinkKeyboard((key) => ctx.texts.text(key), job.payment_id) },
       );
     }
     case 'b6': {

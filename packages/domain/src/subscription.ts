@@ -43,6 +43,22 @@ function periodEnd(start: Date, providerEnd: Date | null, days: number): Date {
     : addDays(start, days);
 }
 
+/**
+ * Есть живая подписка с автопродлением: новая первая оплата была бы дублем (§8.3 п. 8), поэтому
+ * кнопки оплаты вместо ссылки отвечают статусом (§7.2: «Любая кнопка оплаты… → B2»).
+ */
+export function hasRenewingSubscription(
+  subscriptions: readonly SubscriptionAccessSource[],
+  now: Date,
+): boolean {
+  return subscriptions.some(
+    (subscription) =>
+      subscription.autoRenew &&
+      subscription.status !== 'expired' &&
+      !subscriptionLapsed(subscription, now),
+  );
+}
+
 // ─── Успешный платёж (§8.3 п. 5, п. 8; §8.1 «Конфликт провайдеров») ─────────
 
 export interface SucceededPayment {

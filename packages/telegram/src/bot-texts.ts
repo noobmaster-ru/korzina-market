@@ -9,7 +9,8 @@ import { checkTelegramHtml, escapeHtml, type HtmlIssue } from './html.ts';
 // 29.09.2026 по конфликтам (#1–#4); где у конкурента текста нет — наши заглушки (B1, статус
 // в триале, без доступа, без автопродления и при неудачном списании, инвайт отдельным
 // сообщением, B6 без ссылки, ответы поддержки, /paysupport, /terms, короткое описание, подписи
-// команд). B2 оплаченной подписки и B6 — 9291 и 9290 (этап 5.1); B4a, B5, B8 — этапы 5.2–5.3.
+// команд, B4a). B2 оплаченной подписки и B6 — 9291 и 9290 (этап 5.1), B5 — 9289 с нашей концовкой
+// цитаты (конфликт #6, этап 5.2); B8 — этап 5.3.
 
 /** `html` — HTML Telegram (`parse_mode=HTML`); `plain` — как есть (кнопки, профиль, команды). */
 export type BotTextFormat = 'html' | 'plain';
@@ -61,6 +62,10 @@ export const BOT_PLACEHOLDERS = {
   INVITE_URL: {
     description: 'одноразовая ссылка в канал',
     sample: `https://t.me/+${'x'.repeat(22)}`,
+  },
+  PAY_URL: {
+    description: 'ссылка на оплату ЮKassa (confirmation_url)',
+    sample: `https://yoomoney.ru/checkout/payments/v2/contract?orderId=${'x'.repeat(40)}`,
   },
 } as const satisfies Record<string, { readonly description: string; readonly sample: string }>;
 export type BotPlaceholder = keyof typeof BOT_PLACEHOLDERS;
@@ -227,6 +232,33 @@ export const BOT_TEXTS = {
       'Выбери способ оплаты 👇',
     ].join('\n'),
   },
+  b4a: {
+    group: 'messages',
+    title:
+      'B4a — «Оплата РФ картой», но нет email или согласий: форма в шторке оплаты Mini App (заглушка; §7.2, 54-ФЗ). Кнопка «Заполнить данные».',
+    format: 'html',
+    maxLength: 4096,
+    placeholders: [],
+    default: [
+      '🧾 <b>Заполните данные для чека</b>',
+      '',
+      'Чек об оплате приходит на email. Укажите его и подтвердите согласия в приложении — кнопка ниже 👇',
+    ].join('\n'),
+  },
+  b5: {
+    group: 'messages',
+    title:
+      'B5 — ссылка на оплату картой (9289): ссылка текстом, цитата о 10 минутах. Кнопка «Обновить ссылку».',
+    format: 'html',
+    maxLength: 4096,
+    placeholders: ['PAY_URL', 'SUPPORT'],
+    default: [
+      '🔗 Ссылка для оплаты доступна ниже 🇷🇺 👇',
+      '{PAY_URL}',
+      '',
+      '<blockquote expandable>Данная ссылка действительна в течение 10 минут. Ваш доступ к базе придет в бот после оплаты. Доступ приходит сразу, в случае задержки напишите в поддержку {SUPPORT}</blockquote>',
+    ].join('\n'),
+  },
   b6: {
     group: 'messages',
     title: `B6 — оплата прошла, человека нет в канале: ссылка внутри (9290). ${MAIN_KEYBOARD}`,
@@ -344,6 +376,23 @@ export const BOT_TEXTS = {
     maxLength: 64,
     placeholders: [],
     default: 'Оплата РФ картой 🇷🇺',
+  },
+  'button.fill_checkout': {
+    group: 'buttons',
+    title:
+      'Кнопка под B4a: открывает шторку оплаты в Mini App с формой данных для чека (заглушка).',
+    format: 'plain',
+    maxLength: 64,
+    placeholders: [],
+    default: 'Заполнить данные 🧾',
+  },
+  'button.refresh_link': {
+    group: 'buttons',
+    title: 'Кнопка под B5 (9289): новая ссылка на оплату.',
+    format: 'plain',
+    maxLength: 64,
+    placeholders: [],
+    default: '🔁 Обновить ссылку',
   },
   'button.pay_stars': {
     group: 'buttons',

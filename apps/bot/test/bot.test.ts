@@ -98,6 +98,32 @@ describe('сценарии (§7.2): бот меняет данные и став
     ]);
   });
 
+  it('кнопки оплаты (этап 5.2): карта и «Обновить ссылку» — действие, подсказка — если выключено или уже готовится', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
+    const paymentId = '0192f000-0000-7000-8000-00000000abcd';
+    await bot.handleUpdate(callbackUpdate('pay_card'));
+    await bot.handleUpdate(callbackUpdate(`pay_refresh:${paymentId}`));
+    await bot.handleUpdate(callbackUpdate('pay_refresh:не-id'));
+    actions.payOutcome = 'disabled';
+    await bot.handleUpdate(callbackUpdate('pay_card'));
+    actions.payOutcome = 'busy';
+    await bot.handleUpdate(callbackUpdate(`pay_refresh:${paymentId}`));
+    expect(actions.payments).toEqual([
+      { profile: PROFILE_42, refresh: null },
+      { profile: PROFILE_42, refresh: paymentId },
+      { profile: PROFILE_42, refresh: null },
+      { profile: PROFILE_42, refresh: paymentId },
+    ]);
+    expect(calls.map((call) => [call.method, call.payload.text ?? null])).toEqual([
+      ['answerCallbackQuery', null],
+      ['answerCallbackQuery', null],
+      ['answerCallbackQuery', null],
+      ['answerCallbackQuery', 'Оплата картой временно недоступна'],
+      ['answerCallbackQuery', 'Ссылка уже готовится…'],
+    ]);
+  });
+
   it('my_chat_member в личном чате: kicked — блокировка, member — снята; канал — не про это', async () => {
     const actions = recordingActions();
     const { bot } = offlineBot(actions);

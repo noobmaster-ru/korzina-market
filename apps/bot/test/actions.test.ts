@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { JOB_QUEUES } from '@tema/db';
+import { JOB_QUEUES, loadCurrentDocuments } from '@tema/db';
 import { createTestDatabase, type TestDatabase } from '@tema/db/testing';
 import { Redis } from 'iovalkey';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -291,5 +291,164 @@ describe('seen', () => {
         msg: 'bot: дедупликация апдейтов недоступна',
       }),
     ]);
+  });
+});
+
+describe('кнопки оплаты картой (§7.2, §8.3 п. 3–4; этап 5.2)', () => {
+  async function newUser(): Promise<{ externalId: number; userId: string }> {
+    nextId += 1;
+    now = NOW;
+    await actions.reply(profile(nextId), 'support');
+    return { externalId: nextId, userId: await userIdOf(nextId) };
+  }
+
+  async function fillCheckoutData(userId: string) {
+    await testDb.db
+      .updateTable('users')
+      .set({ email: 'buyer@example.com' })
+      .where('id', '=', userId)
+      .execute();
+    const documents = await loadCurrentDocuments(testDb.db);
+    for (const [type, document] of [
+      ['offer', 'offer'],
+      ['autopay', 'autopay_terms'],
+      ['pd_processing', 'pd_consent'],
+    ] as const) {
+      await testDb.db
+        .insertInto('consents')
+        .values({
+          user_id: userId,
+          type,
+          document_id: documents.get(document)?.id ?? '',
+          text_sha256: 'a'.repeat(64),
+          channel: 'miniapp',
+        })
+        .execute();
+    }
+  }
+
+  const setCardInBot = (enabled: boolean) =>
+    testDb.db.updateTable('app_settings').set({ yookassa_enabled_in_bot: enabled }).execute();
+  const releaseCooldown = (userId: string) => valkey.del(`pay:button:${userId}`);
+  const linkJobs = async (userId: string) => {
+    const rows = await testDb.db
+      .selectFrom('payments')
+      .select('id')
+      .where('user_id', '=', userId)
+      .execute();
+    const ids = new Set(rows.map((row) => row.id));
+    return (await fake.jobs(JOB_QUEUES.yookassaCreateLink))
+      .map((job) => job.data)
+      .filter((data) => ids.has(String(data.payment_id)));
+  };
+
+  it('флаг выключен — disabled, ни ответа, ни платежа', async () => {
+    const { externalId, userId } = await newUser();
+    await setCardInBot(false);
+    expect(await actions.payCard(profile(externalId))).toBe('disabled');
+    expect(await linkJobs(userId)).toEqual([]);
+    expect((await outboxOf(userId)).map((job) => job.kind)).toEqual(['support']);
+  });
+
+  it('нет email или согласий — B4a; есть — строка creating и задача worker, B5 пришлёт он', async () => {
+    const { externalId, userId } = await newUser();
+    await setCardInBot(true);
+    expect(await actions.payCard(profile(externalId))).toBe('b4a');
+    expect((await outboxOf(userId)).at(-1)).toEqual({
+      kind: 'b4a',
+      priority: 'reply',
+      notification: undefined,
+    });
+
+    await fillCheckoutData(userId);
+    await releaseCooldown(userId);
+    expect(await actions.payCard(profile(externalId))).toBe('link');
+    const [payment] = await testDb.db
+      .selectFrom('payments')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .execute();
+    expect(payment).toMatchObject({
+      provider: 'yookassa',
+      kind: 'initial',
+      amount: 49_900,
+      currency: 'RUB',
+      status: 'creating',
+      provider_payment_id: null,
+    });
+    expect(payment?.idempotence_key).toMatch(/^bot-[0-9a-f-]{36}$/);
+    expect(await linkJobs(userId)).toEqual([{ payment_id: payment?.id }]);
+  });
+
+  it('двойное нажатие — busy, второго платежа нет', async () => {
+    const { externalId, userId } = await newUser();
+    await setCardInBot(true);
+    await fillCheckoutData(userId);
+    expect(await actions.payCard(profile(externalId))).toBe('link');
+    expect(await actions.payCard(profile(externalId))).toBe('busy');
+    expect(await linkJobs(userId)).toHaveLength(1);
+  });
+
+  it('подписка с автопродлением — B2 вместо ссылки (защита от двойной оплаты)', async () => {
+    const { externalId, userId } = await newUser();
+    await setCardInBot(true);
+    await fillCheckoutData(userId);
+    const plan = await testDb.db
+      .selectFrom('plans')
+      .select('id')
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow();
+    await testDb.db
+      .insertInto('subscriptions')
+      .values({
+        user_id: userId,
+        plan_id: plan.id,
+        provider: 'stars',
+        auto_renew: true,
+        current_period_start: NOW,
+        current_period_end: new Date(NOW.getTime() + 30 * 86_400_000),
+        price_amount: 299,
+        price_currency: 'XTR',
+        period_days: 30,
+      })
+      .execute();
+    expect(await actions.payCard(profile(externalId))).toBe('b2');
+    expect((await outboxOf(userId)).at(-1)?.kind).toBe('b2');
+    expect(await linkJobs(userId)).toEqual([]);
+  });
+
+  it('«Обновить ссылку»: новая строка, прежняя — в цепочке (superseded_by); прежняя оплачена — B2', async () => {
+    const { externalId, userId } = await newUser();
+    await setCardInBot(true);
+    await fillCheckoutData(userId);
+    await actions.payCard(profile(externalId));
+    const [first] = await testDb.db
+      .selectFrom('payments')
+      .select('id')
+      .where('user_id', '=', userId)
+      .execute();
+    await releaseCooldown(userId);
+    expect(await actions.payRefresh(profile(externalId), first?.id ?? '')).toBe('link');
+    const rows = await testDb.db
+      .selectFrom('payments')
+      .select(['id', 'superseded_by'])
+      .where('user_id', '=', userId)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    const second = rows.find((row) => row.id !== first?.id);
+    expect(rows.find((row) => row.id === first?.id)?.superseded_by).toBe(second?.id);
+    expect(await linkJobs(userId)).toContainEqual({
+      payment_id: second?.id,
+      supersedes: first?.id,
+    });
+
+    await testDb.db
+      .updateTable('payments')
+      .set({ status: 'succeeded', paid_at: NOW })
+      .where('id', '=', second?.id ?? '')
+      .execute();
+    await releaseCooldown(userId);
+    expect(await actions.payRefresh(profile(externalId), second?.id ?? '')).toBe('b2');
   });
 });

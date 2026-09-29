@@ -1,10 +1,10 @@
 import { sequentialize } from '@grammyjs/runner';
 import { type ExternalId, toExternalId } from '@tema/platform';
-import { BOT_CALLBACKS } from '@tema/telegram';
+import { BOT_CALLBACKS, parsePayRefresh } from '@tema/telegram';
 import { isMemberStatus } from '@tema/telegram/bot-api';
 import { type ApiClientOptions, Bot, type Context } from 'grammy';
 import type { ChatMember, User, UserFromGetMe } from 'grammy/types';
-import type { BotActions } from './actions.ts';
+import type { BotActions, PayOutcome } from './actions.ts';
 import type { Logger } from './logger.ts';
 import { createRetryTransformer } from './transformers.ts';
 import type { BotUserProfile } from './users.ts';
@@ -28,6 +28,19 @@ export const ALLOWED_UPDATES = [
  * очереди, поэтому двойной `/start` не запустит два триала параллельно. Апдейты без чата
  * (например, `pre_checkout_query`) не упорядочиваем: от них защищает advisory lock (§8.4).
  */
+/**
+ * Подсказка на кнопке оплаты (всплывает над чатом): оплата выключена флагом или ссылку уже
+ * готовят (двойное нажатие). Наши заглушки (TEXTS.md, «Наши тексты бота»).
+ */
+export const PAY_ANSWERS = {
+  disabled: 'Оплата картой временно недоступна',
+  busy: 'Ссылка уже готовится…',
+} as const;
+
+function payAnswer(outcome: PayOutcome): { text?: string } {
+  return outcome === 'disabled' || outcome === 'busy' ? { text: PAY_ANSWERS[outcome] } : {};
+}
+
 export function sequentializeKey(ctx: Context): string | undefined {
   return ctx.chat === undefined ? undefined : String(ctx.chat.id);
 }
@@ -107,6 +120,21 @@ export function createBot(options: CreateBotOptions): Bot {
   direct.callbackQuery(BOT_CALLBACKS.support, async (ctx) => {
     await ctx.answerCallbackQuery();
     await actions.reply(profileOf(ctx.from), 'support');
+  });
+  // Оплата картой (§7.2, §8.3 п. 3–4): B5 пришлёт worker, B4a и B2 — outbox; ответ на кнопку —
+  // после проверки, чтобы подсказать, если оплата выключена или ссылка уже готовится.
+  direct.callbackQuery(BOT_CALLBACKS.payCard, async (ctx) => {
+    const outcome = await actions.payCard(profileOf(ctx.from));
+    await ctx.answerCallbackQuery(payAnswer(outcome));
+  });
+  direct.callbackQuery(new RegExp(`^${BOT_CALLBACKS.payRefresh}:`), async (ctx) => {
+    const paymentId = parsePayRefresh(ctx.callbackQuery.data);
+    if (paymentId === null) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const outcome = await actions.payRefresh(profileOf(ctx.from), paymentId);
+    await ctx.answerCallbackQuery(payAnswer(outcome));
   });
   // На каждый callback — ответ (§7.2): незнакомая кнопка (старое сообщение) тоже не «висит».
   bot.on('callback_query', (ctx) => ctx.answerCallbackQuery());

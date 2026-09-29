@@ -1,14 +1,41 @@
 import { createHash } from 'node:crypto';
-import { CHECKOUT_CONSENT_TEXTS, checkoutDataRoute } from '@tema/contracts';
-import { CONSENT_DOCUMENTS, type ConsentType, loadCurrentDocuments } from '@tema/db';
+import {
+  CHECKOUT_CONSENT_TEXTS,
+  type CheckoutResponse,
+  checkoutDataRoute,
+  checkoutRoute,
+} from '@tema/contracts';
+import {
+  CONSENT_DOCUMENTS,
+  type ConsentType,
+  checkoutDataReady,
+  type Database,
+  JOB_QUEUES,
+  loadAccessSources,
+  loadCurrentDocuments,
+  markPaymentCreated,
+} from '@tema/db';
+import { hasRenewingSubscription } from '@tema/domain';
+import { isYooKassaIp, parseNotification } from '@tema/yookassa';
+import type { FastifyReply } from 'fastify';
 import type { RouteModule } from '../app.ts';
 import { requireUser } from '../auth.ts';
+import { ApiError } from '../errors.ts';
 import { loadPaywall } from '../paywall.ts';
+import { type PayPage, payPageHtml } from './pages.ts';
+import { signPayLink, verifyPayLink } from './pay-link.ts';
 
-// Оплата в Mini App (PLAN §6.2, §8.3; этап 5.2). Здесь — данные для чека и согласия перед
-// первой оплатой картой (§8.3 п. 1, [закон]): email пишется в `users.email`, каждое согласие —
-// строкой `consents` с версией документа, sha256 подписи у галочки, каналом, хэшем
-// launch-данных сессии, IP и User-Agent. Всё — одной транзакцией.
+// Оплата картой в Mini App (PLAN §6.2, §8.3; этап 5.2):
+// - `POST /v1/billing/checkout-data` — email для чека и согласия (§8.3 п. 1, [закон]): email —
+//   в `users.email`, каждое согласие — строкой `consents` (версия документа, sha256 подписи у
+//   галочки, канал, хэш launch-данных сессии, IP, User-Agent). Одной транзакцией.
+// - `POST /v1/billing/checkout` — ссылка редиректора для шторки (одноразовый токен, §8.3 п. 3).
+// - `GET /pay/checkout?t=` — редиректор: строка `payments` (`creating`), POST в ЮKassa с её
+//   ключом идемпотентности, 302 на форму оплаты. Повторный переход по той же ссылке — тот же
+//   платёж (ключ — нонс токена).
+// - `POST /api/webhooks/yookassa` — уведомление: IP allowlist, запись `webhook_events` и задача
+//   `yookassa.process_event` одной транзакцией, ответ 200 сразу (§8.3 п. 6); источник истины —
+//   GET платежа в worker.
 
 /** Какую подпись видел человек у каждого согласия: оферта и автоплатёж — одна галочка. */
 const CONSENT_TEXT: Record<ConsentType, string> = {
@@ -21,6 +48,22 @@ const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').diges
 
 /** User-Agent — в журнал согласий, не длиннее разумного. */
 const UA_MAX_LENGTH = 512;
+
+async function cardEnabledInMiniApp(db: Database): Promise<boolean> {
+  const settings = await db
+    .selectFrom('app_settings')
+    .select('yookassa_enabled_in_miniapp')
+    .executeTakeFirstOrThrow();
+  return settings.yookassa_enabled_in_miniapp;
+}
+
+async function activePlan(db: Database) {
+  return db
+    .selectFrom('plans')
+    .select(['title', 'price_rub'])
+    .where('is_active', '=', true)
+    .executeTakeFirstOrThrow();
+}
 
 export const billingRoutes: RouteModule = (app, ctx) => {
   app.route({
@@ -55,5 +98,157 @@ export const billingRoutes: RouteModule = (app, ctx) => {
       });
       return loadPaywall(ctx.db, user.id);
     },
+  });
+
+  app.route({
+    ...ctx.route(checkoutRoute),
+    handler: async (request): Promise<CheckoutResponse> => {
+      const user = requireUser(request);
+      const billing = ctx.billing;
+      const now = ctx.now();
+      if (billing?.yookassa == null || !(await cardEnabledInMiniApp(ctx.db))) {
+        return { status: 'unavailable' };
+      }
+      const sources = await loadAccessSources(ctx.db, user.id);
+      if (sources !== undefined && hasRenewingSubscription(sources.subscriptions, now)) {
+        return { status: 'already_subscribed' };
+      }
+      if (!(await checkoutDataReady(ctx.db, user.id))) return { status: 'form_required' };
+      const { token, expiresAt } = signPayLink(billing.payLinkKey, user.id, now);
+      return {
+        status: 'ready',
+        url: `/pay/checkout?t=${token}`,
+        expires_at: expiresAt.toISOString(),
+      };
+    },
+  });
+
+  app.get('/pay/checkout', async (request, reply: FastifyReply) => {
+    const billing = ctx.billing;
+    const backUrl = billing?.yookassa?.returnUrl ?? null;
+    // Токен в адресе: не кэшировать и не отдавать в Referer форме оплаты.
+    reply
+      .header('cache-control', 'no-store')
+      .header('referrer-policy', 'no-referrer')
+      .type('text/html; charset=utf-8');
+    const page = (status: number, name: PayPage) =>
+      reply.code(status).send(payPageHtml(name, backUrl));
+
+    const token = (request.query as { t?: unknown }).t;
+    const link =
+      billing !== null && typeof token === 'string'
+        ? verifyPayLink(billing.payLinkKey, token, ctx.now())
+        : null;
+    if (billing === null || link === null) return page(410, 'expired');
+    const yookassa = billing.yookassa;
+    if (yookassa === null || !(await cardEnabledInMiniApp(ctx.db))) return page(503, 'unavailable');
+
+    const idempotenceKey = `mini-${link.nonce}`;
+    const findRow = () =>
+      ctx.db
+        .selectFrom('payments')
+        .selectAll()
+        .where('idempotence_key', '=', idempotenceKey)
+        .executeTakeFirst();
+    let row = await findRow();
+    if (row === undefined) {
+      const sources = await loadAccessSources(ctx.db, link.userId);
+      if (sources === undefined) return page(410, 'expired');
+      if (hasRenewingSubscription(sources.subscriptions, ctx.now())) {
+        return page(200, 'already_subscribed');
+      }
+      if (!(await checkoutDataReady(ctx.db, link.userId))) return page(200, 'form_required');
+      const plan = await activePlan(ctx.db);
+      // Строка — до запроса к ЮKassa (§8.3 п. 2); гонка двух переходов — одна строка.
+      await ctx.db
+        .insertInto('payments')
+        .values({
+          user_id: link.userId,
+          provider: 'yookassa',
+          kind: 'initial',
+          amount: plan.price_rub,
+          currency: 'RUB',
+          status: 'creating',
+          idempotence_key: idempotenceKey,
+          link_token: link.nonce,
+        })
+        .onConflict((oc) => oc.column('idempotence_key').doNothing())
+        .execute();
+      row = await findRow();
+      if (row === undefined) throw new Error('/pay/checkout: строка платежа не записалась');
+    }
+    if (row.user_id !== link.userId) return page(410, 'expired');
+    if (row.status === 'succeeded' || row.status === 'duplicate' || row.status === 'refunded') {
+      return page(200, 'paid');
+    }
+    if (row.status === 'canceled') return page(410, 'expired');
+    if (row.status === 'pending' && row.confirmation_url !== null) {
+      return reply.redirect(row.confirmation_url, 302);
+    }
+
+    const [user, plan] = await Promise.all([
+      ctx.db
+        .selectFrom('users')
+        .select('email')
+        .where('id', '=', row.user_id)
+        .executeTakeFirstOrThrow(),
+      activePlan(ctx.db),
+    ]);
+    try {
+      const created = await yookassa.provider.createPayment({
+        amount: { amount: row.amount, currency: 'RUB' },
+        idempotenceKey: row.idempotence_key ?? idempotenceKey,
+        description: plan.title,
+        metadata: { paymentRowId: row.id, subscriptionId: null, kind: 'initial', periodNo: 1 },
+        savePaymentMethod: true,
+        ...(user.email === null ? {} : { receiptEmail: user.email }),
+        returnUrl: yookassa.returnUrl,
+      });
+      await markPaymentCreated(ctx.db, row.id, {
+        providerPaymentId: created.payment.providerPaymentId,
+        confirmationUrl: created.confirmationUrl,
+        raw: created.payment.raw,
+      });
+      if (created.confirmationUrl === null || created.payment.status !== 'pending') {
+        request.log.warn(
+          { paymentId: row.id, status: created.payment.status },
+          '/pay/checkout: платёж не ждёт оплаты — исход применит worker',
+        );
+        return page(200, created.payment.status === 'succeeded' ? 'paid' : 'failed');
+      }
+      return reply.redirect(created.confirmationUrl, 302);
+    } catch (err) {
+      // Строка остаётся `creating`: если платёж всё же создан, его найдёт сверка по metadata.
+      request.log.error({ err, paymentId: row.id }, '/pay/checkout: ЮKassa не создала платёж');
+      return page(503, 'failed');
+    }
+  });
+
+  app.post('/api/webhooks/yookassa', async (request, reply) => {
+    const billing = ctx.billing;
+    if (billing === null) throw new ApiError('not_found', 'Оплата не настроена');
+    const allowed = billing.webhookIpAllowed ?? isYooKassaIp;
+    if (!allowed(request.ip)) {
+      request.log.warn({ ip: request.ip }, 'вебхук ЮKassa: адрес не из списка ЮKassa');
+      throw new ApiError('forbidden', 'Адрес не из списка ЮKassa');
+    }
+    const notification = parseNotification(request.body);
+    if (notification === null) throw new ApiError('bad_request', 'Не уведомление ЮKassa');
+    await ctx.db.transaction().execute(async (trx) => {
+      const event = await trx
+        .insertInto('webhook_events')
+        .values({
+          provider: 'yookassa',
+          event: notification.event,
+          object_id: notification.object.id,
+          source_ip: request.ip,
+          payload: JSON.stringify(notification),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await billing.jobs.send(trx, JOB_QUEUES.yookassaProcessEvent, { event_id: event.id });
+    });
+    // Ответ сразу: иначе ЮKassa повторяет доставку сутки (§8.3 п. 6).
+    return reply.code(200).send({ ok: true });
   });
 };

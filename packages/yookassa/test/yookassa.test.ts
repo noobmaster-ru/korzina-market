@@ -334,3 +334,39 @@ describe('чек и вебхуки', () => {
     expect(parseNotification('x')).toBeNull();
   });
 });
+
+describe('настройки из окружения', () => {
+  it('без магазина — null; с магазином — нужны ключ и адрес возврата; ключ не попадает в ошибку', async () => {
+    const { yookassaConfigFromEnv } = await import('../src/config.ts');
+    expect(yookassaConfigFromEnv({})).toBeNull();
+    expect(yookassaConfigFromEnv({ YOOKASSA_SHOP_ID: '' })).toBeNull();
+    expect(
+      yookassaConfigFromEnv({
+        YOOKASSA_SHOP_ID: '123456',
+        YOOKASSA_SECRET_KEY: 'test_abc',
+        YOOKASSA_RETURN_URL: 'https://t.me/tema_bot',
+      }),
+    ).toEqual({
+      shopId: '123456',
+      secretKey: 'test_abc',
+      apiUrl: 'https://api.yookassa.ru/v3',
+      returnUrl: 'https://t.me/tema_bot',
+      receipt: { vatCode: 1, paymentSubject: 'service', paymentMode: 'full_payment' },
+    });
+    expect(() => yookassaConfigFromEnv({ YOOKASSA_SHOP_ID: '123456' })).toThrow(
+      'YOOKASSA_SECRET_KEY, YOOKASSA_RETURN_URL',
+    );
+    const error = (() => {
+      try {
+        yookassaConfigFromEnv({
+          YOOKASSA_SHOP_ID: '1',
+          YOOKASSA_SECRET_KEY: 'секрет-без-префикса',
+        });
+      } catch (err) {
+        return err as Error;
+      }
+      return null;
+    })();
+    expect(error?.message).not.toContain('секрет-без-префикса');
+  });
+});

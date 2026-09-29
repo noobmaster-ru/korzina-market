@@ -12,6 +12,7 @@ export {
   type YooListPaymentsQuery,
   type YooReceipt,
 } from './client.ts';
+export { type YooKassaConfig, yookassaConfigFromEnv } from './config.ts';
 export { kopecksToValue, valueToKopecks } from './money.ts';
 export { type YooKassaProviderOptions, yookassaProvider } from './provider.ts';
 export { buildReceipt, DEFAULT_RECEIPT_SETTINGS, type ReceiptSettings } from './receipt.ts';

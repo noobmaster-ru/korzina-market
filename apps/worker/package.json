@@ -17,6 +17,7 @@
     "@tema/platform": "workspace:*",
     "@tema/storage": "workspace:*",
     "@tema/telegram": "workspace:*",
+    "@tema/yookassa": "workspace:*",
     "aws4fetch": "^1.0.20",
     "fast-xml-parser": "^5.11.1",
     "grammy": "catalog:",

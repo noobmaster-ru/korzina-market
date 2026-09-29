@@ -343,11 +343,12 @@ MAX не реализуем, но код устроен так, чтобы по�
 | `GET /v1/faq` | FAQ приложения [9306]: `[{id, question, answer_blocks: [{type: paragraph\|bullets, …}]}]`. Это отдельный текст, не подпись B3 | авторизован |
 | `GET /v1/billing` | всё для экранов «Настройки» [9305/9327] и шторки оплаты: `plan_title`, `price`, `period_label` («/мес»), `status ∈ {paid, trial, inactive, past_due}` → чип («Оплачен» [9305], «Неактивен» [9327], остальные [уточнить]), `access_until?`, `days_left?` (floor), `auto_renew`, `next_charge_at?`, `next_charge_amount?`, `provider?`; способы оплаты с ценами (₽ и ⭐). Маску карты отдаём, но на экранах её нет | авторизован |
 | `POST /v1/billing/checkout-data` | email для чека и согласия (форма Mini App) [закон]: `{email, accept_offer_autopay: true, accept_pd_processing: true}` → данные шторки оплаты. Акцепт оферты и автоплатёж — одна галочка, две строки `consents`; обработка ПД — отдельная галочка. Форма нужна (`email_form_required`), пока нет email или согласия на действующую версию документа (этап 5.2) | авторизован |
+| `POST /v1/billing/checkout` | ссылка на оплату картой для шторки: `{status: ready, url: /pay/checkout?t=…, expires_at}`, либо `form_required` (нет email или согласий), `already_subscribed` (есть подписка с автопродлением — вторая оплата была бы дублем), `unavailable` (флаг выключен, ЮKassa не настроена). Шторка держит ссылку заранее и открывает по тапу синхронно (этап 5.2) | авторизован |
 | `POST /v1/billing/stars/invoice` | `createInvoiceLink` → ссылка для `invoice.openUrl` | авторизован |
 | `POST /v1/billing/autorenew` | кнопка «Отменить подписку» [9305] → `{enabled:false}` (отказ по 376-ФЗ [закон]). Зависит от провайдера: ЮKassa — `auto_renew=false` и `revoked_by_user`; Stars — `editUserStarSubscription(is_canceled=true)`. Повторное включение — [ждём скрин] | авторизован |
 | `POST /v1/rum` | web-vitals | авторизован |
-| `POST /webhooks/yookassa` | уведомления ЮKassa (§8.3). Fastify `trustProxy` только для IP Caddy | IP allowlist |
-| `GET /pay/checkout?t=` | одноразовый токен (≥128 бит) → создать платёж → 302 на `confirmation_url` | публичный |
+| `POST /api/webhooks/yookassa` | уведомления ЮKassa (§8.3 п. 6): IP allowlist (`request.ip`, Fastify `trustProxy` только для IP Caddy), запись `webhook_events` и задача `yookassa.process_event` одной транзакцией, ответ 200 сразу | IP allowlist |
+| `GET /pay/checkout?t=` | токен — пользователь, срок 30 мин и нонс 96 бит под HMAC-SHA256 (ключ выводится из BOT_TOKEN). Строка `payments` пишется только при переходе (`creating`, ключ идемпотентности `mini-<нонс>`), затем POST в ЮKassa и 302 на `confirmation_url`. Повторный переход — тот же платёж. Ошибки — простые HTML-страницы без стилей (CSP Mini App), `Cache-Control: no-store`, `Referrer-Policy: no-referrer` (этап 5.2) | публичный |
 | `/admin/v1/*` | админка (§11) | роли |
 
 **Правила paywall** [решение 5]
@@ -562,13 +563,14 @@ NoteCard «Отмена отключает будущие автоматичес
 **3. Ссылка для оплаты.**
 - **В боте (B5)** по умолчанию отправляем сырой `confirmation_url`, как у конкурента. Текст «10 минут» и кнопка «🔁 Обновить ссылку» создают новый платёж. Старый ЮKassa отменяет сама через 1 час (`expired_on_confirmation`): продавец не может отменить платёж в статусе `pending`.
   - Опция [уточнить]: наш редиректор, который действительно закрывает ссылку через 10 минут. Текст страницы «ссылка устарела» даёт заказчик.
-- **В Mini App** — только редиректор `/pay/checkout?t=<одноразовый токен>`: платёж создаётся на GET, затем 302. Причина — окно жеста у `openLink` (§5.2).
+- **В Mini App** — только редиректор `/pay/checkout?t=<одноразовый токен>`: платёж создаётся на GET, затем 302. Причина — окно жеста у `openLink` (§5.2). Токен выдаёт `POST /v1/billing/checkout` (§6.2); строка платежа появляется только при переходе — открытие шторки платежей не плодит (этап 5.2).
+- **В боте** «Оплата РФ картой» под B4 — callback-кнопка (этап 5.2): бот проверяет флаг, подписку с автопродлением (→ B2) и данные для чека (→ B4a), затем одной транзакцией пишет строку `payments` (`creating`, ключ `bot-<uuid>`) и ставит `yookassa.create_link`. Worker создаёт платёж и шлёт B5. Нажатия — не чаще раза в 5 секунд на пользователя (Valkey), иначе подсказка на кнопке.
 
 **4. «🔁 Обновить ссылку».**
-- rate limit;
+- rate limit (5 секунд на пользователя, общий с «Оплата РФ картой»);
 - если подписка уже оплачена → B2;
-- делаем `GET` старого платежа: если он `succeeded`, передаём в `applyPayment`;
-- иначе ставим `superseded_by` и создаём новый платёж с новым ключом.
+- бот ставит `superseded_by` у прежнего и пишет новую строку; worker (`yookassa.create_link` с `supersedes`) делает `GET` старого платежа: если он `succeeded`, передаёт его в `applyPayment` (B6), новая строка — `canceled`;
+- иначе создаёт новый платёж с новым ключом и шлёт B5 (этап 5.2).
 
 **5. `applyPayment(remote)` — одна идемпотентная функция** для вебхука, синхронного ответа API и сверки (этап 5.1). Правила — `decideSucceededPayment` в `packages/domain`, транзакция и запись — `apps/worker/src/billing/apply-payment.ts`: все вызовы (вебхук, сверка, автосписание, Stars от бота) идут через задачи worker.
 1. Ищем строку по `metadata.payment_row_id` (без него — по id провайдера). Блокировки по порядку: `users` → `payments` → подписки (их меняют только под блокировкой `users`, как задачи канала). Заполняем `provider_payment_id`, если он NULL.
@@ -713,8 +715,9 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 
 | Задача | Триггер | Что делает |
 |---|---|---|
-| `yookassa.process_event` | вебхук | GET → `applyPayment` |
-| `yookassa.reconcile_pending` | каждые 2 мин | платежи `creating`/`pending` младше 70 мин |
+| `yookassa.create_link` | кнопка оплаты в боте (строка `payments` + задача, NOTIFY) | платёж ЮKassa с ключом строки → B5; с `supersedes` — сначала GET прежнего (оплачен → `applyPayment`). Отказ ЮKassa (4xx) — строка `canceled`, пользователю — контакт поддержки (этап 5.2) |
+| `yookassa.process_event` | вебхук | GET → `applyPayment`; `refund.*` — возвраты |
+| `yookassa.reconcile_pending` | каждые 2 мин | платежи `creating`/`pending` младше 70 мин: с id ЮKassa — GET; без id — поиск в списке ЮKassa по `metadata.payment_row_id`; `creating` старше 70 мин без платежа в ЮKassa — `canceled` |
 | `yookassa.reconcile_daily` | раз в сутки | список платежей за сутки ↔ `metadata.payment_row_id` |
 | `billing.charge_due` | каждые 10 мин, singleton | автосписания |
 | `billing.dunning` | по расписанию попыток | D+1 / D+3 / D+5 |

@@ -97,10 +97,13 @@ export {
   type OutboxPriority,
   type PgBossExecutor,
   type PgBossSender,
+  type YookassaCreateLinkJob,
+  type YookassaProcessEventJob,
 } from './jobs.ts';
 export type { FaqAnswerBlock } from './json.ts';
 export { createMigrator, MigrationError, migrateToLatest, migrationProvider } from './migrate.ts';
 export { migrations } from './migrations/index.ts';
+export { type CreatedAtProvider, markPaymentCreated } from './payments.ts';
 export { type CatalogSeedResult, seedCatalog } from './seeds/catalog.ts';
 export type * from './types.ts';
 export { productIsVisible, supplierIsVisible } from './visibility.ts';

@@ -236,6 +236,15 @@
   - email и согласия (`checkout-data`, `consents`);
   - платёж и редиректор `/pay`, сообщение B5 с сырой ссылкой и кнопкой «🔁 Обновить ссылку»;
   - вебхуки (IP allowlist + GET), сверки, дубли, возвраты.
+  - сделано:
+    - согласия и документы (миграция `20260929160000_billing_consents`, черновики документов [уточнить]);
+    - клиент `@tema/yookassa` с подменным сервером для тестов;
+    - `POST /v1/billing/checkout` и редиректор `/pay/checkout` (подписанный токен, строка при переходе);
+    - вебхук `/api/webhooks/yookassa`;
+    - бот: «Оплата РФ картой» → B4a или B5 через `yookassa.create_link`, «🔁 Обновить ссылку» с цепочкой `superseded_by`;
+    - worker: `process_event`, сверки раз в 2 минуты и раз в сутки;
+    - переменные `YOOKASSA_*` в `compose.prod.yaml` и `infra/secrets/README.md`.
+  - осталось: возвраты (дубли, админка, `refund.succeeded`), живая проверка в тестовом магазине.
 - [ ] 5.3 Автопродление: `charge_due`, повторы D+1/3/5, жёсткие и мягкие отказы, отказ от автосписаний по 376-ФЗ.
 - [ ] 5.4 Stars (299 ⭐): `createInvoiceLink`, `pre_checkout` под advisory lock, `successful_payment`, апдейт `subscription`, возвраты, сверка. Staging-бот с ценой 1 ⭐.
 - [ ] 5.5 Шторка оплаты в Mini App [решение 11].
