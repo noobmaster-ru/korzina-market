@@ -62,6 +62,11 @@ export const JOB_QUEUES = {
    * админка; worker отправляет его провайдеру и, когда он прошёл, откатывает период.
    */
   billingRefund: 'billing.refund',
+  /**
+   * Автосписания (§8.3 «Автопродление», этап 5.3): раз в 10 минут, одна задача за раз —
+   * подписки ЮKassa с `next_charge_at <= now`; повторы D+1/3/5 ставит исход отказа.
+   */
+  billingChargeDue: 'billing.charge_due',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -170,6 +175,7 @@ export const OUTBOX_KINDS = [
   'b4a',
   'b5',
   'b6',
+  'b8',
   'invite',
   'support',
   'paysupport',
@@ -208,6 +214,14 @@ export interface OutboxDispatchJob {
   /** `b5`: ссылка на оплату (`confirmation_url` ЮKassa) и платёж для «🔁 Обновить ссылку». */
   readonly pay_url?: string;
   readonly payment_id?: string;
+  /**
+   * `b8`: автосписание не прошло (§8.3). `retry` — мягкий отказ, следующая попытка
+   * `next_charge_at` (ISO); `stopped` — жёсткий отказ или попытки кончились, автопродление
+   * выключено.
+   */
+  readonly b8?:
+    | { readonly outcome: 'retry'; readonly next_charge_at: string }
+    | { readonly outcome: 'stopped' };
 }
 
 /**

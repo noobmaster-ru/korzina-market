@@ -34,6 +34,12 @@ const jobSchema = z.object({
   invite_link: z.url().optional(),
   pay_url: z.url().optional(),
   payment_id: z.uuid().optional(),
+  b8: z
+    .discriminatedUnion('outcome', [
+      z.object({ outcome: z.literal('retry'), next_charge_at: z.iso.datetime({ offset: true }) }),
+      z.object({ outcome: z.literal('stopped') }),
+    ])
+    .optional(),
 });
 
 export interface OutboxContext {

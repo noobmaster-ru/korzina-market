@@ -345,7 +345,7 @@ MAX не реализуем, но код устроен так, чтобы по�
 | `POST /v1/billing/checkout-data` | email для чека и согласия (форма Mini App) [закон]: `{email, accept_offer_autopay: true, accept_pd_processing: true}` → данные шторки оплаты. Акцепт оферты и автоплатёж — одна галочка, две строки `consents`; обработка ПД — отдельная галочка. Форма нужна (`email_form_required`), пока нет email или согласия на действующую версию документа (этап 5.2) | авторизован |
 | `POST /v1/billing/checkout` | ссылка на оплату картой для шторки: `{status: ready, url: /pay/checkout?t=…, expires_at}`, либо `form_required` (нет email или согласий), `already_subscribed` (есть подписка с автопродлением — вторая оплата была бы дублем), `unavailable` (флаг выключен, ЮKassa не настроена). Шторка держит ссылку заранее и открывает по тапу синхронно (этап 5.2) | авторизован |
 | `POST /v1/billing/stars/invoice` | `createInvoiceLink` → ссылка для `invoice.openUrl` | авторизован |
-| `POST /v1/billing/autorenew` | кнопка «Отменить подписку» [9305] → `{enabled:false}` (отказ по 376-ФЗ [закон]). Зависит от провайдера: ЮKassa — `auto_renew=false` и `revoked_by_user`; Stars — `editUserStarSubscription(is_canceled=true)`. Повторное включение — [ждём скрин] | авторизован |
+| `POST /v1/billing/autorenew` | кнопка «Отменить подписку» [9305] → `{enabled:false}` (отказ по 376-ФЗ [закон]). Зависит от провайдера: ЮKassa — `auto_renew=false` и `revoked_by_user` (этап 5.3: под блокировкой строки `users`, запись в `consent_revocations` с IP и UA, ответ — статус как у `GET /v1/billing`); Stars — `editUserStarSubscription(is_canceled=true)` (этап 5.4, до него 409). Повторное включение — [ждём скрин] | авторизован |
 | `POST /v1/rum` | web-vitals | авторизован |
 | `POST /api/webhooks/yookassa` | уведомления ЮKassa (§8.3 п. 6): IP allowlist (`request.ip`, Fastify `trustProxy` только для IP Caddy), запись `webhook_events` и задача `yookassa.process_event` одной транзакцией, ответ 200 сразу | IP allowlist |
 | `GET /pay/checkout?t=` | токен — пользователь, срок 30 мин и нонс 96 бит под HMAC-SHA256 (ключ выводится из BOT_TOKEN). Строка `payments` пишется только при переходе (`creating`, ключ идемпотентности `mini-<нонс>`), затем POST в ЮKassa и 302 на `confirmation_url`. Повторный переход — тот же платёж. Ошибки — простые HTML-страницы без стилей (CSP Mini App), `Cache-Control: no-store`, `Referrer-Policy: no-referrer` (этап 5.2) | публичный |
@@ -627,6 +627,17 @@ NoteCard «Отмена отключает будущие автоматичес
   - что делаем: `auto_renew=false`, способ оплаты → `revoked_by_user`, запись в `consent_revocations`;
   - удалить сохранённый способ оплаты в ЮKassa нельзя, запрет действует только в нашей БД;
   - повторное включение — через новую оплату с `save_payment_method` (реквизиты, от которых отказались, использовать нельзя).
+- **Как сделано (этап 5.3):**
+  - `billing.charge_due` — одна задача за раз, раз в 10 минут;
+  - строка `renewal` коммитится до запроса, ключ `renew-<подписка>-<период>-<попытка>`;
+  - запрос — в транзакции под блокировкой строки `users` сразу после проверки способа оплаты и `auto_renew`: отказ по 376-ФЗ и списание не разминутся;
+  - исход — `applyPayment`: успех — следующий период (своевременное продление активной — ровно с конца периода, график не сползает);
+  - отказ — `renewalDeclined` по правилам `@tema/domain` (`classifyDecline`, `renewalFailure`):
+    - мягкий — `past_due`, повторы D+1/3/5 через `next_charge_at` (отдельная задача `billing.dunning` не понадобилась), `grace_until` — до исхода последней попытки, B8 с датой;
+    - `internal_timeout` — повтор через 5 минут без сообщения;
+    - жёсткий или четвёртый отказ — способ оплаты `invalid` (жёсткий), подписка `expired`, B8 с кнопками оплаты вместо B4, удаление из канала;
+  - ЮKassa отклонила сам запрос (4xx) — как мягкий отказ;
+  - B7 (за 24 ч до списания) не сделано: по умолчанию выключено (§19 п. 7), флаг добавим, если потребует ЮKassa.
 - **Комиссия:** 2,8% + 1% за «Чеки от ЮKassa» + НДС на комиссию.
 - «Чеки от ЮKassa» для самозанятых недоступны с 29.12.2025.
 
@@ -729,8 +740,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `yookassa.reconcile_pending` | каждые 2 мин | платежи `creating`/`pending` младше 70 мин: с id ЮKassa — GET; без id — поиск в списке ЮKassa по `metadata.payment_row_id`; `creating` старше 70 мин без платежа в ЮKassa — `canceled` |
 | `yookassa.reconcile_daily` | раз в сутки | список платежей за сутки ↔ `metadata.payment_row_id` |
 | `billing.refund` | строка `refunds`: дубль (`applyPayment`), админка; NOTIFY | возврат провайдеру с ключом строки → `applyRefund`: откат периода при полном возврате, пересчёт доступа (§8.3 п. 9, этап 5.2) |
-| `billing.charge_due` | каждые 10 мин, singleton | автосписания |
-| `billing.dunning` | по расписанию попыток | D+1 / D+3 / D+5 |
+| `billing.charge_due` | каждые 10 мин, singleton | автосписания ЮKassa с `next_charge_at <= now`; повторы D+1 / D+3 / D+5 — тем же обходом: отказ ставит `next_charge_at` следующей попытки (этап 5.3; отдельная `billing.dunning` не понадобилась) |
 | `access.recompute` | события (`user_id`) + каждые 5 мин (обход: в `access_state` доступ есть, а по данным кончился; живые подписки, которые доступа уже не дают) | переходы `access_state` под блокировкой строки: B4 при потере доступа — один раз на окончание (`notifications_sent` b4, `ref` — конец доступа), `channel.invite` при появлении доступа, `channel.kick` при потере (этап 4.5); отжившие подписки — в `expired` (этап 5.1). Триал бот начинает сам и сам ставит `trial`, оплата — `applyPayment` |
 | `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 в outbox в одной транзакции с `users.faq_sent_at` — ровно один раз |
 | `bot.profile_sync` | старт worker (релиз), раз в сутки, правка профиля в админке; политика `stately` | описание (с числом поставщиков), короткое описание, команды, кнопка меню с `MINIAPP_URL` — только отличающиеся поля (§7.1) |

@@ -47,13 +47,16 @@ export async function recomputeUserAccess(
 
 /**
  * То же в уже открытой транзакции `trx` — для тех, кто сам меняет источники доступа под
- * блокировкой строки `users` (возврат платежа, src/billing/refunds.ts).
+ * блокировкой строки `users` (возврат платежа, отказ автосписания). `notifyLoss: false` — B4 при
+ * потере доступа не ставить: вызывающий уже поставил своё сообщение (B8 «автопродление
+ * отключено» с кнопками оплаты), второе подряд было бы лишним.
  */
 export async function recomputeInTransaction(
   ctx: RecomputeContext,
   trx: Database,
   userId: string,
   now: Date,
+  options: { readonly notifyLoss?: boolean } = {},
 ): Promise<AccessTransition | null> {
   const locked = await lockUserAccess(trx, userId, now);
   if (locked === undefined) return null;
@@ -70,12 +73,14 @@ export async function recomputeInTransaction(
   if (hadAccess && !access.hasAccess) {
     // Конец доступа — ключ уведомления: доступ, закончившийся позже (после оплаты), — новое B4.
     const ended = accessUntil(sources) ?? now;
-    await enqueueOutbox(ctx.boss, trx, {
-      user_id: userId,
-      kind: 'b4',
-      priority: 'background',
-      notification: { kind: 'b4', ref: ended.toISOString() },
-    });
+    if (options.notifyLoss !== false) {
+      await enqueueOutbox(ctx.boss, trx, {
+        user_id: userId,
+        kind: 'b4',
+        priority: 'background',
+        notification: { kind: 'b4', ref: ended.toISOString() },
+      });
+    }
     await ctx.boss.send(
       JOB_QUEUES.channelKick,
       { user_id: userId },

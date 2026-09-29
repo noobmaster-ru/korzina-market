@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
+  autorenewRoute,
+  type BillingStatusDto,
+  billingRoute,
   CHECKOUT_CONSENT_TEXTS,
   type CheckoutResponse,
   checkoutDataRoute,
@@ -15,7 +18,7 @@ import {
   loadCurrentDocuments,
   markPaymentCreated,
 } from '@tema/db';
-import { hasRenewingSubscription } from '@tema/domain';
+import { billingStatus, hasRenewingSubscription, subscriptionLapsed } from '@tema/domain';
 import { isYooKassaIp, parseNotification } from '@tema/yookassa';
 import type { FastifyReply } from 'fastify';
 import type { RouteModule } from '../app.ts';
@@ -36,6 +39,10 @@ import { signPayLink, verifyPayLink } from './pay-link.ts';
 // - `POST /api/webhooks/yookassa` — уведомление: IP allowlist, запись `webhook_events` и задача
 //   `yookassa.process_event` одной транзакцией, ответ 200 сразу (§8.3 п. 6); источник истины —
 //   GET платежа в worker.
+// - `GET /v1/billing` — статус для «Настроек» (та же `billingStatus`, что B2, §7.2 «Техника»);
+//   `POST /v1/billing/autorenew` — «Отменить подписку», отказ от автосписаний по 376-ФЗ
+//   (этап 5.3): под блокировкой строки `users`, как автосписание, — отказ и списание не
+//   разминутся.
 
 /** Какую подпись видел человек у каждого согласия: оферта и автоплатёж — одна галочка. */
 const CONSENT_TEXT: Record<ConsentType, string> = {
@@ -65,7 +72,95 @@ async function activePlan(db: Database) {
     .executeTakeFirstOrThrow();
 }
 
+/** Статус подписки для «Настроек» (§6.2 `/v1/billing`). */
+async function loadBilling(db: Database, userId: string, now: Date): Promise<BillingStatusDto> {
+  const [sources, plan] = await Promise.all([
+    loadAccessSources(db, userId),
+    db
+      .selectFrom('plans')
+      .select(['title', 'period_label', 'price_rub', 'price_xtr', 'period_days', 'trial_days'])
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow(),
+  ]);
+  const status = billingStatus(
+    { trialEndsAt: sources?.trialEndsAt ?? null, subscriptions: sources?.subscriptions ?? [] },
+    now,
+  );
+  const card =
+    status.subscription?.provider === 'yookassa'
+      ? await db
+          .selectFrom('subscriptions')
+          .innerJoin('payment_methods', 'payment_methods.id', 'subscriptions.payment_method_id')
+          .select(['payment_methods.card_last4', 'payment_methods.card_type'])
+          .where('subscriptions.id', '=', status.subscription.id)
+          .executeTakeFirst()
+      : undefined;
+  return {
+    plan,
+    status: status.state,
+    access_until: status.until?.toISOString() ?? null,
+    days_left: status.daysLeft,
+    auto_renew: status.autoRenew,
+    next_charge_at: status.nextChargeAt?.toISOString() ?? null,
+    next_charge_amount: status.nextChargeAmount,
+    provider: status.subscription?.provider ?? null,
+    card: card === undefined ? null : { last4: card.card_last4, type: card.card_type },
+  };
+}
+
 export const billingRoutes: RouteModule = (app, ctx) => {
+  app.route({
+    ...ctx.route(billingRoute),
+    handler: async (request) => loadBilling(ctx.db, requireUser(request).id, ctx.now()),
+  });
+
+  app.route({
+    ...ctx.route(autorenewRoute),
+    handler: async (request) => {
+      const user = requireUser(request);
+      const now = ctx.now();
+      await ctx.db.transaction().execute(async (trx) => {
+        const sources = await loadAccessSources(trx, user.id, { lock: true });
+        const renewing = sources?.subscriptions.find(
+          (subscription) => subscription.autoRenew && !subscriptionLapsed(subscription, now),
+        );
+        // Автопродления нет — отменять нечего: ответ — текущий статус (повторное нажатие).
+        if (renewing === undefined) return;
+        if (renewing.provider === 'stars') {
+          throw new ApiError('conflict', 'Отмена подписки Stars — этап 5.4');
+        }
+        const subscription = await trx
+          .updateTable('subscriptions')
+          .set({ auto_renew: false, next_charge_at: null })
+          .where('id', '=', renewing.id)
+          .returning('payment_method_id')
+          .executeTakeFirstOrThrow();
+        // Удалить способ в ЮKassa нельзя — запрет живёт у нас (§8.3), с записью отказа.
+        if (subscription.payment_method_id !== null) {
+          await trx
+            .updateTable('payment_methods')
+            .set({ status: 'revoked_by_user', revoked_at: now })
+            .where('id', '=', subscription.payment_method_id)
+            .where('status', '=', 'active')
+            .execute();
+          await trx
+            .insertInto('consent_revocations')
+            .values({
+              user_id: user.id,
+              payment_method_id: subscription.payment_method_id,
+              reason: 'user_request',
+              channel: 'miniapp',
+              ip: request.ip,
+              ua: request.headers['user-agent']?.slice(0, UA_MAX_LENGTH) ?? null,
+            })
+            .execute();
+        }
+        request.log.info({ subscriptionId: renewing.id }, 'автопродление отключено пользователем');
+      });
+      return loadBilling(ctx.db, user.id, now);
+    },
+  });
+
   app.route({
     ...ctx.route(checkoutDataRoute),
     handler: async (request) => {

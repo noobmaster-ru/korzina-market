@@ -39,6 +39,16 @@ export {
   kztPerRubWithMarkup,
 } from './money.ts';
 export {
+  classifyDecline,
+  type DeclineKind,
+  DUNNING_OFFSETS_DAYS,
+  HARD_DECLINE_REASONS,
+  RETRY_NOW_DELAY_MS,
+  type RenewalFailureDecision,
+  type RenewalFailureInput,
+  renewalFailure,
+} from './renewal.ts';
+export {
   addDays,
   type BillingProvider,
   type BillingSources,

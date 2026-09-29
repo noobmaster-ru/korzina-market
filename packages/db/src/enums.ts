@@ -64,11 +64,11 @@ export type FxSource = (typeof FX_SOURCES)[number];
 
 /**
  * Уведомления с учётом в `notifications_sent` (§7.2, §9): B1 — первый /start, B3 — FAQ через
- * ≈11 минут, B4 — доступ закончился, invite — ссылка в канал, B6 — успешная оплата (этап 5.1,
- * `ref` — `payments.id`). Ответы на кнопки и команды без учёта: на каждое нажатие — свой ответ.
- * Этап 5.3 добавит B8.
+ * ≈11 минут, B4 — доступ закончился, invite — ссылка в канал, B6 — успешная оплата (этап 5.1),
+ * B8 — автосписание не прошло (этап 5.3); у B6 и B8 `ref` — `payments.id`. Ответы на кнопки и
+ * команды без учёта: на каждое нажатие — свой ответ.
  */
-export const NOTIFICATION_KINDS = ['b1', 'b3', 'b4', 'b6', 'invite'] as const;
+export const NOTIFICATION_KINDS = ['b1', 'b3', 'b4', 'b6', 'b8', 'invite'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 // ─── Этап 5: подписки и платежи (PLAN §8, §9) ──────────────────────────────

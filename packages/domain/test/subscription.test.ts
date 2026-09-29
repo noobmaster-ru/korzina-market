@@ -162,10 +162,23 @@ describe('decideSucceededPayment: продление и ручная оплат�
       type: 'extend',
       subscriptionId: 'sub-1',
       autoRenew: true,
-      // Списали через 5 минут после конца периода: новый — с момента оплаты.
-      periodStart: NOW,
-      periodEnd: at('2026-10-29T12:00:00Z'),
+      // Списали через 5 минут после конца периода (запас на продление): новый — ровно с конца,
+      // график не сползает.
+      periodStart: at('2026-09-29T11:55:00Z'),
+      periodEnd: at('2026-10-29T11:55:00Z'),
     });
+    // После past_due — с момента оплаты.
+    const pastDue = subscription({
+      status: 'past_due',
+      currentPeriodEnd: at('2026-09-26T12:00:00Z'),
+      graceUntil: at('2026-10-02T12:00:00Z'),
+    });
+    expect(
+      decide({
+        payment: payment({ kind: 'renewal', subscriptionId: 'sub-1' }),
+        subscriptions: [pastDue],
+      }),
+    ).toMatchObject({ periodStart: NOW, periodEnd: at('2026-10-29T12:00:00Z') });
     const early = subscription();
     expect(
       decide({

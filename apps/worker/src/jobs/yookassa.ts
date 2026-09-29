@@ -2,6 +2,7 @@ import { JOB_QUEUES } from '@tema/db';
 import type { PaymentProvider } from '@tema/platform';
 import { createYooKassaClient, type YooKassaClient, yookassaProvider } from '@tema/yookassa';
 import type { PgBoss, Queue, SendOptions } from 'pg-boss';
+import { type ChargeResult, runChargeDue } from '../billing/charge.ts';
 import { handleRefundEvent, type RefundJobOutcome, runRefund } from '../billing/refunds.ts';
 import {
   type CreateLinkOutcome,
@@ -24,6 +25,8 @@ import type { JobDeps } from '../jobs.ts';
 /** Сверка ожидающих — раз в 2 минуты, суточная — ночью по Москве (03:30 МСК = 00:30 UTC). */
 export const RECONCILE_PENDING_CRON = '*/2 * * * *';
 export const RECONCILE_DAILY_CRON = '30 0 * * *';
+/** Автосписания — раз в 10 минут (§8.3, §10). */
+export const CHARGE_DUE_CRON = '*/10 * * * *';
 
 export const YOOKASSA_QUEUE_OPTIONS = {
   // Ссылку ждут сразу (ответ на кнопку); повторы — сбой ЮKassa, тот же ключ.
@@ -45,6 +48,8 @@ export const YOOKASSA_QUEUE_OPTIONS = {
     notify: true,
   },
   [JOB_QUEUES.yookassaReconcilePending]: { retryLimit: 1, expireInSeconds: 110 },
+  // Автосписания: одна задача в работе (singleton, §10), следующая — по расписанию.
+  [JOB_QUEUES.billingChargeDue]: { policy: 'singleton', retryLimit: 0, expireInSeconds: 540 },
   // Возврат: повторы — сбой ЮKassa, ключ идемпотентности тот же.
   [JOB_QUEUES.billingRefund]: {
     retryLimit: 20,
@@ -78,7 +83,9 @@ export async function registerYooKassa(
 ): Promise<void> {
   for (const [queue, queueOptions] of Object.entries(YOOKASSA_QUEUE_OPTIONS)) {
     await boss.createQueue(queue, queueOptions);
-    await boss.updateQueue(queue, queueOptions);
+    // Политику задаёт только createQueue новой очереди — менять её pg-boss не даёт.
+    const { policy: _policy, ...updatable } = queueOptions as Omit<Queue, 'name'>;
+    await boss.updateQueue(queue, updatable);
   }
   // Очереди последствий оплаты (сообщения, канал): createQueue идемпотентен.
   for (const target of [JOB_QUEUES.outboxDispatch, JOB_QUEUES.channelInvite]) {
@@ -125,6 +132,17 @@ export async function registerYooKassa(
   );
   await boss.work<object, ReconcileResult>(JOB_QUEUES.yookassaReconcileDaily, () =>
     reconcileDaily(ctx),
+  );
+  await boss.work<object, ChargeResult>(JOB_QUEUES.billingChargeDue, () => runChargeDue(ctx));
+  await boss.schedule(
+    JOB_QUEUES.billingChargeDue,
+    CHARGE_DUE_CRON,
+    {},
+    {
+      tz: 'UTC',
+      missed: 'once',
+      ...SCHEDULE_OPTIONS,
+    },
   );
   await boss.schedule(
     JOB_QUEUES.yookassaReconcilePending,

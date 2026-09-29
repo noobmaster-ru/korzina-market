@@ -80,6 +80,29 @@ function legalVars(appDomain: string): Pick<BotTextVars, 'OFFER_URL' | 'PRIVACY_
   };
 }
 
+/** Цена тарифа и кнопки оплаты по флагам в боте (§8.2) — у B4 и B8 «автопродление отключено». */
+async function paymentOffer(ctx: RenderContext) {
+  const [plan, settings] = await Promise.all([
+    ctx.db
+      .selectFrom('plans')
+      .select(['price_rub', 'period_label'])
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow(),
+    ctx.db
+      .selectFrom('app_settings')
+      .select(['yookassa_enabled_in_bot', 'stars_enabled'])
+      .executeTakeFirstOrThrow(),
+  ]);
+  const keyboard = paymentKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl, {
+    card: settings.yookassa_enabled_in_bot,
+    stars: settings.stars_enabled,
+  });
+  return {
+    price: formatPlanPrice(plan.price_rub, plan.period_label),
+    ...(keyboard === undefined ? {} : { keyboard }),
+  };
+}
+
 function render(
   ctx: RenderContext,
   text: BotTextKey,
@@ -148,27 +171,12 @@ export async function renderOutboxMessage(
     case 'b3':
       return render(ctx, 'b3', {}, { keyboard: main, banner: 'b3' });
     case 'b4': {
-      const [plan, settings, counts] = await Promise.all([
-        ctx.db
-          .selectFrom('plans')
-          .select(['price_rub', 'period_label'])
-          .where('is_active', '=', true)
-          .executeTakeFirstOrThrow(),
-        ctx.db
-          .selectFrom('app_settings')
-          .select(['yookassa_enabled_in_bot', 'stars_enabled'])
-          .executeTakeFirstOrThrow(),
-        loadCatalogCounts(ctx.db),
-      ]);
-      const keyboard = paymentKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl, {
-        card: settings.yookassa_enabled_in_bot,
-        stars: settings.stars_enabled,
-      });
+      const [offer, counts] = await Promise.all([paymentOffer(ctx), loadCatalogCounts(ctx.db)]);
       return render(
         ctx,
         'b4',
-        { PRICE: formatPlanPrice(plan.price_rub, plan.period_label), ...counts },
-        { ...(keyboard === undefined ? {} : { keyboard }), banner: 'b4' },
+        { PRICE: offer.price, ...counts },
+        { ...(offer.keyboard === undefined ? {} : { keyboard: offer.keyboard }), banner: 'b4' },
       );
     }
     case 'b4a':
@@ -203,6 +211,25 @@ export async function renderOutboxMessage(
             { INVITE_URL: job.invite_link, ...support },
             { keyboard: main, banner: 'b6' },
           );
+    }
+    case 'b8': {
+      // Автосписание не прошло (§8.3): повтор — дата попытки; стоп — предложение оплатить заново.
+      if (job.b8 === undefined) throw new Error('b8 без исхода');
+      if (job.b8.outcome === 'retry') {
+        return render(
+          ctx,
+          'b8.retry',
+          { DATE: formatDateTimeUtc(new Date(job.b8.next_charge_at)) },
+          { keyboard: main },
+        );
+      }
+      const offer = await paymentOffer(ctx);
+      return render(
+        ctx,
+        'b8.stopped',
+        { PRICE: offer.price },
+        offer.keyboard === undefined ? {} : { keyboard: offer.keyboard },
+      );
     }
     case 'invite': {
       if (job.invite_link === undefined) throw new Error('invite без ссылки');

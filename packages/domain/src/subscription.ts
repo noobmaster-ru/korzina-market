@@ -115,7 +115,8 @@ export class PaymentDataError extends Error {
 /**
  * Что сделать с успешным платежом (§8.3 п. 5). Правила:
  * - второй оплаченный платёж цепочки «Обновить ссылку» — дубль (§8.3 п. 8);
- * - продление и ручная оплата — следующий период своей подписки: `max(now, конец) + период`
+ * - продление и ручная оплата — следующий период своей подписки: `max(now, конец) + период`,
+ *   своевременное продление активной — ровно с конца
  *   (у Stars конец — по Telegram); истёкшая подписка оживает;
  * - первая оплата при подписке с автопродлением: ЮKassa — дубль (§8.3 п. 8), Stars — конфликт
  *   провайдеров: +период без автопродления, лишнюю подписку Stars отменить (§8.1);
@@ -159,7 +160,13 @@ export function decideSucceededPayment(input: PaymentDecisionInput): PaymentDeci
     }
     const otherRenewing = live.some((s) => s.autoRenew && s.id !== target.id);
     const wantsRenew = payment.kind === 'manual' || target.autoRenew || target.status === 'expired';
-    const start = later(now, target.currentPeriodEnd);
+    // Своевременное продление активной подписки — ровно с конца периода: доступ держал запас на
+    // продление, и график списаний не сползает на время ожидания `charge_due`. После `past_due`
+    // или истечения — с момента оплаты (§8.3 п. 5: `max(now, end)`).
+    const start =
+      payment.kind === 'renewal' && target.status === 'active'
+        ? target.currentPeriodEnd
+        : later(now, target.currentPeriodEnd);
     return {
       type: 'extend',
       subscriptionId: target.id,

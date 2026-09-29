@@ -1,5 +1,6 @@
 import {
   bearerAuthorization,
+  billingStatusSchema,
   bootstrapResponseSchema,
   checkoutResponseSchema,
   favoriteCountsSchema,
@@ -242,6 +243,14 @@ beforeAll(async () => {
     checkout: {
       withoutAccess: (body) =>
         expect(checkoutResponseSchema.parse(body)).toEqual({ status: 'unavailable' }),
+    },
+    // «Настройки» и «Отменить подписку» (§6.2, 376-ФЗ): доступ не нужен [9327].
+    billing: {
+      withoutAccess: (body) => expect(billingStatusSchema.parse(body).status).toBe('inactive'),
+    },
+    autorenew: {
+      body: { enabled: false },
+      withoutAccess: (body) => expect(billingStatusSchema.parse(body).auto_renew).toBe(false),
     },
     checkoutData: {
       body: {

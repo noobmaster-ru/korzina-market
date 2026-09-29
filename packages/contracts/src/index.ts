@@ -9,7 +9,7 @@ import * as adminSettings from './admin/settings.ts';
 import * as adminSuppliers from './admin/suppliers.ts';
 import * as adminUploads from './admin/uploads.ts';
 import * as adminUsers from './admin/users.ts';
-import { checkoutDataRoute, checkoutRoute } from './billing.ts';
+import { autorenewRoute, billingRoute, checkoutDataRoute, checkoutRoute } from './billing.ts';
 import { bootstrapRoute } from './bootstrap.ts';
 import {
   categoryProductsRoute,
@@ -220,6 +220,10 @@ export {
   tmaAuthorization,
 } from './auth.ts';
 export {
+  autorenewRoute,
+  type BillingStatusDto,
+  billingRoute,
+  billingStatusSchema,
   CHECKOUT_CONSENT_TEXTS,
   type CheckoutDataBody,
   type CheckoutResponse,
@@ -431,6 +435,8 @@ export const routes = {
   rum: rumRoute,
   checkoutData: checkoutDataRoute,
   checkout: checkoutRoute,
+  billing: billingRoute,
+  autorenew: autorenewRoute,
 } as const;
 
 function routesOf(module: Record<string, unknown>): Record<string, RouteContract> {

@@ -9,13 +9,16 @@ import {
 } from '@tema/db';
 import {
   type AccessState,
+  classifyDecline,
   decideSucceededPayment,
   PaymentDataError,
   type PaymentDecision,
+  renewalFailure,
   resolveAccess,
 } from '@tema/domain';
 import type { RemotePayment, SavedPaymentMethod } from '@tema/platform';
 import { sql } from 'kysely';
+import { recomputeInTransaction } from '../access/recompute.ts';
 import { lockUserAccess } from '../access/sources.ts';
 import type { Logger } from '../logger.ts';
 
@@ -189,7 +192,6 @@ export async function applyPayment(
       return { status: 'pending', paymentId: row.id };
     }
     if (remote.status === 'canceled') {
-      // Отказ автосписания — повторы D+1/3/5 и B8 — этап 5.3.
       await updatePayment({
         status: 'canceled',
         cancellation_party: remote.cancellation?.party ?? null,
@@ -197,6 +199,15 @@ export async function applyPayment(
         processed_at: now,
       });
       log.info({ cancellation: remote.cancellation }, 'applyPayment: платёж отменён');
+      if (row.kind === 'renewal' && row.subscription_id !== null) {
+        await renewalDeclined(ctx, trx, {
+          paymentId: row.id,
+          userId: row.user_id,
+          subscriptionId: row.subscription_id,
+          reason: remote.cancellation?.reason ?? null,
+          now,
+        });
+      }
       return { status: 'canceled', paymentId: row.id };
     }
 
@@ -416,4 +427,108 @@ export async function applyPayment(
       cancelAtProvider: decision.type === 'create' && decision.cancelAtProvider,
     };
   });
+}
+
+/**
+ * Автосписание не прошло (§8.3 «Автопродление», §19 п. 6; этап 5.3). Под блокировкой строки
+ * `users` вызывающего: мягкий отказ — `past_due`, следующая попытка D+1/3/5 и доступ до её
+ * исхода, B8 с датой (у `internal_timeout` — повтор через 5 минут, без сообщения); жёсткий
+ * отказ или попытки кончились — способ оплаты `invalid` (жёсткий), подписка `expired`,
+ * автопродление выключено, B8 с кнопками оплаты вместо B4 и удаление из канала. Автопродление
+ * уже выключили (отказ по 376-ФЗ) — повторов нет, доступ — до конца периода или grace.
+ */
+export async function renewalDeclined(
+  ctx: ApplyPaymentContext,
+  trx: Database,
+  failure: {
+    readonly paymentId: string;
+    readonly userId: string;
+    readonly subscriptionId: string;
+    readonly reason: string | null;
+    readonly now: Date;
+  },
+): Promise<void> {
+  const { now } = failure;
+  const subscription = await trx
+    .selectFrom('subscriptions')
+    .selectAll()
+    .where('id', '=', failure.subscriptionId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (
+    subscription === undefined ||
+    subscription.provider !== 'yookassa' ||
+    subscription.status === 'expired' ||
+    !subscription.auto_renew
+  ) {
+    return;
+  }
+  const failedAttempts = subscription.dunning_attempt + 1;
+  const decision = renewalFailure({
+    periodEnd: subscription.current_period_end,
+    failedAttempts,
+    reason: failure.reason,
+    now,
+  });
+  const log = ctx.logger.child({ subscriptionId: subscription.id, paymentId: failure.paymentId });
+  if (decision.type === 'retry') {
+    await trx
+      .updateTable('subscriptions')
+      .set({
+        status: 'past_due',
+        dunning_attempt: failedAttempts,
+        next_charge_at: decision.nextChargeAt,
+        grace_until: decision.graceUntil,
+      })
+      .where('id', '=', subscription.id)
+      .execute();
+    if (classifyDecline(failure.reason) !== 'retry_now') {
+      await enqueueOutbox(ctx.boss, trx, {
+        user_id: failure.userId,
+        kind: 'b8',
+        priority: 'transactional',
+        notification: { kind: 'b8', ref: failure.paymentId },
+        b8: { outcome: 'retry', next_charge_at: decision.nextChargeAt.toISOString() },
+      });
+    }
+    await recomputeInTransaction(ctx, trx, failure.userId, now);
+    log.info(
+      { reason: failure.reason, failedAttempts, nextChargeAt: decision.nextChargeAt },
+      'автосписание не прошло — повтор по расписанию',
+    );
+    return;
+  }
+  if (decision.reason === 'hard' && subscription.payment_method_id !== null) {
+    await trx
+      .updateTable('payment_methods')
+      .set({ status: 'invalid' })
+      .where('id', '=', subscription.payment_method_id)
+      .where('status', '=', 'active')
+      .execute();
+  }
+  await trx
+    .updateTable('subscriptions')
+    .set({
+      status: 'expired',
+      auto_renew: false,
+      next_charge_at: null,
+      grace_until: null,
+      expired_at: now,
+      dunning_attempt: failedAttempts,
+    })
+    .where('id', '=', subscription.id)
+    .execute();
+  await enqueueOutbox(ctx.boss, trx, {
+    user_id: failure.userId,
+    kind: 'b8',
+    priority: 'transactional',
+    notification: { kind: 'b8', ref: failure.paymentId },
+    b8: { outcome: 'stopped' },
+  });
+  // B4 не ставим: B8 уже предлагает оплатить; удаление из канала — как обычно.
+  await recomputeInTransaction(ctx, trx, failure.userId, now, { notifyLoss: false });
+  log.warn(
+    { reason: failure.reason, why: decision.reason },
+    'автосписание не прошло — автопродление выключено',
+  );
 }

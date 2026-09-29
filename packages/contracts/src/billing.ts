@@ -2,8 +2,9 @@
 // оплатой картой — форма в шторке оплаты [решение 11]. Email собираем формой на API в РФ, а не
 // сообщением в чат: первичный сбор ПД за рубежом запрещён (§8.3 п. 1, 152-ФЗ).
 import { z } from 'zod';
-import { sessionErrorResponses } from './errors.ts';
-import { paywallSchema } from './paywall.ts';
+import { accessStateSchema, isoDateTimeSchema } from './common.ts';
+import { errorResponseSchema, sessionErrorResponses } from './errors.ts';
+import { paywallSchema, planSchema } from './paywall.ts';
 import { defineRoute } from './route.ts';
 
 /**
@@ -76,5 +77,58 @@ export const checkoutRoute = defineRoute({
   requiresAccess: false,
   schema: {
     response: { 200: checkoutResponseSchema, ...sessionErrorResponses },
+  },
+});
+
+/**
+ * Статус подписки для экрана «Настройки» [9305, 9327] (§6.2 `/v1/billing`). Считает та же
+ * функция, что статус в боте (B2) — `billingStatus` (@tema/domain): те же даты, `days_left` через
+ * floor. Даты — по концу оплаченного периода, без запаса на продление.
+ */
+export const billingStatusSchema = z.object({
+  /** Действующий тариф: «Подписка ТЕМА», «/мес», цены. */
+  plan: planSchema,
+  /** `paid` → «Оплачен» [9305], `inactive` → «Неактивен» [9327], `trial`, `past_due` [уточнить]. */
+  status: accessStateSchema,
+  /** «Доступ активен до»; `null` — «Нет активного периода» [9327]. */
+  access_until: isoDateTimeSchema.nullable(),
+  /** «Осталось», целых дней. */
+  days_left: z.int().nonnegative(),
+  /** «Автопродление — Включено / Выключено». */
+  auto_renew: z.boolean(),
+  /** «Следующее списание» — дата и сумма; без автопродления — `null` («Не запланировано»). */
+  next_charge_at: isoDateTimeSchema.nullable(),
+  next_charge_amount: z
+    .object({ amount: z.int().positive(), currency: z.enum(['RUB', 'XTR']) })
+    .nullable(),
+  provider: z.enum(['yookassa', 'stars']).nullable(),
+  /** Маска карты ЮKassa — отдаём, но на экранах её нет (§6.2). */
+  card: z.object({ last4: z.string().nullable(), type: z.string().nullable() }).nullable(),
+});
+export type BillingStatusDto = z.infer<typeof billingStatusSchema>;
+
+/** `GET /v1/billing` (§6.2): всё для «Настроек». Доступ не нужен — экран есть и без доступа [9327]. */
+export const billingRoute = defineRoute({
+  method: 'GET',
+  path: '/api/v1/billing',
+  auth: 'session',
+  requiresAccess: false,
+  schema: { response: { 200: billingStatusSchema, ...sessionErrorResponses } },
+});
+
+/**
+ * `POST /v1/billing/autorenew` — «Отменить подписку» [9305]: отказ от автосписаний по 376-ФЗ
+ * [закон]. Только `enabled: false`: повторное включение — новой оплатой (§8.3). ЮKassa —
+ * автопродление выключено, способ оплаты `revoked_by_user`, запись в `consent_revocations`;
+ * Stars — этап 5.4 (пока 409). Доступ до конца оплаченного периода не меняется.
+ */
+export const autorenewRoute = defineRoute({
+  method: 'POST',
+  path: '/api/v1/billing/autorenew',
+  auth: 'session',
+  requiresAccess: false,
+  schema: {
+    body: z.object({ enabled: z.literal(false) }),
+    response: { 200: billingStatusSchema, 409: errorResponseSchema, ...sessionErrorResponses },
   },
 });

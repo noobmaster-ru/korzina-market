@@ -56,6 +56,7 @@ describe('startWorker', () => {
       'access.recompute',
       'avatars.cleanup',
       'avatars.fetch',
+      'billing.charge_due',
       'billing.refund',
       'bot.faq',
       'bot.profile_sync',
