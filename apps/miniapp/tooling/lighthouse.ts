@@ -11,7 +11,8 @@
 // старт — с пустым кэшем, повторный — с HTTP-кэшем прошлого захода (ассеты immutable,
 // index.html — 304). Значение метрики — медиана пяти прогонов (решение заказчика 29.09.2026: по
 // трём повторный LCP на раннере CI вышел 1493 мс при бюджете 1500); отчёты медианных прогонов —
-// в .lighthouse/ (в git не идут).
+// в .lighthouse/ (в git не идут). Бюджет повторного LCP — 1600 мс (решение заказчика 29.09.2026):
+// медиана на разных раннерах CI — 1477–1507 мс, и бюджет 1500 ронял сборку без изменений Mini App.
 // lighthouse и chrome-launcher — в devDependencies корня: установка для сборки образов
 // (--filter @tema/miniapp...) их не тянет. Chrome — установленный (на раннере CI он есть).
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -119,7 +120,7 @@ const METRICS: readonly Metric[] = [
     pass: 'warm',
     audit: 'largest-contentful-paint',
     label: 'LCP повторного старта',
-    max: 1500,
+    max: 1600,
     unit: 'мс',
   },
   {
