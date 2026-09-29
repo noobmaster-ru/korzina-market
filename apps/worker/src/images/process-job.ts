@@ -19,10 +19,11 @@ import { warmImgcache } from './warmup.ts';
 // Идемпотентность и повторы:
 // - ключ объекта — хеш содержимого: повтор кладёт тот же объект (HEAD → PUT только если нет);
 // - фото товара пишется только из статуса pending: повтор после успеха — «skipped»;
-// - аватар/картинка категории/плитки пишутся, только если эта загрузка всё ещё ожидается:
-//   CatalogWriter ставит `*_upload_key` вместе с задачей и обнуляет его при удалении картинки,
-//   worker сравнивает его с `upload_key` задачи под FOR UPDATE и обнуляет после записи. Старая
-//   задача (повтор после сбоя, пока модератор загрузил новую картинку или удалил эту) — «skipped»;
+// - аватар, картинка категории или плитки и баннер бота пишутся, только если эта загрузка всё
+//   ещё ожидается: CatalogWriter (баннер — admin API) ставит `*upload_key` вместе с задачей и
+//   обнуляет его при удалении картинки, worker сравнивает его с `upload_key` задачи под
+//   FOR UPDATE и обнуляет после записи. Старая задача (повтор после сбоя, пока модератор
+//   загрузил новую картинку или удалил эту) — «skipped»;
 // - постоянные ошибки (битый файл, формат, размер, нет загрузки) завершают задачу без повторов,
 //   фото получает failed с причиной; временные (S3, БД) — исключение → повтор pg-boss, а на
 //   последней попытке фото тоже помечается failed, чтобы не висеть в pending;
@@ -44,6 +45,11 @@ const imageJobSchemas = [
   z.object({ target: z.literal('supplier_avatar'), supplier_id: z.uuid(), upload_key: uploadKey }),
   z.object({ target: z.literal('category_image'), category_id: z.uuid(), upload_key: uploadKey }),
   z.object({ target: z.literal('tile_image'), tile_id: z.uuid(), upload_key: uploadKey }),
+  z.object({
+    target: z.literal('bot_banner'),
+    banner: z.string().regex(/^[a-z0-9]+$/),
+    upload_key: uploadKey,
+  }),
 ] as const;
 /**
  * Товар стал Hot после обработки фото: прогреть пресет карусели `hot` у готовых фото, без
@@ -62,13 +68,15 @@ type SingleImageJob = Exclude<ImageJob, { target: 'product_image' }>;
  * Какие пресеты (§5.4) прогревать для сущности — только те, где она показывается:
  * фото товара — сетка (`card`) и галерея (`gallery`), у Hot-товара ещё карусель (`hot`, 9326);
  * аватар поставщика — список (`supplier-thumb`) и страница (`supplier-hero`); картинка
- * подкатегории — `thumb`; плитки — `tile`.
+ * подкатегории — `thumb`; плитки — `tile`. Баннер бота в Telegram уходит из S3 (§12.8), через
+ * imgcache его смотрит только админка — прогревать нечего.
  */
 export const WARMUP_PRESETS = {
   product_image: ['card', 'gallery'],
   supplier_avatar: ['supplier-thumb', 'supplier-hero'],
   category_image: ['thumb'],
   tile_image: ['tile'],
+  bot_banner: [],
 } as const satisfies Record<ImageJob['target'], readonly ImgproxyPreset[]>;
 
 /** Пресет карусели «Горячие предложения» (9326): фото Hot-товаров. */
@@ -141,7 +149,7 @@ interface Target {
 
 type Resolved = Target | { readonly skip: 'target_missing' | 'not_pending' };
 
-type AuditEntity = 'suppliers' | 'categories' | 'tiles';
+type AuditEntity = 'suppliers' | 'categories' | 'tiles' | 'bot_assets';
 
 async function audit(
   db: Database,
@@ -213,11 +221,13 @@ async function resolveProductImage(db: Database, imageId: string): Promise<Resol
 /** Картинка сущности без своей строки: результат и ожидаемая загрузка — в строке сущности. */
 interface SingleImageSpec {
   readonly table: AuditEntity;
+  /** Первичный ключ строки: `id`, у баннеров бота — ключ слота (`bot_assets.key`). */
+  readonly idColumn: 'id' | 'key';
   readonly id: string;
   /** Ключ обработанной картинки. */
-  readonly keyColumn: 'avatar_key' | 'image_key';
+  readonly keyColumn: 'avatar_key' | 'image_key' | 's3_key';
   /** Ожидаемая загрузка: ставит CatalogWriter вместе с задачей, обнуляет удаление картинки. */
-  readonly pendingColumn: 'avatar_upload_key' | 'image_upload_key';
+  readonly pendingColumn: 'avatar_upload_key' | 'image_upload_key' | 'upload_key';
   /** Что ещё записать вместе с ключом. */
   readonly extra: (image: ProcessedImage) => readonly RawBuilder<unknown>[];
   readonly presets: readonly ImgproxyPreset[];
@@ -228,6 +238,7 @@ function singleImageSpec(job: SingleImageJob): SingleImageSpec {
     case 'supplier_avatar':
       return {
         table: 'suppliers',
+        idColumn: 'id',
         id: job.supplier_id,
         keyColumn: 'avatar_key',
         pendingColumn: 'avatar_upload_key',
@@ -242,11 +253,29 @@ function singleImageSpec(job: SingleImageJob): SingleImageSpec {
     case 'tile_image':
       return {
         table: job.target === 'category_image' ? 'categories' : 'tiles',
+        idColumn: 'id',
         id: job.target === 'category_image' ? job.category_id : job.tile_id,
         keyColumn: 'image_key',
         pendingColumn: 'image_upload_key',
         extra: () => [],
         presets: WARMUP_PRESETS[job.target],
+      };
+    case 'bot_banner':
+      // Новый баннер — прежний `file_id` Telegram больше не годится: следующая отправка
+      // загрузит картинку заново (§7.1, §12.8).
+      return {
+        table: 'bot_assets',
+        idColumn: 'key',
+        id: job.banner,
+        keyColumn: 's3_key',
+        pendingColumn: 'upload_key',
+        extra: (image) => [
+          sql`width = ${image.width}`,
+          sql`height = ${image.height}`,
+          sql`telegram_file_id = NULL`,
+          sql`telegram_file_key = NULL`,
+        ],
+        presets: WARMUP_PRESETS.bot_banner,
       };
   }
 }
@@ -254,10 +283,11 @@ function singleImageSpec(job: SingleImageJob): SingleImageSpec {
 async function resolveSingleImage(db: Database, job: SingleImageJob): Promise<Resolved> {
   const spec = singleImageSpec(job);
   const table = sql.table(spec.table);
+  const idColumn = sql.ref(spec.idColumn);
   const key = sql.ref(spec.keyColumn);
   const pending = sql.ref(spec.pendingColumn);
   const { rows } = await sql<{ pending: string | null }>`
-    SELECT ${pending} AS pending FROM ${table} WHERE id = ${spec.id}
+    SELECT ${pending} AS pending FROM ${table} WHERE ${idColumn} = ${spec.id}
   `.execute(db);
   const row = rows[0];
   if (row === undefined) return { skip: 'target_missing' };
@@ -269,7 +299,7 @@ async function resolveSingleImage(db: Database, job: SingleImageJob): Promise<Re
       db.transaction().execute(async (trx) => {
         const { rows: locked } = await sql<{ current: string | null; pending: string | null }>`
           SELECT ${key} AS current, ${pending} AS pending
-          FROM ${table} WHERE id = ${spec.id} FOR UPDATE
+          FROM ${table} WHERE ${idColumn} = ${spec.id} FOR UPDATE
         `.execute(trx);
         const before = locked[0];
         if (before === undefined || before.pending !== job.upload_key) return false;
@@ -278,7 +308,9 @@ async function resolveSingleImage(db: Database, job: SingleImageJob): Promise<Re
           ...spec.extra(image),
           sql`${pending} = NULL`,
         ];
-        await sql`UPDATE ${table} SET ${sql.join(assignments)} WHERE id = ${spec.id}`.execute(trx);
+        await sql`UPDATE ${table} SET ${sql.join(assignments)} WHERE ${idColumn} = ${spec.id}`.execute(
+          trx,
+        );
         await audit(trx, 'image_processed', spec.table, spec.id, {
           upload_key: job.upload_key,
           [spec.keyColumn]: [before.current, image.key],
@@ -289,7 +321,8 @@ async function resolveSingleImage(db: Database, job: SingleImageJob): Promise<Re
     async fail(message) {
       // Прежняя картинка остаётся; ожидание снимается, только если ждали именно эту загрузку.
       const result = await sql`
-        UPDATE ${table} SET ${pending} = NULL WHERE id = ${spec.id} AND ${pending} = ${job.upload_key}
+        UPDATE ${table} SET ${pending} = NULL
+        WHERE ${idColumn} = ${spec.id} AND ${pending} = ${job.upload_key}
       `.execute(db);
       if ((result.numAffectedRows ?? 0n) > 0n) {
         await audit(db, 'image_failed', spec.table, spec.id, {

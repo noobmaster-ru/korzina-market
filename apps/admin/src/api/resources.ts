@@ -72,6 +72,12 @@ export const adminPaths = {
     `products/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
   /** `PUT` — порядок фото товара, первое — обложка. */
   productImagesOrder: (id: string) => `products/${encodeURIComponent(id)}/images/order`,
+  /** Тексты бота: `GET` — список, `PUT` — правка, `DELETE` — вернуть текст по умолчанию. */
+  botTexts: 'bot/texts',
+  botText: (key: string) => `bot/texts/${encodeURIComponent(key)}`,
+  /** Баннеры бота: `GET` — слоты; `PUT` — привязать загрузку (202), `DELETE` — убрать. */
+  botBanners: 'bot/banners',
+  botBannerImage: (key: string) => `bot/banners/${encodeURIComponent(key)}/image`,
   /** `POST` — подпись запроса Uppy к S3 (`uploadSignBodySchema`). */
   uploadSign: 'uploads/sign',
   login: 'auth/login',

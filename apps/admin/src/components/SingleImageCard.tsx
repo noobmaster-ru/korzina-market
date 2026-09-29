@@ -12,6 +12,8 @@ export interface SingleImageCardProps {
   preview: ReactNode;
   hasImage: boolean;
   hint?: ReactNode;
+  /** Что будет без картинки — в подтверждении «Убрать». */
+  deleteDescription?: string;
   processing: boolean;
   timedOut: boolean;
   onUploaded: (uploadKey: string) => Promise<unknown>;
@@ -24,6 +26,7 @@ export function SingleImageCard({
   preview,
   hasImage,
   hint,
+  deleteDescription = 'В Mini App будет показана заглушка.',
   processing,
   timedOut,
   onUploaded,
@@ -39,7 +42,7 @@ export function SingleImageCard({
         hasImage ? (
           <Popconfirm
             title="Убрать картинку?"
-            description="В Mini App будет показана заглушка."
+            description={deleteDescription}
             okText="Убрать"
             cancelText="Отмена"
             // Ошибку уже показало уведомление useAdminAction; отказ промиса antd пробросил бы

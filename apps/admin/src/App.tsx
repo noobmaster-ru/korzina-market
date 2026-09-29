@@ -3,6 +3,7 @@ import {
   AppstoreOutlined,
   HistoryOutlined,
   QuestionCircleOutlined,
+  RobotOutlined,
   SettingOutlined,
   ShopOutlined,
   ShoppingOutlined,
@@ -48,6 +49,7 @@ const tiles = () => import('./pages/tiles.tsx');
 const suppliers = () => import('./pages/suppliers.tsx');
 const products = () => import('./pages/products.tsx');
 const faq = () => import('./pages/faq.tsx');
+const bot = () => import('./pages/bot.tsx');
 const settings = () => import('./pages/settings.tsx');
 const users = () => import('./pages/users.tsx');
 
@@ -68,6 +70,7 @@ const Pages = {
   FaqList: page(faq, 'FaqList'),
   FaqCreate: page(faq, 'FaqCreate'),
   FaqEdit: page(faq, 'FaqEdit'),
+  BotPage: page(bot, 'BotPage'),
   SettingsPage: page(settings, 'SettingsPage'),
   UserList: page(users, 'UserList'),
   UserShow: page(users, 'UserShow'),
@@ -109,6 +112,13 @@ const resources: ResourceProps[] = [
     create: '/faq/create',
     edit: '/faq/edit/:id',
     meta: { label: 'FAQ приложения', icon: <QuestionCircleOutlined /> },
+  },
+  // Тексты и баннеры бота (§11): одна страница, без CRUD-ресурса admin API — свои маршруты
+  // `/bot/texts` и `/bot/banners`; роли — как у FAQ (admin и moderator).
+  {
+    name: 'bot',
+    list: '/bot',
+    meta: { label: 'Бот', icon: <RobotOutlined /> },
   },
   {
     name: 'users',
@@ -221,6 +231,7 @@ export function App({ cspNonce }: { cspNonce?: string | undefined }) {
                   <Route path="create" element={<Pages.FaqCreate />} />
                   <Route path="edit/:id" element={<Pages.FaqEdit />} />
                 </Route>
+                <Route path="/bot" element={<Pages.BotPage />} />
                 <Route path="/users">
                   <Route
                     index

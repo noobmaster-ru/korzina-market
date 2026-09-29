@@ -16,6 +16,7 @@ import {
   type PgBossSender,
   pgBossCatalogJobs,
 } from '../../src/catalog/writer.ts';
+import { pgBossJobs } from '../../src/jobs.ts';
 import {
   BOT_TOKEN,
   createLogCapture,
@@ -142,6 +143,7 @@ export async function createAdminTestContext(
       extraRoutes: [
         createAdminRoutes({
           writer,
+          jobs: pgBossJobs(fakeBoss),
           uploads: config.s3 === null ? null : createS3Client(config.s3),
           config,
         }),

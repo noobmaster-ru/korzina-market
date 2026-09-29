@@ -3,6 +3,8 @@ import type {
   AdminUsers,
   AppSettings,
   AuditLog,
+  BotAssets,
+  BotTexts,
   Categories,
   ContactReveals,
   FaqItems,
@@ -72,3 +74,7 @@ export type AdminUserUpdate = Updateable<AdminUsers>;
 
 export type AuditLogEntry = Selectable<AuditLog>;
 export type NewAuditLogEntry = Insertable<AuditLog>;
+
+// ─── Этап 4: бот (PLAN §7, §9) ─────────────────────────────────────────────
+export type BotText = Selectable<BotTexts>;
+export type BotAsset = Selectable<BotAssets>;

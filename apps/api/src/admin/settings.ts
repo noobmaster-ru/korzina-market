@@ -18,7 +18,8 @@ import { actorOf } from './guard.ts';
 import { adminPageWindow, iso, orderClause } from './list.ts';
 
 // Настройки и тариф (PLAN §11): флаги оплаты (§8.2), kzt_markup (§8.5), duplicate_policy
-// (§8.3 п. 8), лимиты (§6.4), задержка FAQ (§10); тариф — `plans` (§8.1). Только роль admin
+// (§8.3 п. 8), лимиты (§6.4), задержка FAQ (§10), контакт поддержки в ответах бота (§7.2);
+// тариф — `plans` (§8.1). Только роль admin
 // [уточнить]. Это не каталог, поэтому пишется не через CatalogWriter, а здесь: в одной
 // транзакции правка и запись `audit_log` с диффом `{поле: [было, стало]}`. Правка без
 // изменений журнал не пишет.
@@ -41,6 +42,7 @@ function settingsDto(row: Settings): AdminSettings {
     rate_limit_per_min: row.rate_limit_per_min,
     search_rate_limit_per_min: row.search_rate_limit_per_min,
     faq_delay_s: row.faq_delay_s,
+    support_username: row.support_username,
     catalog_version: row.catalog_version,
     updated_at: iso(row.updated_at),
   };

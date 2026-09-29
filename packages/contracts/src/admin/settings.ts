@@ -9,7 +9,17 @@ import {
 } from './common.ts';
 
 // Настройки (§11): флаги оплаты (§8.2), kzt_markup (§8.5), duplicate_policy (§8.3 п. 8),
-// лимиты (§6.4) и задержка FAQ (§10); тариф — `plans` (§8.1). Только роль admin [уточнить].
+// лимиты (§6.4), задержка FAQ (§10) и контакт поддержки в ответах бота (§7.2); тариф — `plans`
+// (§8.1). Только роль admin [уточнить].
+
+/** Username Telegram (5–32 символа, латиница, цифры, «_», с буквы); «@» в начале можно не писать. */
+const supportUsernameSchema = z
+  .string()
+  .trim()
+  .regex(/^@?[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]$/, {
+    error: 'username Telegram: 5–32 символа — латиница, цифры и «_», начинается с буквы',
+  })
+  .transform((value) => value.replace(/^@/, ''));
 
 export const adminSettingsSchema = z.object({
   yookassa_enabled_in_bot: z.boolean(),
@@ -25,6 +35,11 @@ export const adminSettingsSchema = z.object({
   search_rate_limit_per_min: z.int().positive(),
   /** Через сколько секунд после старта триала приходит FAQ бота B3 (§10: 660). */
   faq_delay_s: z.int().nonnegative(),
+  /**
+   * Поддержка `{SUPPORT}` в сообщениях бота (§7.2): username без «@»; `null` — ответы без
+   * контакта. Временно — username ведущего проект (решение 29.09.2026), до пилота — менеджер.
+   */
+  support_username: z.string().nullable(),
   /** Версия кэша каталога — только чтение, растёт при правках каталога (§6.4). */
   catalog_version: z.int().positive(),
   updated_at: isoDateTimeSchema,
@@ -38,6 +53,7 @@ export const adminSettingsUpdateSchema = adminSettingsSchema
     rate_limit_per_min: z.int().min(1).max(100_000),
     search_rate_limit_per_min: z.int().min(1).max(100_000),
     faq_delay_s: z.int().min(0).max(86_400),
+    support_username: supportUsernameSchema.nullable(),
   })
   .partial();
 

@@ -64,6 +64,12 @@ describe('ресурсы и роли — как в контрактах', () => 
       ['POST', adminPaths.productImages(id)],
       ['DELETE', adminPaths.productImage(id, ':imageId')],
       ['PUT', adminPaths.productImagesOrder(id)],
+      ['GET', adminPaths.botTexts],
+      ['PUT', adminPaths.botText(':key')],
+      ['DELETE', adminPaths.botText(':key')],
+      ['GET', adminPaths.botBanners],
+      ['PUT', adminPaths.botBannerImage(':key')],
+      ['DELETE', adminPaths.botBannerImage(':key')],
       ['POST', adminPaths.uploadSign],
       ['POST', adminPaths.login],
       ['POST', adminPaths.logout],
@@ -92,6 +98,16 @@ describe('ресурсы и роли — как в контрактах', () => 
     expect(routeFor('PATCH', `${ADMIN_API_BASE}/settings`)).toBeDefined();
     expect(routeFor('PATCH', `${ADMIN_API_BASE}/plans/:id`)).toBeDefined();
     expect(routeFor('GET', `${ADMIN_API_BASE}/users/:id`)).toBeDefined();
+  });
+
+  it('страница «Бот» без CRUD-ресурса: её маршруты — с ролями каталога, как в меню', () => {
+    const bot = routes.filter((route) => route.path.startsWith(`${ADMIN_API_BASE}/bot/`));
+    expect(bot).toHaveLength(6);
+    for (const route of bot) {
+      expect(route.adminRoles, `${route.method} ${route.path}`).toEqual(CATALOG_ROLES);
+    }
+    // Ресурса `bot` нет в RESOURCE_NAMES: в меню он доступен любой роли, как и маршруты.
+    expect(canAccess('moderator', 'bot')).toBe(true);
   });
 
   it('resourcePath: id экранируется, у одиночки id нет', () => {

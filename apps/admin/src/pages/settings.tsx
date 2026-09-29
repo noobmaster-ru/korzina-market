@@ -8,6 +8,7 @@ import {
   Col,
   Descriptions,
   Form,
+  Input,
   InputNumber,
   Radio,
   Row,
@@ -24,6 +25,7 @@ import { rubInputProps } from '../lib/money.ts';
 // - kzt_markup — наценка на курс ЦБ (§8.5, §19 п. 14: по умолчанию 0);
 // - duplicate_policy — дубль оплаты: возврат или +период (§19 п. 9: возврат);
 // - лимиты запросов (§6.4) и задержка FAQ бота (§10: 660 с);
+// - контакт поддержки `{SUPPORT}` в ответах бота (§7.2): username Telegram, «@» можно не писать;
 // - тариф (`plans`, §8.1): правятся только price_rub, price_xtr (299 ⭐), trial_days (§11).
 //   Название, подпись периода и длина периода — только чтение: их нет в §11, а период у Stars
 //   строго 30 дней (§8.1, §19 п. 5 [уточнить]) — admin API их не принимает.
@@ -133,6 +135,14 @@ function ServiceSettingsCard() {
             rules={[{ required: true }]}
           >
             <InputNumber min={0} max={86_400} precision={0} style={{ width: 160 }} />
+          </Form.Item>
+          <Form.Item
+            name="support_username"
+            label="Поддержка в сообщениях бота"
+            extra="Username в Telegram — подставляется вместо {SUPPORT} в ответе «Тех поддержка», /paysupport и других сообщениях. Пусто — без контакта."
+            normalize={(value: string) => (value === '' ? null : value)}
+          >
+            <Input addonBefore="@" placeholder="username" style={{ width: 280 }} />
           </Form.Item>
         </Form>
       </Spin>

@@ -526,6 +526,89 @@ describe('аватар поставщика, картинки категории
   });
 });
 
+describe('баннер бота (§12.8)', () => {
+  async function banner(key: string) {
+    return testDb.db
+      .selectFrom('bot_assets')
+      .selectAll()
+      .where('key', '=', key)
+      .executeTakeFirstOrThrow();
+  }
+
+  it('s3_key и размеры, кэш file_id сброшен, без прогрева и без новой версии каталога', async () => {
+    fake.put('uploads/banner.jpg', jpeg, 'image/jpeg');
+    // Прежний баннер уже уходил в Telegram: его file_id новому не подходит.
+    await testDb.db
+      .updateTable('bot_assets')
+      .set({
+        s3_key: 'images/old.jpg',
+        width: 10,
+        height: 10,
+        telegram_file_id: 'AgAC-old',
+        telegram_file_key: 'images/old.jpg',
+        upload_key: 'uploads/banner.jpg',
+      })
+      .where('key', '=', 'b1')
+      .execute();
+    const version = await catalogVersion();
+
+    const outcome = await runImagesProcess(
+      ctx,
+      { target: 'bot_banner', banner: 'b1', upload_key: 'uploads/banner.jpg' },
+      first,
+    );
+    expect(outcome).toMatchObject({ status: 'ready', warmed: 0 });
+    if (outcome.status !== 'ready') throw new Error('unreachable');
+    expect(imgcache.paths).toEqual([]);
+    expect(await banner('b1')).toMatchObject({
+      s3_key: outcome.key,
+      width: 1365,
+      height: 2048,
+      upload_key: null,
+      telegram_file_id: null,
+      telegram_file_key: null,
+    });
+    const log = await testDb.db
+      .selectFrom('audit_log')
+      .select(['entity', 'action', 'diff'])
+      .where('entity', '=', 'bot_assets')
+      .execute();
+    expect(log).toEqual([
+      {
+        entity: 'bot_assets',
+        action: 'image_processed',
+        diff: { upload_key: 'uploads/banner.jpg', s3_key: ['images/old.jpg', outcome.key] },
+      },
+    ]);
+    // Баннер — не каталог: общий кэш каталога не сбрасывается.
+    expect(await catalogVersion()).toBe(version);
+  });
+
+  it('баннер заменили или убрали, пока задача ждала, — skipped', async () => {
+    fake.put('uploads/banner-old.jpg', jpeg, 'image/jpeg');
+    await testDb.db
+      .updateTable('bot_assets')
+      .set({ upload_key: 'uploads/banner-new.jpg' })
+      .where('key', '=', 'b3')
+      .execute();
+    expect(
+      await runImagesProcess(
+        ctx,
+        { target: 'bot_banner', banner: 'b3', upload_key: 'uploads/banner-old.jpg' },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'not_pending' });
+    expect(
+      await runImagesProcess(
+        ctx,
+        { target: 'bot_banner', banner: 'b9', upload_key: 'uploads/banner-old.jpg' },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'target_missing' });
+    expect((await banner('b3')).s3_key).toBeNull();
+  });
+});
+
 describe('старая задача не перезаписывает новую или удалённую картинку', () => {
   it('аватар удалили, пока задача ждала в очереди, — задача skipped, аватара нет', async () => {
     const supplierId = await newSupplier();

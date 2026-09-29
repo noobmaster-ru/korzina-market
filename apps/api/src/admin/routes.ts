@@ -1,5 +1,6 @@
 import type { App, RouteContext, RouteModule } from '../app.ts';
 import { adminAuthRoutes } from './auth.ts';
+import { adminBotRoutes } from './bot.ts';
 import { adminCatalogRoutes } from './catalog.ts';
 import type { AdminContext, AdminDeps, AdminRouteModule } from './context.ts';
 import { createAdminGuard } from './guard.ts';
@@ -33,6 +34,7 @@ const MODULES: readonly AdminRouteModule[] = [
   adminUploadRoutes,
   adminSettingsRoutes,
   adminUserRoutes,
+  adminBotRoutes,
 ];
 
 /** Регистрирует все маршруты админки на приложении. */
@@ -56,6 +58,7 @@ export function registerAdminRoutes(app: App, ctx: RouteContext, deps: AdminDeps
     imgproxy: ctx.imgproxy,
     now: ctx.now,
     writer: deps.writer,
+    jobs: deps.jobs,
     uploads: deps.uploads,
     config: deps.config,
     sessions,

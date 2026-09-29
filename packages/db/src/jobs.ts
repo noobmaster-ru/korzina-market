@@ -21,10 +21,11 @@ export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
  * Данные `images.process`. `upload_key` — ключ загрузки админки в S3 (Uppy, §11).
  * - `product_image`: строка `product_images` уже создана в статусе `pending` с `upload_key`;
  *   обработчик заполняет `s3_key`, размеры, ThumbHash и ставит `ready` (или `failed` + `error`).
- * - `supplier_avatar`, `category_image`, `tile_image`: своей строки у картинки нет. CatalogWriter
- *   ставит ожидаемую загрузку (`suppliers.avatar_upload_key`, `categories.image_upload_key`,
- *   `tiles.image_upload_key`) в той же транзакции, что и задачу, и обнуляет её при удалении
- *   картинки (миграция 20260927100300). Worker пишет `avatar_*`/`image_key`, только если
+ * - `supplier_avatar`, `category_image`, `tile_image`, `bot_banner`: своей строки у картинки нет.
+ *   CatalogWriter (баннер бота — admin API, apps/api/src/admin/bot.ts) ставит ожидаемую загрузку
+ *   (`suppliers.avatar_upload_key`, `categories.image_upload_key`, `tiles.image_upload_key`,
+ *   `bot_assets.upload_key`) в той же транзакции, что и задачу, и обнуляет её при удалении
+ *   картинки (миграции 20260927100300, 20260929110000). Worker пишет результат, только если
  *   `upload_key` задачи совпадает с этим ключом (под FOR UPDATE), и обнуляет его после записи
  *   или окончательной ошибки: старая задача не перезапишет более новую или удалённую картинку.
  * - `product_hot`: товар стал Hot — прогреть пресет `hot` у готовых фото, без повторной
@@ -41,6 +42,8 @@ export type ImagesProcessJob =
     }
   | { readonly target: 'category_image'; readonly category_id: string; readonly upload_key: string }
   | { readonly target: 'tile_image'; readonly tile_id: string; readonly upload_key: string }
+  /** Баннер сообщения бота (`bot_assets.key`, §12.8): ожидаемая загрузка — `bot_assets.upload_key`. */
+  | { readonly target: 'bot_banner'; readonly banner: string; readonly upload_key: string }
   /** Товар стал Hot: прогреть пресет `hot` у готовых фото, без повторной обработки. */
   | { readonly target: 'product_hot'; readonly product_id: string };
 

@@ -49,6 +49,7 @@ export interface AppSettings {
   rate_limit_per_min: Generated<number>;
   search_rate_limit_per_min: Generated<number>;
   stars_enabled: Generated<boolean>;
+  support_username: string | null;
   updated_at: Generated<Timestamp>;
   yookassa_enabled_in_bot: Generated<boolean>;
   yookassa_enabled_in_miniapp: Generated<boolean>;
@@ -68,6 +69,23 @@ export interface AuditLog {
 export interface AvatarCleanup {
   key: string;
   queued_at: Generated<Timestamp>;
+}
+
+export interface BotAssets {
+  height: number | null;
+  key: string;
+  s3_key: string | null;
+  telegram_file_id: string | null;
+  telegram_file_key: string | null;
+  updated_at: Generated<Timestamp>;
+  upload_key: string | null;
+  width: number | null;
+}
+
+export interface BotTexts {
+  body: string;
+  key: string;
+  updated_at: Generated<Timestamp>;
 }
 
 export interface Categories {
@@ -251,6 +269,8 @@ export interface DB {
   app_settings: AppSettings;
   audit_log: AuditLog;
   avatar_cleanup: AvatarCleanup;
+  bot_assets: BotAssets;
+  bot_texts: BotTexts;
   categories: Categories;
   contact_reveals: ContactReveals;
   faq_items: FaqItems;

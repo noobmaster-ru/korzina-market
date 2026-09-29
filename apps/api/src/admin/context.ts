@@ -2,6 +2,7 @@ import type { Database } from '@tema/db';
 import type { ImgproxySigner, S3Client } from '@tema/storage';
 import type { App } from '../app.ts';
 import type { CatalogWriter } from '../catalog/writer.ts';
+import type { TransactionalJobs } from '../jobs.ts';
 import type { Valkey } from '../valkey.ts';
 import type { AdminConfig } from './config.ts';
 import type { AdminGuard } from './guard.ts';
@@ -21,6 +22,8 @@ export type UploadSigner = Pick<S3Client, 'presign' | 'listParts' | 'abortMultip
 export interface AdminDeps {
   /** Единственная точка записи в каталог (§9 «Задел под импорт»). */
   readonly writer: CatalogWriter;
+  /** Задачи pg-boss в транзакции правки вне каталога: баннеры бота (images.process). */
+  readonly jobs: TransactionalJobs;
   /** `null` — S3 не настроен: `uploads/sign` отвечает 500, остальное работает. */
   readonly uploads: UploadSigner | null;
   readonly config: AdminConfig;
@@ -33,6 +36,7 @@ export interface AdminContext {
   readonly imgproxy: ImgproxySigner;
   readonly now: () => Date;
   readonly writer: CatalogWriter;
+  readonly jobs: TransactionalJobs;
   readonly uploads: UploadSigner | null;
   readonly config: AdminConfig;
   readonly sessions: AdminSessionStore;

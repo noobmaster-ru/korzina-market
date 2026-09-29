@@ -1,6 +1,7 @@
 import type { Database } from '@tema/db';
 import { createS3Client } from '@tema/storage/s3';
 import { createCatalogWriter, type PgBossSender, pgBossCatalogJobs } from '../catalog/writer.ts';
+import { pgBossJobs } from '../jobs.ts';
 import type { Logger } from '../logger.ts';
 import { type AdminConfig, loadAdminConfig } from './config.ts';
 import type { AdminDeps } from './context.ts';
@@ -42,6 +43,7 @@ export function createAdminDeps(options: CreateAdminDepsOptions): AdminDeps {
   }
   return {
     writer: createCatalogWriter({ db: options.db, jobs: pgBossCatalogJobs(options.boss) }),
+    jobs: pgBossJobs(options.boss),
     uploads: config.s3 === null ? null : createS3Client(config.s3),
     config,
   };
