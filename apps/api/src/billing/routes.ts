@@ -7,6 +7,8 @@ import {
   type CheckoutResponse,
   checkoutDataRoute,
   checkoutRoute,
+  type StarsInvoiceResponse,
+  starsInvoiceRoute,
 } from '@tema/contracts';
 import {
   CONSENT_DOCUMENTS,
@@ -19,10 +21,12 @@ import {
   markPaymentCreated,
 } from '@tema/db';
 import { billingStatus, hasRenewingSubscription, subscriptionLapsed } from '@tema/domain';
+import { createStarsInvoiceLink, STARS_INVOICE_DESCRIPTION } from '@tema/telegram/bot-api';
 import { isYooKassaIp, parseNotification } from '@tema/yookassa';
 import type { FastifyReply } from 'fastify';
 import type { RouteModule } from '../app.ts';
 import { requireUser } from '../auth.ts';
+import { createRateLimitHook } from '../catalog/rate-limit.ts';
 import { ApiError } from '../errors.ts';
 import { loadPaywall } from '../paywall.ts';
 import { type PayPage, payPageHtml } from './pages.ts';
@@ -42,7 +46,11 @@ import { signPayLink, verifyPayLink } from './pay-link.ts';
 // - `GET /v1/billing` — статус для «Настроек» (та же `billingStatus`, что B2, §7.2 «Техника»);
 //   `POST /v1/billing/autorenew` — «Отменить подписку», отказ от автосписаний по 376-ФЗ
 //   (этап 5.3): под блокировкой строки `users`, как автосписание, — отказ и списание не
-//   разминутся.
+//   разминутся. Stars (этап 5.4) — флаг у нас и задача `stars.cancel` в той же транзакции:
+//   продление отменит Telegram (`editUserStarSubscription`).
+// - `POST /v1/billing/stars/invoice` — счёт-подписка Stars для `invoice.openUrl` (§8.4 п. 1,
+//   этап 5.4): флаг, подписка с автопродлением, `createInvoiceLink` через ретранслятор. Счёт
+//   дёргает Bot API — лимит запросов по users.id, как у каталога (§6.4).
 
 /** Какую подпись видел человек у каждого согласия: оферта и автоплатёж — одна галочка. */
 const CONSENT_TEXT: Record<ConsentType, string> = {
@@ -119,6 +127,7 @@ export const billingRoutes: RouteModule = (app, ctx) => {
     handler: async (request) => {
       const user = requireUser(request);
       const now = ctx.now();
+      const billing = ctx.billing;
       await ctx.db.transaction().execute(async (trx) => {
         const sources = await loadAccessSources(trx, user.id, { lock: true });
         const renewing = sources?.subscriptions.find(
@@ -127,7 +136,19 @@ export const billingRoutes: RouteModule = (app, ctx) => {
         // Автопродления нет — отменять нечего: ответ — текущий статус (повторное нажатие).
         if (renewing === undefined) return;
         if (renewing.provider === 'stars') {
-          throw new ApiError('conflict', 'Отмена подписки Stars — этап 5.4');
+          // Способа оплаты у нас нет — подписку ведёт Telegram: флаг и отмена у него.
+          await trx
+            .updateTable('subscriptions')
+            .set({ auto_renew: false })
+            .where('id', '=', renewing.id)
+            .execute();
+          if (billing === null) throw new Error('autorenew: задачи оплаты не настроены');
+          await billing.jobs.send(trx, JOB_QUEUES.starsCancel, { subscription_id: renewing.id });
+          request.log.info(
+            { subscriptionId: renewing.id },
+            'автопродление Stars отключено пользователем',
+          );
+          return;
         }
         const subscription = await trx
           .updateTable('subscriptions')
@@ -158,6 +179,39 @@ export const billingRoutes: RouteModule = (app, ctx) => {
         request.log.info({ subscriptionId: renewing.id }, 'автопродление отключено пользователем');
       });
       return loadBilling(ctx.db, user.id, now);
+    },
+  });
+
+  const starsLimit = createRateLimitHook({ db: ctx.db, valkey: ctx.valkey, now: ctx.now }, ['api']);
+  const starsBase = ctx.route(starsInvoiceRoute);
+  const [session, ...afterSession] = starsBase.onRequest;
+  app.route({
+    ...starsBase,
+    onRequest: session === undefined ? [starsLimit] : [session, starsLimit, ...afterSession],
+    handler: async (request): Promise<StarsInvoiceResponse> => {
+      const user = requireUser(request);
+      const stars = ctx.billing?.stars ?? null;
+      const settings = await ctx.db
+        .selectFrom('app_settings')
+        .select('stars_enabled')
+        .executeTakeFirstOrThrow();
+      if (stars === null || !settings.stars_enabled) return { status: 'unavailable' };
+      const sources = await loadAccessSources(ctx.db, user.id);
+      if (sources !== undefined && hasRenewingSubscription(sources.subscriptions, ctx.now())) {
+        return { status: 'already_subscribed' };
+      }
+      const plan = await ctx.db
+        .selectFrom('plans')
+        .select(['title', 'price_xtr'])
+        .where('is_active', '=', true)
+        .executeTakeFirstOrThrow();
+      const invoice = await createStarsInvoiceLink(stars.api, user.id, {
+        title: plan.title,
+        description: STARS_INVOICE_DESCRIPTION,
+        label: plan.title,
+        priceXtr: plan.price_xtr,
+      });
+      return { status: 'ready', url: invoice.url };
     },
   });
 

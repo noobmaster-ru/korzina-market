@@ -255,7 +255,12 @@
     - миграция `20260929170000_b8_notifications` — учёт B8;
   - API: `GET /v1/billing` (статус «Настроек» той же `billingStatus`, что B2) и `POST /v1/billing/autorenew` — «Отменить подписку» (ЮKassa: `revoked_by_user`, `consent_revocations`; Stars — 409 до 5.4);
   - B7 (за 24 ч до списания) не сделано — по умолчанию выключено (§19 п. 7).
-- [ ] 5.4 Stars (299 ⭐): `createInvoiceLink`, `pre_checkout` под advisory lock, `successful_payment`, апдейт `subscription`, возвраты, сверка. Staging-бот с ценой 1 ⭐.
+- [x] 5.4 Stars (299 ⭐): `createInvoiceLink`, `pre_checkout` под advisory lock, `successful_payment`, апдейт `subscription`, возвраты, сверка (код и тесты; живая проверка на staging-боте с ценой 1 ⭐ — §18 п. 6):
+  - счёт — `createStarsInvoiceLink` (`packages/telegram/src/stars.ts`, вход `@tema/telegram/bot-api`): подписка на 30 дней в XTR, payload `sub:<users.id>:<нонс>`; выписывают API (`POST /v1/billing/stars/invoice`, Bot API через ретранслятор по `TG_API_ROOTS`, лимит по `users.id`) и worker — url-кнопка под B4 и B8 (счёт не создался — шторка оплаты);
+  - бот: `pre_checkout_query` сам, под advisory lock (свой счёт, флаг, цена, подписка с автопродлением, резерв на 10 минут; счёт известной подписки — всегда ok; сбой — отказ); `successful_payment`, `refunded_payment`, `subscription` — в `webhook_events` и `stars.process_event`;
+  - worker (`src/billing/stars.ts`): оплата → `applyPayment` (продление по `invoice_payload`, повторное оформление старым счётом, конфликт — `stars.cancel` в той же транзакции), возврат → `applyRefund` (мимо нас — `external` и `stars.cancel`), `subscription` → флаг автопродления, при конфликте — сообщение `stars_conflict`; `stars.cancel` — `editUserStarSubscription`; `stars.reconcile` раз в сутки от `app_settings.stars_transactions_offset` (миграция `20260929180000_stars_reconcile`), старые резервы — `canceled`;
+  - `billing.refund` — общий для ЮKassa и Stars (`src/jobs/billing.ts`): Stars — возврат, затем отмена продления; «Отменить подписку» для Stars — флаг и `stars.cancel` вместо 409;
+  - тексты отказов pre_checkout, описание счёта и `stars.conflict` — наши заглушки (TEXTS.md).
 - [ ] 5.5 Шторка оплаты в Mini App [решение 11].
 - [ ] 5.6 Экран «Настройки» во всех состояниях (9305, 9327 и выведенные по §8.1), `/v1/billing`, «Отменить подписку» с учётом провайдера.
 - [ ] 5.7 Лендинг на `<domain>`: тарифы, оферта, политика ПД, контакты. `legal_documents`.

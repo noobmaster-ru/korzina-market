@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { parseApiRoots } from '@tema/telegram';
 import { type YooKassaConfig, yookassaConfigFromEnv } from '@tema/yookassa';
 import { z } from 'zod';
 
@@ -61,6 +62,8 @@ const trustProxySchema = z
 export const BOOTSTRAP_RATE_LIMIT_PER_MIN = 20;
 
 const databaseUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
+/** Секрет ретранслятора (§13.2) — как у бота и worker. */
+const MIN_RELAY_SECRET_LENGTH = 32;
 const hexSchema = z.string().regex(/^(?:[0-9a-fA-F]{2})+$/, 'ожидается hex-строка');
 const logLevelSchema = optionalEnv(z.enum(LOG_LEVELS).default('info'));
 
@@ -75,6 +78,16 @@ const apiEnvSchema = z.object({
   CATALOG_CACHE_VALKEY_URL: optionalEnv(z.url({ protocol: /^rediss?$/ }).optional()),
   // Формат токена BotFather: `<id бота>:<секрет>`.
   BOT_TOKEN: z.string().regex(/^\d+:[\w-]{30,}$/, 'ожидается токен бота вида <id>:<secret>'),
+  // Bot API через ретранслятор (§13.2), как у бота и worker: счёт Stars для шторки оплаты
+  // (§8.4 п. 1, этап 5.4). Пусто — оплата звёздами в Mini App недоступна.
+  TG_API_ROOTS: optionalEnv(z.string().optional()),
+  TG_RELAY_SECRET: optionalEnv(
+    z
+      .string()
+      .min(MIN_RELAY_SECRET_LENGTH, `короче ${MIN_RELAY_SECRET_LENGTH} символов`)
+      .optional(),
+  ),
+  NODE_ENV: optionalEnv(z.enum(['development', 'test', 'production']).optional()),
   // Порог auth_date initData, по умолчанию 24 ч (§6.1).
   INIT_DATA_MAX_AGE_S: positiveInt(86_400),
   // Скользящий TTL сессии в Valkey, по умолчанию 24 ч (§6.1).
@@ -108,6 +121,13 @@ export interface ApiConfig {
   readonly imgproxy: { readonly key: string; readonly salt: string; readonly sourcePrefix: string };
   /** ЮKassa (§8.3, этап 5.2): `null` — не настроена, оплата картой недоступна. */
   readonly yookassa: YooKassaConfig | null;
+  /** Bot API (§13.2) для счёта Stars (этап 5.4): `null` — оплата звёздами в Mini App недоступна. */
+  readonly telegram: ApiTelegramConfig | null;
+}
+
+export interface ApiTelegramConfig {
+  readonly apiRoots: readonly string[];
+  readonly relaySecret: string | undefined;
 }
 
 /**
@@ -143,7 +163,26 @@ export function loadConfig(env: Env = process.env): ApiConfig {
       sourcePrefix: data.IMG_SOURCE_PREFIX,
     },
     yookassa: yookassaConfigFromEnv(env),
+    telegram: telegramConfig(data.TG_API_ROOTS, data.TG_RELAY_SECRET, data.NODE_ENV),
   };
+}
+
+function telegramConfig(
+  apiRoots: string | undefined,
+  relaySecret: string | undefined,
+  nodeEnv: string | undefined,
+): ApiTelegramConfig | null {
+  if (apiRoots === undefined) return null;
+  try {
+    return {
+      // http:// — только loopback вне прода (фейковый Bot API в тестах), как у бота и worker.
+      apiRoots: parseApiRoots(apiRoots, { allowLoopbackHttp: nodeEnv !== 'production' }),
+      relaySecret,
+    };
+  } catch (error) {
+    // Текст ошибки parseApiRoots уже без токена.
+    throw new Error(`Некорректное окружение apps/api:\n✖ ${(error as Error).message}`);
+  }
 }
 
 const migrateEnvSchema = z.object({

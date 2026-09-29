@@ -1,9 +1,10 @@
-// Оплата в Mini App (PLAN §6.2, §8.3; этап 5.2): данные для чека и согласия перед первой
-// оплатой картой — форма в шторке оплаты [решение 11]. Email собираем формой на API в РФ, а не
-// сообщением в чат: первичный сбор ПД за рубежом запрещён (§8.3 п. 1, 152-ФЗ).
+// Оплата в Mini App (PLAN §6.2, §8.3, §8.4; этапы 5.2–5.4): данные для чека и согласия перед
+// первой оплатой картой — форма в шторке оплаты [решение 11]. Email собираем формой на API в РФ,
+// а не сообщением в чат: первичный сбор ПД за рубежом запрещён (§8.3 п. 1, 152-ФЗ). Звёзды —
+// счёт-подписка Telegram (`invoice.openUrl`).
 import { z } from 'zod';
 import { accessStateSchema, isoDateTimeSchema } from './common.ts';
-import { errorResponseSchema, sessionErrorResponses } from './errors.ts';
+import { sessionErrorResponses } from './errors.ts';
 import { paywallSchema, planSchema } from './paywall.ts';
 import { defineRoute } from './route.ts';
 
@@ -81,6 +82,36 @@ export const checkoutRoute = defineRoute({
 });
 
 /**
+ * Счёт Stars для шторки оплаты (§6.2 «Шторка оплаты», §8.4 п. 1):
+ * - `ready` — ссылка `createInvoiceLink` (подписка на 30 дней, цена тарифа в звёздах) для
+ *   `invoice.openUrl`; исход оплаты шторка узнаёт из статуса открытия и повторного bootstrap;
+ * - `already_subscribed` — есть подписка с автопродлением: вторая была бы конфликтом (§8.1);
+ * - `unavailable` — оплата звёздами выключена флагом (§8.2) или Bot API не настроен.
+ * Сбой Bot API — 500: шторка предложит повторить.
+ */
+export const starsInvoiceResponseSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('ready'),
+    /** `https://t.me/$…` — ссылка на счёт. */
+    url: z.url({ protocol: /^https$/ }),
+  }),
+  z.object({ status: z.literal('already_subscribed') }),
+  z.object({ status: z.literal('unavailable') }),
+]);
+export type StarsInvoiceResponse = z.infer<typeof starsInvoiceResponseSchema>;
+
+/** `POST /v1/billing/stars/invoice`: счёт Stars для шторки. Доступ не нужен — это его оплата. */
+export const starsInvoiceRoute = defineRoute({
+  method: 'POST',
+  path: '/api/v1/billing/stars/invoice',
+  auth: 'session',
+  requiresAccess: false,
+  schema: {
+    response: { 200: starsInvoiceResponseSchema, ...sessionErrorResponses },
+  },
+});
+
+/**
  * Статус подписки для экрана «Настройки» [9305, 9327] (§6.2 `/v1/billing`). Считает та же
  * функция, что статус в боте (B2) — `billingStatus` (@tema/domain): те же даты, `days_left` через
  * floor. Даты — по концу оплаченного периода, без запаса на продление.
@@ -120,7 +151,8 @@ export const billingRoute = defineRoute({
  * `POST /v1/billing/autorenew` — «Отменить подписку» [9305]: отказ от автосписаний по 376-ФЗ
  * [закон]. Только `enabled: false`: повторное включение — новой оплатой (§8.3). ЮKassa —
  * автопродление выключено, способ оплаты `revoked_by_user`, запись в `consent_revocations`;
- * Stars — этап 5.4 (пока 409). Доступ до конца оплаченного периода не меняется.
+ * Stars — автопродление выключено у нас и отменено у Telegram (`editUserStarSubscription`,
+ * задача `stars.cancel`, этап 5.4). Доступ до конца оплаченного периода не меняется.
  */
 export const autorenewRoute = defineRoute({
   method: 'POST',
@@ -129,6 +161,6 @@ export const autorenewRoute = defineRoute({
   requiresAccess: false,
   schema: {
     body: z.object({ enabled: z.literal(false) }),
-    response: { 200: billingStatusSchema, 409: errorResponseSchema, ...sessionErrorResponses },
+    response: { 200: billingStatusSchema, ...sessionErrorResponses },
   },
 });

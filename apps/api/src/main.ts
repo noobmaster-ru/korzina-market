@@ -8,6 +8,7 @@ import { type App, buildApp } from './app.ts';
 import { pgBossAvatarJobs } from './avatars.ts';
 import type { BillingDeps } from './billing/deps.ts';
 import { payLinkKey } from './billing/pay-link.ts';
+import { createApiTelegram } from './billing/telegram.ts';
 import { type ApiConfig, loadConfig } from './config.ts';
 import { pgBossJobs } from './jobs.ts';
 import { createLogger } from './logger.ts';
@@ -66,7 +67,8 @@ async function closeDeps(): Promise<void> {
   ]);
 }
 
-// Оплата (§8.3, этап 5.2): ЮKassa — если заданы ключи магазина.
+// Оплата (§8.3, §8.4; этапы 5.2, 5.4): ЮKassa — если заданы ключи магазина, Stars — если задан
+// корень Bot API (TG_API_ROOTS).
 const billing: BillingDeps = {
   jobs: pgBossJobs(boss),
   yookassa:
@@ -79,6 +81,10 @@ const billing: BillingDeps = {
           }),
           returnUrl: config.yookassa.returnUrl,
         },
+  stars:
+    config.telegram === null
+      ? null
+      : { api: createApiTelegram(config.botToken, config.telegram, logger) },
   payLinkKey: payLinkKey(config.botToken),
 };
 

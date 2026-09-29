@@ -51,6 +51,7 @@ beforeAll(async () => {
       }),
       returnUrl: RETURN_URL,
     },
+    stars: null,
     payLinkKey: payLinkKey(BOT_TOKEN),
   };
   ctx = await createTestContext({ deps: { billing } });

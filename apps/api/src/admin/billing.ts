@@ -16,7 +16,8 @@ import { iso, isoOrNull } from './list.ts';
 // Оплата пользователя в админке (PLAN §11; этап 5.2): подписки, платежи с возвратами, согласия —
 // только чтение; «Вернуть платёж» — строка `refunds` (`admin`, автор), задача `billing.refund` и
 // запись в аудит одной транзакцией. Отправит возврат и откатит период worker
-// (apps/worker/src/billing/refunds.ts). Возврат Stars — этап 5.4.
+// (apps/worker/src/billing/refunds.ts). Stars возвращаются только целиком (`refundStarPayment`,
+// этап 5.4): частичного возврата у них нет.
 
 /** `audit_log.entity` возврата. */
 const PAYMENTS_AUDIT_ENTITY = 'payments';
@@ -55,15 +56,16 @@ function refundDto(row: RefundRow): AdminRefund {
   };
 }
 
-/** Остаток к возврату: сумма минус возвраты, кроме отменённых; Stars — до этапа 5.4 нельзя. */
+/** Остаток к возврату: сумма минус возвраты, кроме отменённых; Stars — только целиком. */
 function refundable(
   payment: { readonly provider: string; readonly status: string; readonly amount: number },
   refunds: readonly RefundRow[],
 ): number {
-  if (payment.provider !== 'yookassa' || !REFUNDABLE_STATUSES.has(payment.status)) return 0;
+  if (!REFUNDABLE_STATUSES.has(payment.status)) return 0;
   const taken = refunds
     .filter((refund) => refund.status !== 'canceled')
     .reduce((sum, refund) => sum + refund.amount, 0);
+  if (payment.provider === 'stars') return taken === 0 ? payment.amount : 0;
   return Math.max(0, payment.amount - taken);
 }
 
@@ -225,12 +227,15 @@ export const adminBillingRoutes: AdminRouteModule = (app, ctx) => {
         if (available === 0) {
           throw new ApiError(
             'conflict',
-            'Этот платёж нельзя вернуть: не оплачен, уже возвращён или Stars',
+            'Этот платёж нельзя вернуть: не оплачен или уже возвращён',
           );
         }
         const amount = request.body.amount ?? available;
         if (amount > available) {
           throw new ApiError('conflict', `Можно вернуть не больше ${available}`);
+        }
+        if (payment.provider === 'stars' && amount !== available) {
+          throw new ApiError('conflict', 'Звёзды возвращаются только целиком');
         }
         const row = await trx
           .insertInto('refunds')

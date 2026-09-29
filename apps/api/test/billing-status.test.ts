@@ -4,18 +4,40 @@ import {
   bootstrapResponseSchema,
   tmaAuthorization,
 } from '@tema/contracts';
+import { JOB_QUEUES } from '@tema/db';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestContext, randomTelegramUser, signUser, type TestContext } from './helpers.ts';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { payLinkKey } from '../src/billing/pay-link.ts';
+import type { TransactionalJobs } from '../src/jobs.ts';
+import {
+  BOT_TOKEN,
+  createTestContext,
+  randomTelegramUser,
+  signUser,
+  type TestContext,
+} from './helpers.ts';
 
 // «Настройки» и «Отменить подписку» (PLAN §6.2 `/v1/billing`, §8.3 «Отключение автопродления»,
 // 376-ФЗ; этап 5.3).
 
 const DAY = 86_400_000;
 let ctx: TestContext;
+const queued: { queue: string; data: object }[] = [];
+const jobs: TransactionalJobs = {
+  async send(_trx, queue, data) {
+    queued.push({ queue, data });
+    return 'job-id';
+  },
+};
 
 beforeAll(async () => {
-  ctx = await createTestContext();
+  ctx = await createTestContext({
+    deps: { billing: { jobs, yookassa: null, stars: null, payLinkKey: payLinkKey(BOT_TOKEN) } },
+  });
+});
+
+beforeEach(() => {
+  queued.length = 0;
 });
 
 afterAll(async () => {
@@ -192,10 +214,39 @@ describe('POST /api/v1/billing/autorenew — «Отменить подписку
     ).toHaveLength(1);
   });
 
-  it('Stars — до этапа 5.4 409; без подписки — 200 со статусом; только enabled: false', async () => {
+  it('Stars — флаг у нас и отмена у Telegram (stars.cancel); без подписки — 200; только enabled: false', async () => {
     const stars = await signIn();
-    await subscribe(stars.userId, 'stars');
-    expect((await cancel(stars.token)).statusCode).toBe(409);
+    const { subscriptionId, end } = await subscribe(stars.userId, 'stars');
+    const canceled = await cancel(stars.token);
+    expect(canceled.statusCode, canceled.body).toBe(200);
+    // Доступ до конца периода, автопродления нет — и в ответе, и в БД (§8.1).
+    expect(billingStatusSchema.parse(canceled.json())).toMatchObject({
+      status: 'paid',
+      access_until: end.toISOString(),
+      auto_renew: false,
+      next_charge_at: null,
+      provider: 'stars',
+    });
+    const row = await ctx.db
+      .selectFrom('subscriptions')
+      .select(['auto_renew', 'status'])
+      .where('id', '=', subscriptionId)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ auto_renew: false, status: 'active' });
+    expect(queued).toEqual([
+      { queue: JOB_QUEUES.starsCancel, data: { subscription_id: subscriptionId } },
+    ]);
+    // Способа оплаты у Stars нет — строки отказа по 376-ФЗ тоже.
+    expect(
+      await ctx.db
+        .selectFrom('consent_revocations')
+        .select('id')
+        .where('user_id', '=', stars.userId)
+        .execute(),
+    ).toEqual([]);
+    // Повторное нажатие — отменять нечего, задач больше нет.
+    expect((await cancel(stars.token)).statusCode).toBe(200);
+    expect(queued).toHaveLength(1);
 
     const nothing = await signIn();
     const response = await cancel(nothing.token);

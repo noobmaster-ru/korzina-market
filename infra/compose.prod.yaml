@@ -39,6 +39,7 @@ x-env-core: &env-core
   DATABASE_URL: postgres://${POSTGRES_USER:-tema}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-tema}
   VALKEY_URL: redis://:${VALKEY_PASSWORD:?}@valkey:6379/0
 
+# Bot API — у бота, worker и api (api выписывает счёт Stars для шторки оплаты, §8.4, этап 5.4).
 x-env-telegram: &env-telegram
   BOT_TOKEN: ${BOT_TOKEN:?}
   # Основной ретранслятор NL, затем запасной (§13.2)

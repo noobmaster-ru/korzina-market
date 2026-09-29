@@ -224,6 +224,44 @@ describe('POST payments/:id/refund', () => {
     ).toBe(409);
   });
 
+  it('Stars — только целиком: часть — 409, вся сумма — возврат; второй — 409', async () => {
+    const { userId } = await seed();
+    const stars = await t.db
+      .insertInto('payments')
+      .values({
+        user_id: userId,
+        provider: 'stars',
+        provider_payment_id: `stx-${userId}`,
+        kind: 'initial',
+        amount: 299,
+        currency: 'XTR',
+        status: 'succeeded',
+        paid_at: new Date('2026-09-29T12:00:00Z'),
+        processed_at: new Date('2026-09-29T12:00:00Z'),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const before = json<AdminUserBilling>(
+      await t.request('GET', api(`users/${userId}/billing`), { cookie }),
+    );
+    expect(before.payments.find((payment) => payment.id === stars.id)?.refundable).toBe(299);
+    const part = await t.request('POST', api(`payments/${stars.id}/refund`), {
+      cookie,
+      body: { amount: 100 },
+    });
+    expect(part.statusCode).toBe(409);
+    const whole = await t.request('POST', api(`payments/${stars.id}/refund`), {
+      cookie,
+      body: {},
+    });
+    expect(whole.statusCode, whole.body).toBe(202);
+    expect(json<{ refund: { amount: number } }>(whole).refund.amount).toBe(299);
+    expect(
+      (await t.request('POST', api(`payments/${stars.id}/refund`), { cookie, body: {} }))
+        .statusCode,
+    ).toBe(409);
+  });
+
   it('неоплаченный — 409, нет платежа — 404, модератору — 403', async () => {
     const { paidId, canceledId } = await seed();
     expect(

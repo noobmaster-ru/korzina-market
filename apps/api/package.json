@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@grammyjs/auto-retry": "^2.0.2",
     "@node-rs/argon2": "^2.2.1",
     "@prometheus-io/client": "^0.16.1",
     "@tema/contracts": "workspace:*",
@@ -27,6 +28,7 @@
     "aws4fetch": "^1.0.20",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "^7.0.0",
+    "grammy": "catalog:",
     "iovalkey": "^0.4.0",
     "kysely": "catalog:",
     "otpauth": "^9.5.2",

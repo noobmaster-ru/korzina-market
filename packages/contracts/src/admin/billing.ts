@@ -72,7 +72,7 @@ export const adminPaymentSchema = z.object({
   refunds: z.array(adminRefundSchema),
   /**
    * Сколько ещё можно вернуть: сумма минус возвраты, кроме отменённых. 0 — нельзя (не оплачен,
-   * уже возвращён, Stars — до этапа 5.4).
+   * уже возвращён). Stars — только целиком: вся сумма или 0 (этап 5.4).
    */
   refundable: z.int().nonnegative(),
 });

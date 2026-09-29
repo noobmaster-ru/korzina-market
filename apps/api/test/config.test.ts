@@ -40,7 +40,33 @@ describe('loadConfig', () => {
       },
       // ЮKassa не задана — оплата картой выключена (этап 5.2).
       yookassa: null,
+      // Корня Bot API нет — счёт Stars в Mini App недоступен (этап 5.4).
+      telegram: null,
     });
+  });
+
+  it('Bot API для счёта Stars: корни и секрет ретранслятора; http — только loopback вне прода', () => {
+    const relaySecret = 'r'.repeat(32);
+    expect(
+      loadConfig({
+        ...BASE_ENV,
+        TG_API_ROOTS: 'https://relay-1.example.org, https://relay-2.example.org',
+        TG_RELAY_SECRET: relaySecret,
+      }).telegram,
+    ).toEqual({
+      apiRoots: ['https://relay-1.example.org', 'https://relay-2.example.org'],
+      relaySecret,
+    });
+    expect(
+      loadConfig({ ...BASE_ENV, TG_API_ROOTS: 'http://127.0.0.1:8081' }).telegram?.apiRoots,
+    ).toEqual(['http://127.0.0.1:8081']);
+    expect(() =>
+      loadConfig({ ...BASE_ENV, NODE_ENV: 'production', TG_API_ROOTS: 'http://127.0.0.1:8081' }),
+    ).toThrow(/apps\/api/);
+    const short = () =>
+      loadConfig({ ...BASE_ENV, TG_API_ROOTS: 'https://a.example.org', TG_RELAY_SECRET: 'short' });
+    expect(short).toThrow(/TG_RELAY_SECRET/);
+    expect(short).not.toThrow(/short/);
   });
 
   it('ЮKassa: магазин с ключом и адресом возврата; без ключа — ошибка без значений', () => {

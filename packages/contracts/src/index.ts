@@ -9,7 +9,13 @@ import * as adminSettings from './admin/settings.ts';
 import * as adminSuppliers from './admin/suppliers.ts';
 import * as adminUploads from './admin/uploads.ts';
 import * as adminUsers from './admin/users.ts';
-import { autorenewRoute, billingRoute, checkoutDataRoute, checkoutRoute } from './billing.ts';
+import {
+  autorenewRoute,
+  billingRoute,
+  checkoutDataRoute,
+  checkoutRoute,
+  starsInvoiceRoute,
+} from './billing.ts';
 import { bootstrapRoute } from './bootstrap.ts';
 import {
   categoryProductsRoute,
@@ -231,6 +237,9 @@ export {
   checkoutDataRoute,
   checkoutResponseSchema,
   checkoutRoute,
+  type StarsInvoiceResponse,
+  starsInvoiceResponseSchema,
+  starsInvoiceRoute,
 } from './billing.ts';
 export {
   type AccessDto,
@@ -436,6 +445,7 @@ export const routes = {
   checkoutData: checkoutDataRoute,
   checkout: checkoutRoute,
   billing: billingRoute,
+  starsInvoice: starsInvoiceRoute,
   autorenew: autorenewRoute,
 } as const;
 

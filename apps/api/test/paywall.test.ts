@@ -9,6 +9,7 @@ import {
   productDetailSchema,
   productPageSchema,
   routes,
+  starsInvoiceResponseSchema,
   supplierContactsResponseSchema,
   supplierPageSchema,
   supplierSchema,
@@ -243,6 +244,11 @@ beforeAll(async () => {
     checkout: {
       withoutAccess: (body) =>
         expect(checkoutResponseSchema.parse(body)).toEqual({ status: 'unavailable' }),
+    },
+    // Счёт Stars (§8.4 п. 1): доступ не нужен; в тесте Bot API не настроен.
+    starsInvoice: {
+      withoutAccess: (body) =>
+        expect(starsInvoiceResponseSchema.parse(body)).toEqual({ status: 'unavailable' }),
     },
     // «Настройки» и «Отменить подписку» (§6.2, 376-ФЗ): доступ не нужен [9327].
     billing: {
