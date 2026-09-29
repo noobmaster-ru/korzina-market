@@ -11,6 +11,7 @@ import { payLinkKey } from './billing/pay-link.ts';
 import { createApiTelegram } from './billing/telegram.ts';
 import { type ApiConfig, loadConfig } from './config.ts';
 import { pgBossJobs } from './jobs.ts';
+import { cachedBotUsername } from './landing/bot-username.ts';
 import { createLogger } from './logger.ts';
 import { closeValkey, createValkey } from './valkey.ts';
 
@@ -67,6 +68,10 @@ async function closeDeps(): Promise<void> {
   ]);
 }
 
+// Bot API через ретранслятор (TG_API_ROOTS): счёт Stars (этап 5.4) и кнопка бота на лендинге (5.7).
+const telegramApi =
+  config.telegram === null ? null : createApiTelegram(config.botToken, config.telegram, logger);
+
 // Оплата (§8.3, §8.4; этапы 5.2, 5.4): ЮKassa — если заданы ключи магазина, Stars — если задан
 // корень Bot API (TG_API_ROOTS).
 const billing: BillingDeps = {
@@ -81,10 +86,7 @@ const billing: BillingDeps = {
           }),
           returnUrl: config.yookassa.returnUrl,
         },
-  stars:
-    config.telegram === null
-      ? null
-      : { api: createApiTelegram(config.botToken, config.telegram, logger) },
+  stars: telegramApi === null ? null : { api: telegramApi },
   payLinkKey: payLinkKey(config.botToken),
 };
 
@@ -102,6 +104,15 @@ try {
     imgproxy,
     avatars: pgBossAvatarJobs(boss),
     billing,
+    ...(telegramApi === null
+      ? {}
+      : {
+          landing: {
+            botUsername: cachedBotUsername(telegramApi, (err) =>
+              logger.warn({ err }, 'лендинг: getMe не ответил — кнопка бота позже'),
+            ),
+          },
+        }),
     sessionTtlSeconds: config.sessionTtlSeconds,
     bootstrapRateLimitPerMin: config.bootstrapRateLimitPerMin,
     trustProxy: config.trustProxy,

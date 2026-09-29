@@ -139,7 +139,7 @@
 | Бот | **grammY 1.46** (Bot API 10.3), `@grammyjs/runner` (long polling + `sequentialize`), `@grammyjs/auto-retry`; общий лимитер отправки в Valkey (§7.3) | Всегда актуальный Bot API; `client.apiRoot` направляет трафик в ретранслятор | aiogram, telego; `transformer-throttler` (заброшен) |
 | Изображения | Оригиналы в **S3 в РФ** → **imgproxy 3.x** (пресеты, подпись URL) → **nginx `proxy_cache`** → Caddy; **ThumbHash**; **sharp** | Размеры на лету, кэш на диске, прогрев после загрузки | Предгенерация (перегенерация при каждом редизайне), Cloudflare Images (троттлинг в РФ) |
 | Админка | **Refine v5 + Ant Design 5** + Uppy (multipart в S3) + dnd-kit | Быстрый CRUD, роли, загрузка фото | Directus v12 (лицензия MSCL), Payload / Strapi (хотят владеть схемой) |
-| Лендинг | Статический сайт на `<domain>` | ЮKassa требует сайт для модерации; там же оферта, политика ПД, тарифы, контакты | — |
+| Лендинг | Страницы API на `<domain>`: главная, `/offer`, `/privacy` — из БД (решение заказчика 29.09.2026, этап 5.7); статика — `apps/web/public` | ЮKassa требует сайт для модерации; там же оферта, политика ПД, тарифы, контакты. Тариф — из `plans`, документы — действующие редакции `legal_documents`: те, на которые дают согласие, новая редакция видна без релиза | Статический сайт (было в плане) |
 | Инфраструктура | **Docker + docker compose**, **Caddy 2** (TLS, reverse proxy) | Один VPS, около 12 контейнеров | Kubernetes |
 | Наблюдаемость | **GlitchTip** (Sentry SDK), **Prometheus + Grafana + Loki**, внешний uptime-мониторинг | Всё хранится в РФ | Sentry SaaS |
 | Качество | **Biome 2.5**, **tsc 7** (+ TS 6 для инструментов, которым нужен TS API), **Vitest 5**, **Playwright**, **Storybook 10** (стенд `packages/ui` и визуальная сверка, §18.3), **size-limit**, **Lighthouse CI**, **k6** | — | — |
@@ -718,7 +718,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `payments` | `user_id`, `subscription_id`, `provider`, `provider_payment_id` (`UNIQUE (provider, provider_payment_id)`), `kind (initial\|renewal\|manual)`, `amount`, `currency`, `status (creating\|pending\|pre_checkout\|succeeded\|canceled\|duplicate\|refunded)`, `idempotence_key UNIQUE` (у ЮKassa обязателен), `confirmation_url`, `link_token UNIQUE`, `superseded_by`, `stars_payload`, `period_no`, `period_start/end` (оплаченный период — для отката при возврате), `payment_method_id`, `cancellation_party/reason`, `paid_at`, `processed_at`, `raw jsonb` |
 | `refunds` | `payment_id`, `provider_refund_id`, `amount`, `status (pending\|succeeded\|canceled)`, `reason (duplicate\|admin\|external)`, `idempotence_key UNIQUE`, `admin_id` (возврат из админки) |
 | `webhook_events` | `provider`, `event`, `object_id`, `source_ip`, `payload jsonb`, `received_at`, `processed_at` (этап 5.2, миграция `20260929160000_billing_consents`). Stars — апдейты бота (`successful_payment`, `refunded_payment`, `subscription.<state>`), `object_id` — `telegram_payment_charge_id` или `invoice_payload`, `source_ip` пуст (этап 5.4) |
-| `legal_documents` | append-only: `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `title`, `body` (текст версии — его покажет лендинг, этап 5.7), `sha256` (считает триггер БД из `body`), `effective_from`; действует последняя вступившая в силу. Адрес — по типу на лендинге (`/offer`, `/privacy`), колонки `url` нет. До текстов заказчика — черновики `draft-2026-09-29` [уточнить] |
+| `legal_documents` | append-only: `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `title`, `body` (текст версии — его показывает лендинг; разметка: «## » — раздел, «- » — список), `sha256` (считает триггер БД из `body`), `effective_from`; действует последняя вступившая в силу. Адрес — на лендинге: `/offer` (оферта и условия автоплатежей, `#autopay`), `/privacy` (политика и согласие, `#consent`), колонки `url` нет. Действует редакция `2026-09-29` (миграция `20260929190000_legal_documents_v1`): составлена нами по образцам по решению заказчика 29.09.2026, реквизиты — «[●]» [уточнить у юриста]; черновики `draft-2026-09-29` — в истории |
 | `consents` / `consent_revocations` | append-only: `user_id`, `type (offer\|autopay\|pd_processing)`, `document_id` (действующая версия), `text_sha256` (подпись у галочки), `channel (miniapp\|bot)`, `launch_data_hash` (sha256 initData сессии), `ip`, `ua`, `created_at` / `payment_method_id`, `reason (user_request\|admin)`, `channel`, `ip`, `ua`, `created_at` |
 | `notifications_sent` | `(user_id, kind, ref)` PK, `queued_at`, `sent_at`, `failure` (бот заблокирован, чата нет, повторы исчерпаны). `kind`: `b1`, `b3`, `b4`, `b6`, `invite` (этап 5.3 добавит B8); `ref` — `trial`, `faq`, конец доступа, `payments.id`, ссылка. Строка ставится в одной транзакции с задачей `outbox.dispatch` (`enqueueOutbox`, `packages/db`); сообщение может попутно закрыть и другие (`covers`: ссылка внутри B6) |
 | `channel_invites` | `invite_link` PK, `user_id`, `chat_id` (канал на момент выдачи), `created_at`, `used_by` (Telegram id вошедшего), `used_at`, `revoked_at`; индекс открытых ссылок (этап 4.5, §7.4) |
@@ -1279,7 +1279,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 Канал ≥ 200 Мбит/с. Внешняя uptime-проверка `app`, `/api/health`, `pay`.
 
 **Домены**
-- `<domain>` — лендинг, оферта, политика.
+- `<domain>` — лендинг, оферта, политика: Caddy отдаёт `/`, `/offer`, `/privacy` из API (свой CSP — стиль по хэшу, без скриптов; staging — `noindex`), остальное — статика `apps/web/public` (этап 5.7).
 - `app.<domain>` — SPA, `/api`, `/img`, `/pay`.
 - `admin.<domain>`.
 - `tg-relay.<domain>` — NL.
@@ -1422,7 +1422,7 @@ apps/
   api/       Fastify 5 · zod 4 · Kysely (REST, вебхуки ЮKassa, /pay-редиректор, admin API)
   bot/       grammY 1.46 · runner (+sequentialize) · auto-retry (apiRoot → ретранслятор)
   worker/    pg-boss 12 (биллинг: applyPayment — транзакция и запись; доступ, канал, FAQ, сверки, курс, фото, аватары, outbox)
-  web/       лендинг: тарифы, оферта, политика ПД, контакты
+  web/       статика лендинга (robots.txt, ассеты заказчика); страницы — apps/api/src/landing
 packages/
   contracts/ zod DTO (+requiresAccess), коды ошибок, OpenAPI
   db/        миграции (kysely-ctl), типы (kysely-codegen), сиды
@@ -1553,6 +1553,7 @@ infra/
 | 51 | Цена для уже оформивших подписку после смены цены тарифа | фиксируется при оформлении (`subscriptions.price_amount`); новая — для новых подписок и повторного оформления |
 | 52 | B6 при повторном оформлении, ручной оплате и автопродлении | B6 — на первую оплату, повторное оформление и ручную оплату; на автопродление сообщения нет |
 | 53 | Сообщение, когда Telegram не смог продлить подписку звёздами (`subscription.failed`) | отдельного нет: автопродление выключено, по окончании периода — B4 (этап 5.4) |
+| 54 | Тексты оферты, условий автоплатежей, политики и согласия на обработку ПД; реквизиты юрлица | тексты составлены нами по образцам и требованиям (152-ФЗ, 376-ФЗ, 54-ФЗ, условия ЮKassa) по решению заказчика 29.09.2026 — нужна вычитка юриста; реквизиты, хостинг-провайдер и срок хранения журналов — «[●]» до данных заказчика (новая редакция — новой миграцией) |
 
 ---
 

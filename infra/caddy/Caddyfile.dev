@@ -1,6 +1,7 @@
 # Caddy для dev: один origin, как в проде (PLAN §4). Прод-конфиг — infra/caddy/Caddyfile.prod.
 # URL: https://app.localhost:8443 (http://app.localhost:8080 редиректит на него),
-#      https://admin.localhost:8443 — админка (Vite apps/admin на :5174, §11).
+#      https://admin.localhost:8443 — админка (Vite apps/admin на :5174, §11),
+#      https://localhost:8443 — лендинг: главная, оферта, политика (страницы API, этап 5.7).
 # Порты выше 1024 — без root; в compose опубликованы только на 127.0.0.1.
 {
 	http_port 8080
@@ -12,6 +13,17 @@
 	servers {
 		# Без HTTP/3: UDP-порт не публикуем, пусть браузер не пытается.
 		protocols h1 h2
+	}
+}
+
+localhost {
+	tls internal
+	@landing path / /offer /privacy
+	handle @landing {
+		reverse_proxy {$API_UPSTREAM:host.docker.internal:3000}
+	}
+	handle {
+		respond 404
 	}
 }
 

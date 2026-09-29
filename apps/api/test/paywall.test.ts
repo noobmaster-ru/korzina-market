@@ -309,7 +309,9 @@ describe('реестр маршрутов', () => {
     // HEAD (Fastify добавляет его к GET сам), admin API (свой реестр adminRoutes, проверка —
     // test/admin/auth.test.ts), маршруты только для тестов (test/helpers.ts), вебхуки
     // провайдеров (не Mini App: IP allowlist, test/billing-webhook.test.ts) и всё вне /api:
-    // Caddy наружу отдаёт только /api и /pay, а GET /metrics — внутренний (src/metrics.ts).
+    // Caddy наружу отдаёт с app.<domain> только /api и /pay, с <domain> — страницы лендинга
+    // (`/`, `/offer`, `/privacy`: тариф и документы, без данных поставщиков — test/landing.test.ts),
+    // а GET /metrics — внутренний (src/metrics.ts).
     const known = new Set(Object.values(routes).map((route) => `${route.method} ${route.path}`));
     const miniApp = registeredRoutes(ctx.app).filter(
       (route) =>

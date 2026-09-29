@@ -24,6 +24,7 @@ import { billingRoutes } from './billing/routes.ts';
 import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
 import { installErrorHandlers } from './errors.ts';
+import { type LandingDeps, landingRoutes } from './landing/routes.ts';
 import type { Logger } from './logger.ts';
 import { type AppMetrics, createMetrics, metricsRoutes } from './metrics.ts';
 import { bootstrapRoutes } from './routes/bootstrap.ts';
@@ -80,6 +81,8 @@ export interface AppDeps {
   readonly metrics?: AppMetrics;
   /** Оплата (src/billing/deps.ts); нет — ссылка на оплату и вебхуки недоступны. */
   readonly billing?: BillingDeps;
+  /** Лендинг (src/landing): @username бота для кнопки; нет — кнопки «Открыть в Telegram» нет. */
+  readonly landing?: LandingDeps;
 }
 
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
@@ -98,6 +101,8 @@ export interface RouteContext {
   readonly metrics: AppMetrics;
   /** Оплата (`AppDeps.billing`); `null` — не настроена. */
   readonly billing: BillingDeps | null;
+  /** Лендинг (`AppDeps.landing`); `null` — без кнопки бота. */
+  readonly landing: LandingDeps | null;
   readonly healthTimeoutMs: number;
   /** Лимит bootstrap в минуту на личность платформы (src/routes/bootstrap.ts). */
   readonly bootstrapRateLimitPerMin: number;
@@ -129,6 +134,7 @@ const ROUTES: readonly RouteModule[] = [
   catalogRoutes,
   rumRoutes,
   billingRoutes,
+  landingRoutes,
   adminRoutes,
   metricsRoutes,
 ];
@@ -196,6 +202,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     admin: deps.admin ?? null,
     avatars: deps.avatars ?? null,
     billing: deps.billing ?? null,
+    landing: deps.landing ?? null,
     metrics: deps.metrics ?? createMetrics(),
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
     bootstrapRateLimitPerMin: deps.bootstrapRateLimitPerMin ?? BOOTSTRAP_RATE_LIMIT_PER_MIN,

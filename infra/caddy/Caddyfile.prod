@@ -1,5 +1,6 @@
 # Caddy прода и staging (PLAN §4, §13.1). Одна структура, разные домены:
-#   {$APP_DOMAIN}        — лендинг, оферта, политика (статика apps/web/public);
+#   {$APP_DOMAIN}        — лендинг: главная, оферта, политика — страницы API из БД (этап 5.7),
+#                          статика — apps/web/public;
 #   app.{$APP_DOMAIN}    — Mini App (SPA) + /api, /img, /pay — один origin;
 #   admin.{$APP_DOMAIN}  — админка (SPA apps/admin) + /api/admin/* — свой origin для cookie (§11);
 #   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
@@ -99,13 +100,23 @@
 
 # ─── Лендинг ────────────────────────────────────────────────────────────────
 
+# Главная, оферта и политика — страницы API (решение заказчика 29.09.2026): тариф — из plans,
+# документы — действующие редакции legal_documents, те же, на которые дают согласие в шторке
+# оплаты. Свой CSP (стиль по хэшу, без скриптов) ставит API. Остальное — статика apps/web/public
+# (robots.txt, позже — логотип и иконки заказчика).
 {$APP_DOMAIN} {
 	import security_headers
 	import deny_framing
 	import access_log
 	encode zstd gzip
-	root * /srv/web
-	file_server
+	@landing path / /offer /privacy
+	handle @landing {
+		import api_upstream
+	}
+	handle {
+		root * /srv/web
+		file_server
+	}
 }
 
 # ─── Mini App ───────────────────────────────────────────────────────────────
