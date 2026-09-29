@@ -58,22 +58,27 @@ async function consent(userId: string, type: (typeof CONSENT_TYPES)[number], doc
 }
 
 describe('legal_documents', () => {
-  it('миграции ставят все четыре типа: черновики в истории, действует редакция 2026-09-29; sha256 — от текста', async () => {
+  it('миграции ставят все четыре типа: прежние редакции в истории, действует 2026-09-29.2; sha256 — от текста', async () => {
     const documents = await loadCurrentDocuments(db);
     expect([...documents.keys()].sort()).toEqual([...LEGAL_DOCUMENT_TYPES].sort());
-    for (const document of documents.values()) expect(document.version).toBe('2026-09-29');
+    for (const document of documents.values()) expect(document.version).toBe('2026-09-29.2');
     const offers = await db
       .selectFrom('legal_documents')
       .select(['body', 'sha256', 'version'])
       .where('type', '=', 'offer')
       .orderBy('effective_from')
+      .orderBy('id')
       .execute();
-    expect(offers.map((offer) => offer.version)).toEqual(['draft-2026-09-29', '2026-09-29']);
+    expect(offers.map((offer) => offer.version)).toEqual([
+      'draft-2026-09-29',
+      '2026-09-29',
+      '2026-09-29.2',
+    ]);
     for (const offer of offers) {
       expect(offer.sha256).toBe(createHash('sha256').update(offer.body, 'utf8').digest('hex'));
     }
     // Подписи галочек формы оплаты (`CHECKOUT_CONSENT_TEXTS`) — те же, что в тексте документов.
-    expect(offers[1]?.body).toContain(
+    expect(offers.at(-1)?.body).toContain(
       '«Принимаю условия публичной оферты и соглашаюсь на ежемесячное автоматическое списание оплаты подписки по условиям автоплатежей»',
     );
 
@@ -92,6 +97,37 @@ describe('legal_documents', () => {
     expect(inserted.sha256).toBe(
       createHash('sha256').update('Текст «с кавычками»', 'utf8').digest('hex'),
     );
+  });
+
+  it('действующие редакции — реквизиты ИП и хостинг-провайдер, без заглушек и номера квартиры (§19 п. 54)', async () => {
+    const current = [...(await loadCurrentDocuments(db)).values()];
+    const rows = await db
+      .selectFrom('legal_documents')
+      .select(['type', 'body'])
+      .where(
+        'id',
+        'in',
+        current.map((document) => document.id),
+      )
+      .execute();
+    const body = new Map(rows.map((row) => [row.type, row.body]));
+    expect(body.size).toBe(LEGAL_DOCUMENT_TYPES.length);
+    for (const [type, text] of body) {
+      expect(text, type).toMatch(/Козлов(а|у)? Арт[её]м(а|у)? Андреевич(а|у)?/);
+      expect(text, type).toContain('kirillandreevickozlov@yandex.ru');
+      expect(text, type).not.toMatch(/\[●\]|\[наименование|юридическ(ое|ого) лиц|уточнить/i);
+      // Адрес — без номера квартиры (решение заказчика 29.09.2026).
+      expect(text, type).not.toMatch(/кв\.?\s*25/);
+    }
+    for (const type of ['offer', 'privacy', 'pd_consent'] as const) {
+      expect(body.get(type), type).toContain('ИНН 760401197136, ОГРНИП 321762700015435');
+      expect(body.get(type), type).toContain('150014, г. Ярославль, пр-кт Толбухина, д. 19/74');
+    }
+    for (const type of ['privacy', 'pd_consent'] as const) {
+      expect(body.get(type), type).toContain(
+        'хостинг-провайдер Оператора ООО «ТАЙМВЭБ.КЛАУД» (Timeweb Cloud, ИНН 7810945525)',
+      );
+    }
   });
 
   it('только добавление: правка и удаление запрещены; тип — из src/enums.ts', async () => {

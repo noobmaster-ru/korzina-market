@@ -6,7 +6,8 @@ import { LANDING_CSS } from '../src/landing/pages.ts';
 import { createTestContext, type TestContext } from './helpers.ts';
 
 // Лендинг `<APP_DOMAIN>` (PLAN §3 «Лендинг»; этап 5.7): главная с тарифом из `plans` и страницы
-// документов — действующие редакции `legal_documents` (миграция 20260929190000).
+// документов — действующие редакции `legal_documents` (сейчас — 2026-09-29.2, миграция
+// 20260929200000: реквизиты ИП, §19 п. 54).
 
 let ctx: TestContext;
 let username: string | null = 'tema_test_bot';
@@ -45,6 +46,12 @@ describe('главная', () => {
     expect(html).toContain('href="/offer#autopay"');
     // Каталог пуст — лид без «0 поставщиков».
     expect(html).toContain('<p class="lead">Проверенные поставщики: женская и мужская одежда');
+    // Реквизиты ИП (§19 п. 54) — в «Контактах» и в подвале; адрес без номера квартиры.
+    const requisites =
+      'ИП Козлов Артем Андреевич, ИНН 760401197136, ОГРНИП 321762700015435, адрес: 150014, г. Ярославль, пр-кт Толбухина, д. 19/74, электронная почта: kirillandreevickozlov@yandex.ru';
+    expect(html).toContain(`<p>${requisites}</p>`);
+    expect(html).toContain(`<p>© ТЕМА. ${requisites}</p>`);
+    expect(html).not.toContain('[●]');
     expect(html).not.toContain('noindex');
     // Скриптов нет, стиль — только инлайн-блок с хэшем в CSP.
     expect(html).not.toContain('<script');
@@ -82,9 +89,15 @@ describe('документы', () => {
     const html = response.body;
     expect(html).toContain('<article id="offer">\n<h1>Публичная оферта</h1>');
     expect(html).toContain('<article id="autopay">\n<h1>Условия автоплатежей</h1>');
-    expect(html).toContain('(2026-09-29)');
+    expect(html).toContain('(2026-09-29.2)');
     expect(html).toContain('<h2>5. Автоматическое продление</h2>');
     expect(html).toContain('<ul><li>через платёжный сервис ЮKassa');
+    // Реквизиты Исполнителя — ИП, строки раздела 12 с переносами (§19 п. 54).
+    expect(html).toContain(
+      '<h2>12. Реквизиты Исполнителя</h2>\n<p>Индивидуальный предприниматель Козлов Артем Андреевич<br>ИНН 760401197136, ОГРНИП 321762700015435<br>Адрес: 150014, г. Ярославль, пр-кт Толбухина, д. 19/74<br>Электронная почта: kirillandreevickozlov@yandex.ru<br>',
+    );
+    expect(html).toContain('публичной оферты индивидуального предпринимателя Козлова Артема');
+    expect(html).not.toMatch(/\[●\]|уточнить/);
     // Черновики остались в истории, но на странице — действующая редакция.
     expect(html).not.toContain('Черновик.');
     expect(response.headers['content-security-policy']).toBeDefined();
@@ -99,6 +112,11 @@ describe('документы', () => {
       '<article id="consent">\n<h1>Согласие на обработку персональных данных</h1>',
     );
     expect(html).toContain('<h2>6. Трансграничная передача</h2>');
+    expect(html).toContain(
+      'хостинг-провайдер Оператора ООО «ТАЙМВЭБ.КЛАУД» (Timeweb Cloud, ИНН 7810945525)',
+    );
+    expect(html).toContain('даю индивидуальному предпринимателю Козлову Артему Андреевичу');
+    expect(html).not.toMatch(/\[●\]|уточнить/);
   });
 
   it('новая редакция вытесняет прежнюю, текст экранируется', async () => {
