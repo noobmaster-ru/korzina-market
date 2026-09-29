@@ -31,6 +31,11 @@ export const JOB_QUEUES = {
   outboxDispatch: 'outbox.dispatch',
   /** FAQ бота B3 через ≈11 минут после старта триала, один раз на пользователя (§7.2, §10). */
   botFaq: 'bot.faq',
+  /**
+   * Переходы `users.access_state` (§8.1, §10, этап 4.3): по событию (`user_id`) и раз в 5 минут
+   * по расписанию (без данных) — доступ кончается сам, по времени.
+   */
+  accessRecompute: 'access.recompute',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -200,4 +205,9 @@ export async function enqueueOutbox(
 /** `bot.faq`: чей FAQ отправить; ставится со `startAfter` = `app_settings.faq_delay_s`. */
 export interface BotFaqJob {
   readonly user_id: string;
+}
+
+/** `access.recompute`: пользователь (событие) или без данных — обход по расписанию. */
+export interface AccessRecomputeJob {
+  readonly user_id?: string;
 }

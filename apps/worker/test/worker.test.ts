@@ -53,6 +53,7 @@ describe('startWorker', () => {
     // обработчиков.
     const queues = await boss.getQueues(Object.values(JOB_QUEUES));
     expect(queues.map((queue) => queue.name).sort()).toEqual([
+      'access.recompute',
       'avatars.cleanup',
       'avatars.fetch',
       'bot.faq',

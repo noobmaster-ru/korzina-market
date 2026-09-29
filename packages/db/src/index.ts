@@ -35,6 +35,7 @@ export {
 export { describeDbError, redactConnectionSecrets } from './errors.ts';
 export type * from './generated/db.ts';
 export {
+  type AccessRecomputeJob,
   type AvatarsCleanupJob,
   type AvatarsFetchJob,
   type BotFaqJob,

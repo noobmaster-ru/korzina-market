@@ -195,7 +195,12 @@
   - тексты по умолчанию — TEXTS.md с решениями 29.09.2026: бренд «ТЕМА», B4 — промо без скидки с «Подписка — {PRICE}», числа `{SUPPLIERS}` и `{PRODUCTS}` из каталога с округлением вниз, без конкурсов. B1, статус в триале и без доступа, инвайт, ответы поддержки, `/paysupport`, `/terms`, подписи команд — наши заглушки;
   - баннеры `bot_assets` — слоты B1 и B4 (1:1), B3 (16:9). Загрузка — как у картинки плитки (`images.process`, цель `bot_banner`), новый баннер сбрасывает кэш `file_id`. Пока баннера нет, сообщение уходит текстом (решение 29.09.2026);
   - админка — страница «Бот» (admin и moderator); `{SUPPORT}` — поле в «Настройках», временно `@noobmaster_rus`.
-- [ ] 4.3 Атомарный старт триала на `/start`, `access_until`, `access.recompute`, `notifications_sent`.
+- [x] 4.3 Атомарный старт триала на `/start`, `access_until`, `access.recompute`, `notifications_sent`:
+  - `apps/bot/src/trial.ts`: `UPDATE … WHERE trial_started_at IS NULL` — двойной `/start`, даже одновременный, даёт один триал и одно B1. В той же транзакции: `access_state = 'trial'`, B1 в outbox с учётом, `bot.faq` через `faq_delay_s`;
+  - `apps/bot/src/users.ts`: пользователь по апдейту (как bootstrap, с гонкой). Первый `/start` — `bot_started_at`, любой личный апдейт снимает `bot_blocked_at`;
+  - `access.recompute` (worker, `src/access/recompute.ts`): по событию и раз в 5 минут; доступ по `resolveAccess` (@tema/domain), при потере — B4 один раз на окончание доступа;
+  - миграция `20260929130000_access_state_backfill`: триалам, выданным на staging SQL-запросом, — `access_state = 'trial'`, иначе их окончание не заметили бы;
+  - `notifications_sent` — в 4.6.
 - [ ] 4.4 Сценарии B1–B4, callback-кнопки «Профиль» и «Тех поддержка», `my_chat_member`.
 - [ ] 4.5 Закрытый канал: инвайт с `member_limit=1`, revoke после входа, кик через unban.
 - [x] 4.6 Общий лимитер отправки в Valkey, `outbox.dispatch`, `bot.faq` через 660 с:

@@ -488,7 +488,7 @@ MAX не реализуем, но код устроен так, чтобы по�
 - `period_days = 30`. У Stars период строго 30 дней, поэтому для единообразия берём 30 дней у обоих провайдеров — [уточнить].
 
 **Триал.**
-- Стартует атомарно на первом `/start`: `UPDATE users SET trial_started_at=now(), trial_ends_at=now()+30d WHERE id=$1 AND trial_started_at IS NULL RETURNING …`.
+- Стартует атомарно на первом `/start`: `UPDATE users SET trial_started_at=now(), trial_ends_at=now()+30d WHERE id=$1 AND trial_started_at IS NULL RETURNING …` (`apps/bot/src/trial.ts`, этап 4.3). В той же транзакции: `access_state = 'trial'`, B1 в outbox с учётом `notifications_sent (b1, trial)` и `bot.faq` через `faq_delay_s`. `trial_days = 0` в админке — триал не даётся.
 - Даётся один раз на пользователя (сейчас это один Telegram-аккаунт; для MAX — §4.1 [уточнить]). Карта не нужна [решение 7].
 - Оплата во время триала по умолчанию **не предлагается** — [уточнить]. Если оплата всё же прошла, период начинается сразу, остаток триала сгорает. Правило одинаково для обоих провайдеров.
 
@@ -700,7 +700,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `yookassa.reconcile_daily` | раз в сутки | список платежей за сутки ↔ `metadata.payment_row_id` |
 | `billing.charge_due` | каждые 10 мин, singleton | автосписания |
 | `billing.dunning` | по расписанию попыток | D+1 / D+3 / D+5 |
-| `access.recompute` | события + каждые 5 мин | переходы `access_state`: B4 при потере доступа (через `notifications_sent`), `channel.invite` при появлении доступа, `channel.kick` при потере |
+| `access.recompute` | события (`user_id`) + каждые 5 мин (обход: в `access_state` доступ есть, а по данным кончился) | переходы `access_state` под блокировкой строки: B4 при потере доступа — один раз на окончание (`notifications_sent` b4, `ref` — конец доступа), `channel.invite` при появлении доступа, `channel.kick` при потере (этап 4.5). Триал бот начинает сам и сам ставит `trial` |
 | `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 в outbox в одной транзакции с `users.faq_sent_at` — ровно один раз |
 | `bot.profile_sync` | старт worker (релиз), раз в сутки, правка профиля в админке; политика `stately` | описание (с числом поставщиков), короткое описание, команды, кнопка меню с `MINIAPP_URL` — только отличающиеся поля (§7.1) |
 | `channel.invite` / `channel.kick` | `access.recompute` | §7.4 |

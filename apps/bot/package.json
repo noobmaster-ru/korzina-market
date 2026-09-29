@@ -13,9 +13,15 @@
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",
     "@grammyjs/runner": "^2.0.3",
+    "@tema/db": "workspace:*",
+    "@tema/domain": "workspace:*",
     "@tema/platform": "workspace:*",
     "@tema/telegram": "workspace:*",
     "grammy": "catalog:",
+    "iovalkey": "^0.4.0",
+    "kysely": "catalog:",
+    "pg": "catalog:",
+    "pg-boss": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"
   },
