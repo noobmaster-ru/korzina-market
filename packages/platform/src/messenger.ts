@@ -1,7 +1,6 @@
 /**
  * Бот платформы (PLAN §4.1, §7.1–7.4): сообщения с HTML и клавиатурой, баннеры, инвайты в
- * закрытый канал, кик. Реализация для Telegram — `packages/telegram` (messenger.ts). Сигнатуры
- * канала уточняются на этапе 4.5.
+ * закрытый канал, кик. Реализация для Telegram — `packages/telegram` (messenger.ts, channel.ts).
  */
 import type { ExternalId, Platform } from './identity.ts';
 
@@ -44,24 +43,49 @@ export type SendResult =
   /** 429 после авто-повторов: отложить на `retryAfterS` (§7.3). */
   | { readonly ok: false; readonly reason: 'rate_limited'; readonly retryAfterS: number };
 
+/** Права бота в закрытом канале (§7.4): без них не выдать ссылку и не удалить участника. */
+export interface ChannelRights {
+  /** Бот — администратор (или владелец) канала; иначе права ниже — `false`. */
+  readonly isAdmin: boolean;
+  /** Создавать и отзывать ссылки-приглашения. */
+  readonly canInviteUsers: boolean;
+  /** Удалять участников (unban). С Bot API 9.3 владелец может отключить это право боту. */
+  readonly canRestrictMembers: boolean;
+}
+
+export type RemoveFromChatResult =
+  /** Пользователя в канале нет — удалён сейчас или не состоял; вернуться может по ссылке. */
+  | 'removed'
+  /** Владелец или администратор канала: удалить нельзя, повторять бессмысленно. */
+  | 'protected';
+
 /** Бот платформы: отправка сообщений и управление закрытым каналом (§7.4). */
 export interface MessengerBot {
   readonly platform: Platform;
 
   sendMessage(chatId: ExternalId, message: OutgoingMessage): Promise<SendResult>;
 
-  /** Одноразовая ссылка: `member_limit=1`, без `expire_date`, `name = "u<users.id>"` (§7.4). */
+  /**
+   * Одноразовая ссылка: `member_limit=1`, без `expire_date` (§7.4). `name` видит только
+   * администратор канала, у Telegram — до 32 символов.
+   */
   createInvite(
     chatId: ExternalId,
     options: { readonly name: string; readonly memberLimit: number },
   ): Promise<{ readonly inviteLink: string }>;
 
-  /** Отзыв ссылки сразу после входа по ней (§7.4). */
+  /**
+   * Отзыв ссылки: сразу после входа по ней и при окончании доступа (§7.4). Уже отозванная
+   * ссылка — не ошибка.
+   */
   revokeInvite(chatId: ExternalId, inviteLink: string): Promise<void>;
 
-  /** Состоит ли пользователь в канале — для инвайта в B6 «если ещё не в канале» (§7.2). */
+  /** Состоит ли пользователь в канале: ссылку тому, кто уже там, не выдаём (§7.4, B6 §7.2). */
   isChatMember(chatId: ExternalId, userId: ExternalId): Promise<boolean>;
 
   /** Удаление из канала без бана, чтобы после оплаты можно было вернуться (unban, §7.4). */
-  removeFromChat(chatId: ExternalId, userId: ExternalId): Promise<void>;
+  removeFromChat(chatId: ExternalId, userId: ExternalId): Promise<RemoveFromChatResult>;
+
+  /** Права бота в канале — проверка при старте worker (§7.4). */
+  channelRights(chatId: ExternalId): Promise<ChannelRights>;
 }

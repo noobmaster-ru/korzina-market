@@ -114,6 +114,7 @@ export async function startBot(options: StartBotOptions): Promise<RunningBot> {
       token,
       logger,
       actions: options.actions,
+      channelId: config.channelId,
       client: transport.clientOptions,
     });
     const monitor = createPollingMonitor(logger);
@@ -151,7 +152,11 @@ export async function startBot(options: StartBotOptions): Promise<RunningBot> {
       },
     );
     const task = handle.task() ?? Promise.resolve();
-    logger.info({ allowed_updates: ALLOWED_UPDATES }, 'bot: long polling запущен');
+    // Канал `null` — TG_CHANNEL_ID не задан: апдейты канала не обрабатываем (§7.4).
+    logger.info(
+      { allowed_updates: ALLOWED_UPDATES, channelId: config.channelId ?? null },
+      'bot: long polling запущен',
+    );
     // Пульс healthcheck: пока runner работает. При недоступных корнях (и на старте, и потом)
     // runner жив и повторяет getMe/getUpdates — файл обновляется (см. health-file.ts).
     const health = startHealthFile({

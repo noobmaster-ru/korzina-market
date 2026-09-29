@@ -36,6 +36,15 @@ export const JOB_QUEUES = {
    * по расписанию (без данных) — доступ кончается сам, по времени.
    */
   accessRecompute: 'access.recompute',
+  /**
+   * Закрытый канал (§7.4, этап 4.5): одноразовая ссылка, когда у пользователя появился доступ, —
+   * ставят старт триала (apps/bot) и `access.recompute` (оплата, этап 5).
+   */
+  channelInvite: 'channel.invite',
+  /** Доступ закончился: удалить из канала (unban) и отозвать неиспользованные ссылки (§7.4). */
+  channelKick: 'channel.kick',
+  /** Вход по ссылке бота (апдейт `chat_member`): отметить вход и сразу отозвать ссылку (§7.4). */
+  channelRevoke: 'channel.revoke',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -210,4 +219,26 @@ export interface BotFaqJob {
 /** `access.recompute`: пользователь (событие) или без данных — обход по расписанию. */
 export interface AccessRecomputeJob {
   readonly user_id?: string;
+}
+
+// ─── Закрытый канал (§7.4) ─────────────────────────────────────────────────
+// Канал — TG_CHANNEL_ID worker, а не данные задачи: задачи, поставленные до настройки канала,
+// ждут в очереди и выполняются, когда его зададут. Доступ worker перепроверяет под блокировкой
+// строки `users` — задача, пережившая смену доступа, ничего не ломает.
+
+/** `channel.invite`: кому выдать ссылку, если доступ есть, а в канале его нет. */
+export interface ChannelInviteJob {
+  readonly user_id: string;
+}
+
+/** `channel.kick`: кого удалить из канала, если доступа нет. */
+export interface ChannelKickJob {
+  readonly user_id: string;
+}
+
+/** `channel.revoke`: вход по ссылке бота — канал, ссылка и Telegram id вошедшего. */
+export interface ChannelRevokeJob {
+  readonly chat_id: number;
+  readonly invite_link: string;
+  readonly used_by: number;
 }

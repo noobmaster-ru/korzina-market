@@ -7,7 +7,10 @@ import { createRetryTransformer } from '../src/transformers.ts';
 import {
   BOT_INFO,
   BOT_TOKEN,
+  CHANNEL_ID,
   callbackUpdate,
+  channelRightsUpdate,
+  chatMemberUpdate,
   memoryLogger,
   myChatMemberUpdate,
   recordingActions,
@@ -20,9 +23,15 @@ interface Call {
 }
 
 /** Бот без сети: вызовы Bot API перехватывает transformer, действия — записывают вызовы. */
-function offlineBot(actions: BotActions = recordingActions()) {
+function offlineBot(actions: BotActions = recordingActions(), channelId?: number) {
   const log = memoryLogger();
-  const bot = createBot({ token: BOT_TOKEN, logger: log.logger, actions, botInfo: BOT_INFO });
+  const bot = createBot({
+    token: BOT_TOKEN,
+    logger: log.logger,
+    actions,
+    channelId,
+    botInfo: BOT_INFO,
+  });
   const calls: Call[] = [];
   bot.api.config.use(async (_prev, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
@@ -133,6 +142,86 @@ describe('сценарии (§7.2): бот меняет данные и став
     expect(record).toMatchObject({ level: 50, msg: 'bot: ошибка при обработке апдейта' });
     expect(log.text()).toContain('ECONNRESET');
     expect(log.text()).not.toContain(BOT_TOKEN);
+  });
+});
+
+describe('закрытый канал (§7.4)', () => {
+  const LINK = 'https://t.me/+AbCdEf0123456789';
+
+  it('вход по ссылке бота — отзыв ссылки через worker; бот сам в Telegram не пишет', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions, CHANNEL_ID);
+    await bot.handleUpdate(
+      chatMemberUpdate({ from: 'left', to: 'member', userId: 77, link: LINK }),
+    );
+    await bot.handleUpdate(
+      chatMemberUpdate({ from: 'kicked', to: 'member', userId: 78, link: LINK }),
+    );
+    expect(actions.joins).toEqual([
+      { chatId: CHANNEL_ID, inviteLink: LINK, usedBy: 77 },
+      { chatId: CHANNEL_ID, inviteLink: LINK, usedBy: 78 },
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it('не трогаем: ссылки других администраторов, вход без ссылки, выход, чужой чат, канал не задан', async () => {
+    const actions = recordingActions();
+    const { bot } = offlineBot(actions, CHANNEL_ID);
+    await bot.handleUpdate(
+      chatMemberUpdate({ from: 'left', to: 'member', link: LINK, creatorId: 1 }),
+    );
+    await bot.handleUpdate(chatMemberUpdate({ from: 'left', to: 'member' }));
+    await bot.handleUpdate(chatMemberUpdate({ from: 'member', to: 'left', link: LINK }));
+    await bot.handleUpdate(chatMemberUpdate({ from: 'member', to: 'administrator', link: LINK }));
+    await bot.handleUpdate(
+      chatMemberUpdate({ from: 'left', to: 'member', link: LINK, chatId: -100_111 }),
+    );
+    expect(actions.joins).toEqual([]);
+
+    const disabled = recordingActions();
+    const { bot: noChannel } = offlineBot(disabled);
+    await noChannel.handleUpdate(chatMemberUpdate({ from: 'left', to: 'member', link: LINK }));
+    expect(disabled.joins).toEqual([]);
+  });
+
+  it('права бота в канале: нужные есть — info, отняли или удалили бота — error', async () => {
+    const actions = recordingActions();
+    const { bot, log } = offlineBot(actions, CHANNEL_ID);
+    await bot.handleUpdate(channelRightsUpdate({ canInviteUsers: true, canRestrictMembers: true }));
+    await bot.handleUpdate(
+      channelRightsUpdate({ canInviteUsers: true, canRestrictMembers: false }),
+    );
+    await bot.handleUpdate(channelRightsUpdate('left'));
+    await bot.handleUpdate(channelRightsUpdate('left', -100_111));
+    expect(
+      log.records().map(({ level, msg, status, canRestrictMembers }) => ({
+        level,
+        msg,
+        status,
+        canRestrictMembers,
+      })),
+    ).toEqual([
+      {
+        level: 30,
+        msg: 'bot: права бота в канале изменились — нужные права есть',
+        status: 'administrator',
+        canRestrictMembers: true,
+      },
+      {
+        level: 50,
+        msg: 'bot: у бота в канале нет нужных прав — ссылки и удаление не работают',
+        status: 'administrator',
+        canRestrictMembers: false,
+      },
+      {
+        level: 50,
+        msg: 'bot: у бота в канале нет нужных прав — ссылки и удаление не работают',
+        status: 'left',
+        canRestrictMembers: false,
+      },
+    ]);
+    // Блокировку в личке это не задевает.
+    expect(actions.blocked).toEqual([]);
   });
 });
 

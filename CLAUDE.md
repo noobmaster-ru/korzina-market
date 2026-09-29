@@ -207,7 +207,13 @@
   - дедупликация апдейтов — первой, до `sequentialize`: `tg:update:<id>` в Valkey (`SET NX EX`, сутки); Valkey недоступен — обрабатываем;
   - `my_chat_member` в личке: kicked → `bot_blocked_at`, member → сброс;
   - боту теперь нужны `DATABASE_URL` и `VALKEY_URL` (`src/deps.ts`: пул БД, pg-boss только для постановки, iovalkey), `MINIAPP_URL` бот не читает — кнопки строит worker.
-- [ ] 4.5 Закрытый канал: инвайт с `member_limit=1`, revoke после входа, кик через unban.
+- [x] 4.5 Закрытый канал: инвайт с `member_limit=1`, revoke после входа, кик через unban:
+  - канал — `TG_CHANNEL_ID` у bot и worker (staging — частный канал -1003772043383, prod — [уточнить]); не задан — задачи канала ждут в очереди. Ранбук — `infra/deploy/README.md`, «Закрытый канал»;
+  - `channel.invite` (worker, `src/channel/invite.ts`): ставят старт триала (в его транзакции) и `access.recompute` при появлении доступа. Под блокировкой строки `users` — доступ есть, в канале нет → ссылка на одного без срока, строка `channel_invites` и сообщение `invite` в outbox с учётом; повтор задачи берёт открытую ссылку. Имя ссылки — `users.id` без дефисов (у Telegram до 32 символов);
+  - `channel.revoke`: бот по `chat_member` (вход по ссылке, созданной им) ставит задачу, worker отмечает `used_by`/`used_at` и отзывает ссылку. Ссылки администраторов не трогаем, вошёл не тот — предупреждение;
+  - `channel.kick`: `access.recompute` при потере доступа. Под той же блокировкой перепроверка доступа, отзыв открытых ссылок, `unbanChatMember` без `only_if_banned`; владельца и администраторов не удалить — предупреждение;
+  - права бота — при старте worker (лог), смена прав — `my_chat_member` канала в логе бота. Методы канала — `MessengerBot` (@tema/platform), реализация — `telegramMessenger` в `@tema/telegram/bot-api`;
+  - доступ под блокировкой — `apps/worker/src/access/sources.ts` (общий для пересчёта и канала; подписки добавит 5.1). Миграция `20260929140000_channel_invites`.
 - [x] 4.6 Общий лимитер отправки в Valkey, `outbox.dispatch`, `bot.faq` через 660 с:
   - все сообщения бота отправляет worker (решение 29.09.2026): бот и worker ставят задачу `outbox.dispatch` через `enqueueOutbox` (`packages/db`) в той же транзакции, что и изменение. Уведомления с учётом — строкой `notifications_sent` (B1 `trial`, B3 `faq`, B4 — конец доступа, инвайт — ссылка): второй раз не ставятся;
   - очередь с NOTIFY будит worker сразу; опрос раз в секунду. Сообщения одному пользователю — по одному и по порядку (группа `users.id`), одному пользователю — одно сообщение на транзакцию;

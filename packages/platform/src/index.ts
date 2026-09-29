@@ -15,11 +15,13 @@ export {
   toExternalId,
 } from './identity.ts';
 export type {
+  ChannelRights,
   InlineButton,
   InlineKeyboard,
   MediaSource,
   MessengerBot,
   OutgoingMessage,
+  RemoveFromChatResult,
   SendResult,
 } from './messenger.ts';
 export type {

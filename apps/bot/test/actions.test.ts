@@ -212,6 +212,22 @@ describe('setBlocked', () => {
   });
 });
 
+describe('channelJoined', () => {
+  it('вход в канал по ссылке бота — задача channel.revoke (§7.4)', async () => {
+    const link = `https://t.me/+${randomBytes(8).toString('hex')}`;
+    await actions.channelJoined({ chatId: -1_003_772_043_383, inviteLink: link, usedBy: 777 });
+    expect(
+      (await fake.jobs(JOB_QUEUES.channelRevoke)).filter((job) => job.data.invite_link === link),
+    ).toEqual([
+      {
+        name: JOB_QUEUES.channelRevoke,
+        data: { chat_id: -1_003_772_043_383, invite_link: link, used_by: 777 },
+        options: {},
+      },
+    ]);
+  });
+});
+
 describe('seen', () => {
   it('первый раз — false, повтор — true; ключ живёт сутки', async () => {
     const updateId = 900_000_001;

@@ -1,14 +1,23 @@
-import { type Database, enqueueOutbox, type PgBossSender } from '@tema/db';
-import { type AccessState, accessUntil, resolveAccess } from '@tema/domain';
+import {
+  type Database,
+  enqueueOutbox,
+  JOB_QUEUES,
+  kyselyJobExecutor,
+  type PgBossSender,
+} from '@tema/db';
+import { type AccessState, accessUntil } from '@tema/domain';
 import type { Logger } from '../logger.ts';
+import { lockUserAccess } from './sources.ts';
 
-// access.recompute (PLAN §8.1, §10; этап 4.3): переходы `users.access_state`. Доступ считает одна
-// функция `resolveAccess` (@tema/domain) — ею же пользуется API; здесь — только запоминание
-// состояния и последствия перехода:
+// access.recompute (PLAN §8.1, §10; этапы 4.3, 4.5): переходы `users.access_state`. Доступ считает
+// одна функция `resolveAccess` (@tema/domain) — ею же пользуется API; здесь — только запоминание
+// состояния и последствия перехода, в той же транзакции:
 // - доступ закончился — B4 «предложение оплатить», один раз на каждое окончание доступа
-//   (`notifications_sent` b4 с `ref` — конец доступа); кик из канала — этап 4.5;
-// - доступ появился — ссылка в канал (этап 4.5). Триал бот начинает сам и сам ставит состояние
-//   `trial` в той же транзакции (apps/bot), поэтому здесь это случай оплаты (этап 5) и сверки.
+//   (`notifications_sent` b4 с `ref` — конец доступа), и `channel.kick` — удалить из канала;
+// - доступ появился — `channel.invite`, ссылка в канал. Триал бот начинает сам и сам ставит
+//   состояние `trial` и ссылку в той же транзакции (apps/bot), поэтому здесь это случай оплаты
+//   (этап 5) и сверки.
+// Задачи канала перепроверяют доступ под блокировкой строки `users` (src/access/sources.ts).
 // Время доступа кончается само, без события: раз в 5 минут `sweepAccess` находит тех, у кого
 // в `access_state` ещё есть доступ, а по данным — уже нет.
 
@@ -32,24 +41,17 @@ export async function recomputeUserAccess(
 ): Promise<AccessTransition | null> {
   const now = ctx.now();
   return ctx.db.transaction().execute(async (trx) => {
-    const user = await trx
-      .selectFrom('users')
-      .select(['trial_ends_at', 'access_state'])
-      .where('id', '=', userId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (user === undefined) return null;
-    // Подписки добавит этап 5.1 (`subscriptions` в `resolveAccess` и `accessUntil`).
-    const sources = { trialEndsAt: user.trial_ends_at };
-    const access = resolveAccess(sources, now);
-    if (access.state === user.access_state) return null;
+    const locked = await lockUserAccess(trx, userId, now);
+    if (locked === undefined) return null;
+    const { access, accessState, sources } = locked;
+    if (access.state === accessState) return null;
     await trx
       .updateTable('users')
       .set({ access_state: access.state, access_state_changed_at: now })
       .where('id', '=', userId)
       .execute();
 
-    const hadAccess = user.access_state !== 'inactive';
+    const hadAccess = accessState !== 'inactive';
     if (hadAccess && !access.hasAccess) {
       // Конец доступа — ключ уведомления: доступ, закончившийся позже (после оплаты), — новое B4.
       const ended = accessUntil(sources) ?? now;
@@ -59,8 +61,19 @@ export async function recomputeUserAccess(
         priority: 'background',
         notification: { kind: 'b4', ref: ended.toISOString() },
       });
+      await ctx.boss.send(
+        JOB_QUEUES.channelKick,
+        { user_id: userId },
+        { db: kyselyJobExecutor(trx) },
+      );
+    } else if (!hadAccess && access.hasAccess) {
+      await ctx.boss.send(
+        JOB_QUEUES.channelInvite,
+        { user_id: userId },
+        { db: kyselyJobExecutor(trx) },
+      );
     }
-    const transition = { userId, from: user.access_state, to: access.state };
+    const transition = { userId, from: accessState, to: access.state };
     ctx.logger.info(transition, 'access.recompute: состояние доступа изменилось');
     return transition;
   });

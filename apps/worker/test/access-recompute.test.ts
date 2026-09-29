@@ -8,18 +8,23 @@ import type { WorkerConfig } from '../src/config.ts';
 import { ACCESS_RECOMPUTE_CRON, registerAccessRecompute } from '../src/jobs/access-recompute.ts';
 import { createTestUser, silentLogger } from './bot-helpers.ts';
 
-// access.recompute (PLAN §8.1, §10, §18 п. 9; этап 4.3) на настоящем PostgreSQL: переходы
-// access_state, B4 один раз на окончание доступа, обход по расписанию. pg-boss для постановки
-// B4 подменён таблицей теста; регистрация очереди — через настоящий pg-boss.
+// access.recompute (PLAN §7.4, §8.1, §10, §18 п. 9; этапы 4.3, 4.5) на настоящем PostgreSQL:
+// переходы access_state, B4 один раз на окончание доступа, задачи канала, обход по расписанию.
+// pg-boss для постановки подменён записью задач; регистрация очереди — через настоящий pg-boss.
 
 const NOW = new Date('2026-10-29T12:00:00Z');
 let testDb: TestDatabase;
 
 const outbox: { user_id: string; kind: string; notification?: { kind: string; ref: string } }[] =
   [];
+/** Задачи канала (§7.4): очередь и пользователь. */
+const channel: { queue: string; user_id: string }[] = [];
 const boss: PgBossSender = {
   async send(name, data) {
     if (name === JOB_QUEUES.outboxDispatch) outbox.push(data as (typeof outbox)[number]);
+    if (name === JOB_QUEUES.channelInvite || name === JOB_QUEUES.channelKick) {
+      channel.push({ queue: name, user_id: (data as { user_id: string }).user_id });
+    }
     return randomUUID();
   },
 };
@@ -44,6 +49,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   outbox.length = 0;
+  channel.length = 0;
 });
 
 describe('recomputeUserAccess', () => {
@@ -73,8 +79,11 @@ describe('recomputeUserAccess', () => {
         notification: { kind: 'b4', ref: ended.toISOString() },
       },
     ]);
+    // Удалить из канала (§7.4) — в той же транзакции.
+    expect(channel).toEqual([{ queue: JOB_QUEUES.channelKick, user_id: user.userId }]);
     expect(await recomputeUserAccess(ctx(), user.userId)).toBeNull();
     expect(outbox).toHaveLength(1);
+    expect(channel).toHaveLength(1);
 
     // Та же строка уведомления, если бы состояние вернули руками, — B4 второй раз не ставится.
     await testDb.db
@@ -86,13 +95,14 @@ describe('recomputeUserAccess', () => {
     expect(outbox).toHaveLength(1);
   });
 
-  it('доступ есть, а в состоянии его нет — trial без B4; нет пользователя — null', async () => {
+  it('доступ появился — trial без B4 и ссылка в канал; нет пользователя — null', async () => {
     const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-11-01T00:00:00Z') });
     expect(await recomputeUserAccess(ctx(), user.userId)).toMatchObject({
       from: 'inactive',
       to: 'trial',
     });
     expect(outbox).toEqual([]);
+    expect(channel).toEqual([{ queue: JOB_QUEUES.channelInvite, user_id: user.userId }]);
     expect(await recomputeUserAccess(ctx(), randomUUID())).toBeNull();
   });
 });

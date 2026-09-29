@@ -2,11 +2,19 @@ import type {
   ExternalId,
   InlineButton,
   InlineKeyboard,
+  MessengerBot,
   OutgoingMessage,
   SendResult,
 } from '@tema/platform';
 import { type Api, GrammyError, InputFile } from 'grammy';
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from 'grammy/types';
+import {
+  createTelegramInvite,
+  isTelegramChatMember,
+  removeFromTelegramChat,
+  revokeTelegramInvite,
+  telegramChannelRights,
+} from './channel.ts';
 
 // Отправка сообщений бота в Telegram (PLAN §7.1, §7.2): HTML (`parse_mode=HTML`), превью ссылок
 // выключено [скрин], баннер — фото с подписью. Исходы, которые повторять бессмысленно (бот
@@ -88,4 +96,17 @@ export async function sendTelegramMessage(
     }
     throw error;
   }
+}
+
+/** `MessengerBot` поверх `Api` grammY: сообщения (§7.2, §7.3) и закрытый канал (§7.4). */
+export function telegramMessenger(api: Api): MessengerBot {
+  return {
+    platform: 'telegram',
+    sendMessage: (chatId, message) => sendTelegramMessage(api, chatId, message),
+    createInvite: (chatId, options) => createTelegramInvite(api, chatId, options),
+    revokeInvite: (chatId, inviteLink) => revokeTelegramInvite(api, chatId, inviteLink),
+    isChatMember: (chatId, userId) => isTelegramChatMember(api, chatId, userId),
+    removeFromChat: (chatId, userId) => removeFromTelegramChat(api, chatId, userId),
+    channelRights: (chatId) => telegramChannelRights(api, chatId),
+  };
 }

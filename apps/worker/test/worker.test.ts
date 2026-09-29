@@ -49,8 +49,8 @@ describe('startWorker', () => {
 
     expect(await boss.isInstalled()).toBe(true);
     expect(await boss.schemaVersion()).toBeGreaterThan(0);
-    // Очереди созданы при старте, даже без S3: API может ставить задачи до появления
-    // обработчиков.
+    // Очереди созданы при старте, даже без S3 и канала: API и бот могут ставить задачи до
+    // появления обработчиков.
     const queues = await boss.getQueues(Object.values(JOB_QUEUES));
     expect(queues.map((queue) => queue.name).sort()).toEqual([
       'access.recompute',
@@ -58,6 +58,9 @@ describe('startWorker', () => {
       'avatars.fetch',
       'bot.faq',
       'bot.profile_sync',
+      'channel.invite',
+      'channel.kick',
+      'channel.revoke',
       'fx.fetch',
       'images.process',
       'outbox.dispatch',

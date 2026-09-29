@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       ...base,
       NODE_ENV: 'production',
       LOG_LEVEL: 'warn',
+      TG_CHANNEL_ID: '-1003772043383',
       HEALTH_FILE: '/tmp/tema-health',
     });
     expect(config).toEqual({
@@ -39,6 +40,7 @@ describe('loadConfig', () => {
       relaySecret: RELAY_SECRET,
       databaseUrl: DATABASE_URL,
       valkeyUrl: VALKEY_URL,
+      channelId: -1_003_772_043_383,
       healthFile: '/tmp/tema-health',
     });
   });
@@ -51,12 +53,14 @@ describe('loadConfig', () => {
       DATABASE_URL,
       VALKEY_URL,
       LOG_LEVEL: '',
+      TG_CHANNEL_ID: '',
       HEALTH_FILE: '',
     });
     expect(config).toMatchObject({
       nodeEnv: 'development',
       logLevel: 'info',
       relaySecret: undefined,
+      channelId: undefined,
       healthFile: undefined,
     });
   });
@@ -128,5 +132,11 @@ describe('loadConfig', () => {
     expect(message).toContain('VALKEY_URL');
     expect(message).not.toContain('db-password-for-tests');
     expect(message).not.toContain('valkey-password-for-tests');
+  });
+
+  it('TG_CHANNEL_ID — отрицательный id канала', () => {
+    for (const bad of ['1003772043383', '@tema_marketplace', '-0', '-12345678901234567']) {
+      expect(errorOf({ ...base, TG_CHANNEL_ID: bad })).toContain('TG_CHANNEL_ID');
+    }
   });
 });

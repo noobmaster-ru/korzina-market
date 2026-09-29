@@ -100,6 +100,16 @@ export interface Categories {
   updated_at: Generated<Timestamp>;
 }
 
+export interface ChannelInvites {
+  chat_id: number;
+  created_at: Generated<Timestamp>;
+  invite_link: string;
+  revoked_at: Timestamp | null;
+  used_at: Timestamp | null;
+  used_by: number | null;
+  user_id: string;
+}
+
 export interface ContactReveals {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -281,6 +291,7 @@ export interface DB {
   bot_assets: BotAssets;
   bot_texts: BotTexts;
   categories: Categories;
+  channel_invites: ChannelInvites;
   contact_reveals: ContactReveals;
   faq_items: FaqItems;
   favorite_products: FavoriteProducts;

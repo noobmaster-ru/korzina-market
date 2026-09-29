@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Update, UserFromGetMe } from 'grammy/types';
-import type { BotActions, BotReply } from '../src/actions.ts';
+import type { BotActions, BotReply, ChannelJoin } from '../src/actions.ts';
 import { createLogger, type Logger } from '../src/logger.ts';
 import type { BotUserProfile } from '../src/users.ts';
 
@@ -110,6 +110,89 @@ export function myChatMemberUpdate(status: 'kicked' | 'member', chatId = 42): Up
       date: Math.floor(Date.now() / 1000),
       old_chat_member: { status: status === 'kicked' ? 'member' : 'kicked', user: BOT_INFO },
       new_chat_member: { status, user: BOT_INFO },
+    },
+  } as unknown as Update;
+}
+
+export const CHANNEL_ID = -1_003_772_043_383;
+
+type MemberStatus = 'left' | 'kicked' | 'member' | 'administrator' | 'creator';
+
+/**
+ * Смена статуса пользователя в канале (`chat_member`): вход по ссылке `link` (создатель —
+ * `creatorId`), выход, удаление.
+ */
+export function chatMemberUpdate(options: {
+  readonly from: MemberStatus;
+  readonly to: MemberStatus;
+  readonly userId?: number;
+  readonly chatId?: number;
+  readonly link?: string;
+  readonly creatorId?: number;
+}): Update {
+  const user = { id: options.userId ?? 42, is_bot: false, first_name: 'Тест' };
+  const chatMember = (status: MemberStatus) =>
+    status === 'kicked' ? { status, user, until_date: 0 } : { status, user };
+  return {
+    update_id: nextUpdateId++,
+    chat_member: {
+      chat: { id: options.chatId ?? CHANNEL_ID, type: 'channel', title: 'ТЕМА' },
+      from: user,
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: chatMember(options.from),
+      new_chat_member: chatMember(options.to),
+      ...(options.link === undefined
+        ? {}
+        : {
+            invite_link: {
+              invite_link: options.link,
+              creator: {
+                id: options.creatorId ?? BOT_INFO.id,
+                is_bot: true,
+                first_name: 'tema',
+              },
+              creates_join_request: false,
+              is_primary: false,
+              is_revoked: false,
+              member_limit: 1,
+            },
+          }),
+    },
+  } as unknown as Update;
+}
+
+/** Права бота в канале сменились (`my_chat_member` канала). */
+export function channelRightsUpdate(
+  rights: { readonly canInviteUsers: boolean; readonly canRestrictMembers: boolean } | 'left',
+  chatId = CHANNEL_ID,
+): Update {
+  const admin = (can: {
+    readonly canInviteUsers: boolean;
+    readonly canRestrictMembers: boolean;
+  }) => ({
+    status: 'administrator',
+    user: BOT_INFO,
+    can_be_edited: false,
+    is_anonymous: false,
+    can_manage_chat: true,
+    can_delete_messages: false,
+    can_manage_video_chats: false,
+    can_restrict_members: can.canRestrictMembers,
+    can_promote_members: false,
+    can_change_info: false,
+    can_invite_users: can.canInviteUsers,
+    can_post_stories: false,
+    can_edit_stories: false,
+    can_delete_stories: false,
+  });
+  return {
+    update_id: nextUpdateId++,
+    my_chat_member: {
+      chat: { id: chatId, type: 'channel', title: 'ТЕМА' },
+      from: { id: 1, is_bot: false, first_name: 'Владелец' },
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: admin({ canInviteUsers: true, canRestrictMembers: true }),
+      new_chat_member: rights === 'left' ? { status: 'left', user: BOT_INFO } : admin(rights),
     },
   } as unknown as Update;
 }
@@ -290,6 +373,7 @@ export interface RecordingActions extends BotActions {
   readonly starts: BotUserProfile[];
   readonly replies: { readonly profile: BotUserProfile; readonly reply: BotReply }[];
   readonly blocked: { readonly externalId: number; readonly blocked: boolean }[];
+  readonly joins: ChannelJoin[];
   /** Следующий вызов `start` бросит эту ошибку (проверка bot.catch). */
   failNextStart(error: Error): void;
 }
@@ -305,6 +389,7 @@ export function recordingActions(): RecordingActions {
     starts: [],
     replies: [],
     blocked: [],
+    joins: [],
     failNextStart(error) {
       failure = error;
     },
@@ -321,6 +406,9 @@ export function recordingActions(): RecordingActions {
     },
     async setBlocked(externalId, blocked) {
       actions.blocked.push({ externalId, blocked });
+    },
+    async channelJoined(join) {
+      actions.joins.push(join);
     },
     async seen(updateId) {
       if (seenIds.has(updateId)) return true;

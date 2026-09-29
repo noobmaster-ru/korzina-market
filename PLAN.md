@@ -470,16 +470,19 @@ MAX не реализуем, но код устроен так, чтобы по�
 **Рассылок из админки на скриншотах нет — в объём не входят** (см. [уточнить] в §19).
 
 ### 7.4 Закрытый канал [скрин 9290]
-**Права бота.** Бот — админ канала с правами `can_invite_users` и `can_restrict_members`. Права проверяются при старте: с Bot API 9.3 владелец может отключить боту `can_restrict_members`.
+Канал задаёт `TG_CHANNEL_ID` у bot и worker (ранбук — `infra/deploy/README.md`, «Закрытый канал»). Не задан — канал выключен: задачи канала ждут в очереди и выполнятся, когда его зададут (этап 4.5).
+
+**Права бота.** Бот — админ канала с правами `can_invite_users` и `can_restrict_members`. Права проверяются при старте worker: с Bot API 9.3 владелец может отключить боту `can_restrict_members`. Не хватает — ошибка в лог (алерт), задачи повторяются около 4 часов. Смену прав на ходу бот видит апдейтом `my_chat_member` канала и пишет в лог.
 
 **Выдача ссылки.**
-- `createChatInviteLink(member_limit=1, name="u<users.id>")` **без** `expire_date`, как у конкурента: «действует один раз». Для `chat_member`, кика и unban используется Telegram id из `user_identities`.
-- `member_limit` ограничивает число **одновременных** участников. Поэтому по апдейту `chat_member` сразу вызываем `revokeChatInviteLink`.
+- `createChatInviteLink(member_limit=1, name=<users.id без дефисов>)` **без** `expire_date`, как у конкурента: «действует один раз». Имя — не `u<users.id>`: у Telegram оно до 32 символов, а `u` и uuid — 37 [платформа]. Для `chat_member`, кика и unban используется Telegram id из `user_identities`.
+- Задача `channel.invite` под блокировкой строки `users` перепроверяет доступ и не выдаёт ссылку тому, кто уже в канале (`getChatMember`). Строка `channel_invites` и сообщение `invite` в outbox (учёт в `notifications_sent`, `ref` — ссылка) — в одной транзакции; повтор задачи берёт открытую ссылку, второго сообщения нет.
+- `member_limit` ограничивает число **одновременных** участников. Поэтому по апдейту `chat_member` — вход по ссылке, созданной ботом, — бот ставит `channel.revoke`: worker отмечает вошедшего (`used_by`, `used_at`) и сразу вызывает `revokeChatInviteLink`. Ссылки владельца и других администраторов не трогаем. Вошёл не тот, кому выдали (ссылку переслали), — предупреждение в лог.
 - Удаление «чужих» участников, режим `creates_join_request`, перевыпуск ссылки — [уточнить]. По умолчанию выключено.
 
-**Когда выдаём.** Задача `channel.invite` запускается, когда у пользователя **появился доступ** (триал или оплата). Кто попадает в канал во время триала — [уточнить]. По умолчанию доступ в канал определяется через `access_until`.
+**Когда выдаём.** Задача `channel.invite` запускается, когда у пользователя **появился доступ**: триал — бот в транзакции старта триала, оплата — `access.recompute` при переходе из `inactive`. Кто попадает в канал во время триала — [уточнить]. По умолчанию доступ в канал определяется через `access_until`.
 
-**Окончание доступа.** `unbanChatMember` без `only_if_banned`: пользователь удаляется из канала, но после оплаты может вернуться. Перед удалением `access_until` перепроверяется под `FOR UPDATE`.
+**Окончание доступа.** `access.recompute` при потере доступа ставит `channel.kick`. Задача перепроверяет доступ под `FOR UPDATE` строки `users`, отзывает неиспользованные ссылки, затем `unbanChatMember` без `only_if_banned`: пользователь удаляется из канала, но после оплаты может вернуться по новой ссылке. Владельца и администраторов канала не удалить — предупреждение в лог. Блокировка строки упорядочивает удаление, выдачу ссылки и пересчёт после оплаты: оплативший не останется вне канала без ссылки.
 
 ---
 
@@ -662,7 +665,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `legal_documents` | `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `sha256`, `url`, `effective_from` |
 | `consents` / `consent_revocations` | append-only: `user_id`, `type`, `document_id`, `text_sha256`, `channel`, `launch_data_hash`, `ip`, `ua`, `created_at` / `payment_method_id`, `reason`, `created_at` |
 | `notifications_sent` | `(user_id, kind, ref)` PK, `queued_at`, `sent_at`, `failure` (бот заблокирован, чата нет, повторы исчерпаны). `kind`: `b1`, `b3`, `b4`, `invite` (этап 5 добавит B6, B8); `ref` — `trial`, `faq`, конец доступа, ссылка. Строка ставится в одной транзакции с задачей `outbox.dispatch` (`enqueueOutbox`, `packages/db`) |
-| `channel_invites` | `user_id`, `chat_id`, `invite_link`, `used_by`, `revoked_at` |
+| `channel_invites` | `invite_link` PK, `user_id`, `chat_id` (канал на момент выдачи), `created_at`, `used_by` (Telegram id вошедшего), `used_at`, `revoked_at`; индекс открытых ссылок (этап 4.5, §7.4) |
 | `categories` | `parent_id NULL` (2 уровня) [скрин], `title`, `image_key NULL` (плейсхолдер [скрин]), `sort_order`, `is_active` |
 | `tiles` | один упорядоченный набор для главной и каталога [скрин]: `title`, `image_key`, `target_type (category\|promo\|suppliers)`, `target_id`, `sort_order`. «Новый Год» — категория (есть в шторке фильтра 9315), «Акции» — `promo`, «Поставщики» — `suppliers` |
 | `suppliers` | `name` (текст с emoji [9314]), `description NULL` [9314/9317], `avatar_key NULL`, `avatar_w`, `avatar_h`, `avatar_thumbhash` (без аватара — плейсхолдер [9316]), `sort_order` (порядок у конкурента не алфавитный [уточнить]), `is_active`, `source`, `external_ref` |
@@ -708,7 +711,8 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `access.recompute` | события (`user_id`) + каждые 5 мин (обход: в `access_state` доступ есть, а по данным кончился) | переходы `access_state` под блокировкой строки: B4 при потере доступа — один раз на окончание (`notifications_sent` b4, `ref` — конец доступа), `channel.invite` при появлении доступа, `channel.kick` при потере (этап 4.5). Триал бот начинает сам и сам ставит `trial` |
 | `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 в outbox в одной транзакции с `users.faq_sent_at` — ровно один раз |
 | `bot.profile_sync` | старт worker (релиз), раз в сутки, правка профиля в админке; политика `stately` | описание (с числом поставщиков), короткое описание, команды, кнопка меню с `MINIAPP_URL` — только отличающиеся поля (§7.1) |
-| `channel.invite` / `channel.kick` | `access.recompute` | §7.4 |
+| `channel.invite` / `channel.kick` | старт триала (бот), `access.recompute`; NOTIFY у `channel.invite` | §7.4: под блокировкой строки `users` — ссылка и сообщение `invite` / отзыв открытых ссылок и unban; повторы 30 с – 1 ч, ≈4 ч |
+| `channel.revoke` | `chat_member`: вход по ссылке бота (бот), NOTIFY | отметка входа и `revokeChatInviteLink` (§7.4) |
 | `stars.reconcile` | раз в сутки | `getStarTransactions` |
 | `fx.fetch` | каждый час | курс KZT |
 | `images.process` | после загрузки | sharp (EXIF, ≤2048 px), ThumbHash, прогрев пресетов в кэше; то же для аватаров поставщиков (`supplier-*`) |

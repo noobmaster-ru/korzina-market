@@ -12,8 +12,9 @@ import { trialEndsAt } from '@tema/domain';
 // (даже из двух процессов) начнёт один триал и поставит одно B1 (§18 п. 9). В той же транзакции:
 // - `access_state = 'trial'` — переход «доступ появился» случился здесь (§8.1);
 // - B1 в outbox с учётом `notifications_sent (b1, trial)` — ответ на /start (§7.2);
-// - `bot.faq` через `app_settings.faq_delay_s` (§10: 660 с) — FAQ B3 один раз.
-// Ссылку в канал добавит этап 4.5.
+// - `bot.faq` через `app_settings.faq_delay_s` (§10: 660 с) — FAQ B3 один раз;
+// - `channel.invite` — ссылка в закрытый канал (§7.4): доступ появился. Сообщение со ссылкой
+//   worker поставит после B1. Канал не задан у worker — задача ждёт в очереди.
 
 export interface TrialContext {
   readonly db: Database;
@@ -67,6 +68,11 @@ export async function startTrialIfNew(ctx: TrialContext, userId: string): Promis
         startAfter: settings.faq_delay_s,
         singletonKey: `faq:${userId}`,
       },
+    );
+    await ctx.boss.send(
+      JOB_QUEUES.channelInvite,
+      { user_id: userId },
+      { db: kyselyJobExecutor(trx) },
     );
     return { started: true, trialEndsAt: endsAt } as const;
   });

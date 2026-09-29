@@ -168,6 +168,8 @@ services:
     image: ${REGISTRY:?}/bot:${TAG:?}
     environment:
       <<: [*env-core, *env-telegram]
+      # Закрытый канал (§7.4): вход по ссылке бота → отзыв ссылки. Пусто — канал выключен.
+      TG_CHANNEL_ID: ${TG_CHANNEL_ID:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -192,6 +194,9 @@ services:
       # при старте каждого релиза (§5.2, §7.1, bot.profile_sync). Только здесь: у локального
       # worker с токеном staging-бота флага нет.
       BOT_PROFILE_SYNC: 'true'
+      # Закрытый канал (§7.4): ссылки, удаление по окончании доступа, отзыв после входа.
+      # Пусто — задачи канала ждут в очереди.
+      TG_CHANNEL_ID: ${TG_CHANNEL_ID:-}
     depends_on:
       postgres:
         condition: service_healthy

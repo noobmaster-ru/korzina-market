@@ -1,3 +1,4 @@
+import { type ExternalId, toExternalId } from '@tema/platform';
 import { parseApiRoots } from '@tema/telegram';
 import { z } from 'zod';
 
@@ -47,6 +48,13 @@ const envSchema = z.object({
     emptyAsUndefined,
     z.url({ protocol: /^rediss?$/, error: 'нужен redis:// URL (VALKEY_URL)' }),
   ),
+  // Закрытый канал (§7.4): вход по ссылке бота — задача channel.revoke. Пусто — канал выключен.
+  TG_CHANNEL_ID: optionalString.refine(
+    (value) => value === undefined || /^-[1-9]\d{0,14}$/.test(value),
+    {
+      error: 'ожидается id канала, например -1001234567890',
+    },
+  ),
   // Файл-пульс для Docker HEALTHCHECK (в образе /tmp/tema-health); в dev не задан.
   HEALTH_FILE: optionalString,
 });
@@ -61,6 +69,8 @@ export interface BotConfig {
   readonly relaySecret: string | undefined;
   readonly databaseUrl: string;
   readonly valkeyUrl: string;
+  /** Закрытый канал (TG_CHANNEL_ID); `undefined` — выключен, апдейты канала не обрабатываем. */
+  readonly channelId: ExternalId | undefined;
   /** Куда писать пульс healthcheck (см. health-file.ts); `undefined` — не писать. */
   readonly healthFile: string | undefined;
 }
@@ -103,6 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     relaySecret: data.TG_RELAY_SECRET,
     databaseUrl: data.DATABASE_URL,
     valkeyUrl: data.VALKEY_URL,
+    channelId: data.TG_CHANNEL_ID === undefined ? undefined : toExternalId(data.TG_CHANNEL_ID),
     healthFile: data.HEALTH_FILE,
   };
 }

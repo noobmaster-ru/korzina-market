@@ -14,6 +14,7 @@ describe('loadConfig', () => {
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
       messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
+      channelDisabledReason: 'не задан TG_CHANNEL_ID, BOT_TOKEN',
     });
   });
 
@@ -25,6 +26,7 @@ describe('loadConfig', () => {
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
       messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
+      channelDisabledReason: 'не задан TG_CHANNEL_ID, BOT_TOKEN',
     });
   });
 
@@ -36,6 +38,7 @@ describe('loadConfig', () => {
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
       messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
+      channelDisabledReason: 'не задан TG_CHANNEL_ID, BOT_TOKEN',
     });
   });
 
@@ -207,5 +210,34 @@ describe('loadConfig: сообщения бота (outbox.dispatch)', () => {
     expect(
       loadConfig({ DATABASE_URL, ...MESSAGING, APP_DOMAIN: 'localhost' }).messaging?.appDomain,
     ).toBe('localhost');
+  });
+});
+
+describe('loadConfig: закрытый канал (channel.*)', () => {
+  const TELEGRAM = {
+    BOT_TOKEN: '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ',
+    TG_API_ROOTS: 'https://api.telegram.org',
+  };
+
+  it('TG_CHANNEL_ID и BOT_TOKEN — канал включён', () => {
+    const config = loadConfig({ DATABASE_URL, ...TELEGRAM, TG_CHANNEL_ID: '-1003772043383' });
+    expect(config.channel).toEqual({ chatId: -1_003_772_043_383 });
+    expect(config.channelDisabledReason).toBeUndefined();
+  });
+
+  it('чего-то нет — выключен с причиной, задачи ждут в очереди; id — только канала', () => {
+    expect(loadConfig({ DATABASE_URL, TG_CHANNEL_ID: '-1003772043383' })).toMatchObject({
+      channel: undefined,
+      channelDisabledReason: 'не задан BOT_TOKEN',
+    });
+    expect(loadConfig({ DATABASE_URL, ...TELEGRAM, TG_CHANNEL_ID: '' })).toMatchObject({
+      channel: undefined,
+      channelDisabledReason: 'не задан TG_CHANNEL_ID',
+    });
+    for (const bad of ['1003772043383', '@tema_marketplace', '-12345678901234567']) {
+      expect(() => loadConfig({ DATABASE_URL, ...TELEGRAM, TG_CHANNEL_ID: bad })).toThrow(
+        /TG_CHANNEL_ID/,
+      );
+    }
   });
 });

@@ -5,7 +5,7 @@ import { startTrialIfNew } from '../src/trial.ts';
 import { type BotUserProfile, upsertBotUser } from '../src/users.ts';
 import { createFakeBoss, type FakeBoss } from './db-helpers.ts';
 
-// Пользователь по апдейту и старт триала (PLAN §8.1, §18 п. 9; этап 4.3) на настоящем
+// Пользователь по апдейту и старт триала (PLAN §7.4, §8.1, §18 п. 9; этапы 4.3, 4.5) на настоящем
 // PostgreSQL. pg-boss подменён: задачи — в таблице теста, в той же транзакции.
 
 const NOW = new Date('2026-09-29T10:00:00Z');
@@ -153,6 +153,13 @@ describe('startTrialIfNew', () => {
         options: { startAfter: 660, singletonKey: `faq:${userId}` },
       },
     ]);
+    // Ссылка в канал (§7.4): доступ появился — задача в той же транзакции.
+    const invite = (await fake.jobs(JOB_QUEUES.channelInvite)).filter(
+      (job) => job.data.user_id === userId,
+    );
+    expect(invite).toEqual([
+      { name: JOB_QUEUES.channelInvite, data: { user_id: userId }, options: {} },
+    ]);
   });
 
   it('двойной /start, в том числе одновременно: один триал и одно B1 (§18 п. 9)', async () => {
@@ -166,6 +173,9 @@ describe('startTrialIfNew', () => {
       (job) => job.data.user_id === userId && job.data.kind === 'b1',
     );
     expect(b1).toHaveLength(1);
+    expect(
+      (await fake.jobs(JOB_QUEUES.channelInvite)).filter((job) => job.data.user_id === userId),
+    ).toHaveLength(1);
     expect(
       await testDb.db
         .selectFrom('notifications_sent')

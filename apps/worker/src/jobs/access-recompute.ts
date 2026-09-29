@@ -10,8 +10,8 @@ import {
 import type { JobDeps } from '../jobs.ts';
 
 /**
- * `access.recompute` (PLAN §8.1, §10; этап 4.3): переходы `users.access_state` и их последствия.
- * Логика — src/access/recompute.ts.
+ * `access.recompute` (PLAN §8.1, §10; этапы 4.3, 4.5): переходы `users.access_state` и их
+ * последствия — B4 и задачи канала. Логика — src/access/recompute.ts.
  */
 
 /** Раз в 5 минут (§10): доступ кончается по времени, без события. */
@@ -52,6 +52,15 @@ export async function registerAccessRecompute(
   const logger = deps.logger.child({ queue });
   await boss.createQueue(queue, ACCESS_RECOMPUTE_QUEUE_OPTIONS);
   await boss.updateQueue(queue, ACCESS_RECOMPUTE_QUEUE_OPTIONS);
+  // Очереди последствий перехода (B4, канал) — на случай, если их регистрация ещё впереди:
+  // createQueue идемпотентен, настройки задаёт их собственная регистрация.
+  for (const target of [
+    JOB_QUEUES.outboxDispatch,
+    JOB_QUEUES.channelInvite,
+    JOB_QUEUES.channelKick,
+  ]) {
+    await boss.createQueue(target);
+  }
   const ctx: RecomputeContext = {
     db: deps.db,
     boss,

@@ -37,6 +37,7 @@ function configFor(roots: string[], token = BOT_TOKEN, healthFile?: string): Bot
     relaySecret: RELAY_SECRET,
     databaseUrl: 'postgres://unused@127.0.0.1/tema',
     valkeyUrl: 'redis://127.0.0.1:6379/0',
+    channelId: undefined,
     healthFile,
   };
 }

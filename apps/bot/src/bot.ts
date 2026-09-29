@@ -1,8 +1,9 @@
 import { sequentialize } from '@grammyjs/runner';
-import { toExternalId } from '@tema/platform';
+import { type ExternalId, toExternalId } from '@tema/platform';
 import { BOT_CALLBACKS } from '@tema/telegram';
+import { isMemberStatus } from '@tema/telegram/bot-api';
 import { type ApiClientOptions, Bot, type Context } from 'grammy';
-import type { User, UserFromGetMe } from 'grammy/types';
+import type { ChatMember, User, UserFromGetMe } from 'grammy/types';
 import type { BotActions } from './actions.ts';
 import type { Logger } from './logger.ts';
 import { createRetryTransformer } from './transformers.ts';
@@ -10,7 +11,7 @@ import type { BotUserProfile } from './users.ts';
 
 /**
  * Типы апдейтов, которые запрашивает бот (§7.1). Список передаётся в каждом `getUpdates`:
- * без него Telegram не присылает `chat_member`. Обработчики канала — этап 4.5, Stars — 5.4.
+ * без него Telegram не присылает `chat_member`. Обработчики Stars — этап 5.4.
  */
 export const ALLOWED_UPDATES = [
   'message',
@@ -36,6 +37,8 @@ export interface CreateBotOptions {
   readonly logger: Logger;
   /** Что бот делает по апдейтам: данные и задачи outbox (actions.ts). */
   readonly actions: BotActions;
+  /** Закрытый канал (TG_CHANNEL_ID, §7.4); `undefined` — апдейты каналов не обрабатываем. */
+  readonly channelId?: ExternalId | undefined;
   /** Транспорт из `createBotApiTransport`: корень из пула и секрет ретранслятора. */
   readonly client?: ApiClientOptions;
   /** Готовый ответ getMe — только для тестов; в проде его запрашивает `bot.init()`. */
@@ -54,10 +57,23 @@ export function profileOf(from: User): BotUserProfile {
   };
 }
 
+/** Права бота в канале для лога: у владельца — все, у не администратора — никаких. */
+function channelRightsOf(member: ChatMember) {
+  if (member.status === 'creator') return { canInviteUsers: true, canRestrictMembers: true };
+  if (member.status === 'administrator') {
+    return {
+      canInviteUsers: member.can_invite_users,
+      canRestrictMembers: member.can_restrict_members,
+    };
+  }
+  return { canInviteUsers: false, canRestrictMembers: false };
+}
+
 /**
- * Сценарии бота (PLAN §7.1, §7.2; этап 4.4). Сообщения B1–B4 и ответы на кнопки и команды
- * отправляет worker (outbox, §7.3): обработчики только меняют данные и ставят задачу. Сам бот
- * отвечает Telegram лишь на callback — `answerCallbackQuery` снимает «часики» с кнопки сразу.
+ * Сценарии бота (PLAN §7.1, §7.2, §7.4; этапы 4.4, 4.5). Сообщения B1–B4 и ответы на кнопки и
+ * команды отправляет worker (outbox, §7.3): обработчики только меняют данные и ставят задачу.
+ * Сам бот отвечает Telegram лишь на callback — `answerCallbackQuery` снимает «часики» с кнопки
+ * сразу. Закрытый канал — тоже через worker: вход по ссылке бота ставит отзыв ссылки.
  */
 export function createBot(options: CreateBotOptions): Bot {
   const { logger, actions } = options;
@@ -100,6 +116,35 @@ export function createBot(options: CreateBotOptions): Bot {
     const status = ctx.myChatMember.new_chat_member.status;
     if (status === 'kicked' || status === 'member') {
       await actions.setBlocked(toExternalId(ctx.myChatMember.from.id), status === 'kicked');
+    }
+  });
+
+  // Закрытый канал (§7.4). Остальные чаты, где бот администратор, не обрабатываем.
+  const channel = bot.filter(
+    (ctx) => options.channelId !== undefined && ctx.chat?.id === options.channelId,
+  );
+  // Вход по ссылке бота — отозвать её сразу: member_limit = 1 ограничивает только
+  // одновременных участников. Ссылки владельца и других администраторов не трогаем.
+  channel.on('chat_member', async (ctx) => {
+    const { old_chat_member: before, new_chat_member: after, invite_link: link } = ctx.chatMember;
+    const joined = !isMemberStatus(before) && isMemberStatus(after);
+    if (!joined || link === undefined || link.creator.id !== ctx.me.id) return;
+    await actions.channelJoined({
+      chatId: toExternalId(ctx.chatMember.chat.id),
+      inviteLink: link.invite_link,
+      usedBy: toExternalId(after.user.id),
+    });
+  });
+  // Права бота в канале сменились: без «Добавления участников» и «Блокировки» не выдать ссылку
+  // и не удалить участника (при старте их проверяет worker).
+  channel.on('my_chat_member', (ctx) => {
+    const member = ctx.myChatMember.new_chat_member;
+    const rights = channelRightsOf(member);
+    const record = { status: member.status, ...rights };
+    if (rights.canInviteUsers && rights.canRestrictMembers) {
+      logger.info(record, 'bot: права бота в канале изменились — нужные права есть');
+    } else {
+      logger.error(record, 'bot: у бота в канале нет нужных прав — ссылки и удаление не работают');
     }
   });
 

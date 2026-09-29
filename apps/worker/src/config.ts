@@ -1,3 +1,4 @@
+import { type ExternalId, toExternalId } from '@tema/platform';
 import type { ImgproxyConfig, S3Config } from '@tema/storage';
 import { parseApiRoots } from '@tema/telegram';
 import { z } from 'zod';
@@ -63,6 +64,15 @@ const envSchema = z
     // URL Mini App для кнопки меню и кнопок сообщений, с `?v=<build>` против залипания старой
     // версии (§5.2).
     MINIAPP_URL: optional(z.url({ protocol: /^https$/, error: 'нужен https:// URL Mini App' })),
+
+    // ─── Закрытый канал (§7.4): ссылки, вход, удаление. Включается TG_CHANNEL_ID (и BOT_TOKEN) ───
+    // id канала — отрицательный (`-100…`); бот — его администратор с правами «Добавление
+    // участников» и «Блокировка» (ранбук infra/deploy/README.md, «Закрытый канал»).
+    TG_CHANNEL_ID: optional(
+      z
+        .string()
+        .regex(/^-[1-9]\d{0,14}$/, { error: 'ожидается id канала, например -1001234567890' }),
+    ),
 
     // ─── outbox.dispatch (§7.2, §7.3): сообщения бота ───
     // Общий лимитер отправки — в Valkey; ссылки на оферту и политику ПД — на лендинге домена.
@@ -137,6 +147,12 @@ export interface MessagingConfig {
   readonly appDomain: string;
 }
 
+/** Закрытый канал (§7.4): `channel.invite`, `channel.kick`, `channel.revoke`. */
+export interface ChannelConfig {
+  /** id канала в Telegram (TG_CHANNEL_ID). */
+  readonly chatId: ExternalId;
+}
+
 /** Настройки `images.process`: откуда брать загрузки и куда класть обработанные оригиналы. */
 export interface ImagesConfig {
   readonly s3: S3Config;
@@ -188,6 +204,13 @@ export interface WorkerConfig {
   messaging?: MessagingConfig | undefined;
   /** Почему `messaging` нет — для предупреждения при старте. */
   messagingDisabledReason?: string;
+  /**
+   * Закрытый канал. `undefined` — не задан TG_CHANNEL_ID или BOT_TOKEN: обработчики не
+   * регистрируются, задачи канала ждут в очереди.
+   */
+  channel?: ChannelConfig | undefined;
+  /** Почему `channel` нет — для предупреждения при старте. */
+  channelDisabledReason?: string;
 }
 
 /**
@@ -265,6 +288,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     data.APP_DOMAIN !== undefined
       ? { valkeyUrl: data.VALKEY_URL, miniAppUrl: data.MINIAPP_URL, appDomain: data.APP_DOMAIN }
       : undefined;
+  const channelMissing = [
+    ['TG_CHANNEL_ID', data.TG_CHANNEL_ID],
+    ['BOT_TOKEN', telegram],
+  ].flatMap(([name, value]) => (value === undefined ? [name as string] : []));
+  const channel =
+    telegram !== undefined && data.TG_CHANNEL_ID !== undefined
+      ? { chatId: toExternalId(data.TG_CHANNEL_ID) }
+      : undefined;
   return {
     databaseUrl: data.DATABASE_URL,
     logLevel: data.LOG_LEVEL,
@@ -275,6 +306,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     messaging,
     ...(messaging === undefined
       ? { messagingDisabledReason: `не задан ${missing.join(', ')}` }
+      : {}),
+    channel,
+    ...(channel === undefined
+      ? { channelDisabledReason: `не задан ${channelMissing.join(', ')}` }
       : {}),
   };
 }

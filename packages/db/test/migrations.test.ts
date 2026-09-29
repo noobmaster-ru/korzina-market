@@ -93,6 +93,7 @@ describe('миграции на одноразовой БД', () => {
     'bot_assets',
     'bot_texts',
     'categories',
+    'channel_invites',
     'contact_reveals',
     'faq_items',
     'favorite_products',

@@ -5,8 +5,8 @@ import { type BotActions, createBotActions } from './actions.ts';
 import type { BotConfig } from './config.ts';
 import type { Logger } from './logger.ts';
 
-// Зависимости сценариев бота для main.ts (этап 4.4): пул БД, pg-boss для постановки задач
-// outbox в транзакции изменения и Valkey для дедупликации апдейтов.
+// Зависимости сценариев бота для main.ts (этапы 4.4, 4.5): пул БД, pg-boss для постановки задач
+// (outbox, FAQ, канал) в транзакции изменения и Valkey для дедупликации апдейтов.
 
 export interface BotDeps {
   readonly actions: BotActions;
@@ -52,8 +52,14 @@ export async function createBotDeps(config: BotConfig, logger: Logger): Promise<
     await boss.start();
     // Очереди создаёт и настраивает worker; создаём и здесь (идемпотентно, политика — standard),
     // чтобы первый /start после первого релиза не зависел от того, кто стартовал раньше.
-    await boss.createQueue(JOB_QUEUES.outboxDispatch);
-    await boss.createQueue(JOB_QUEUES.botFaq);
+    for (const queue of [
+      JOB_QUEUES.outboxDispatch,
+      JOB_QUEUES.botFaq,
+      JOB_QUEUES.channelInvite,
+      JOB_QUEUES.channelRevoke,
+    ]) {
+      await boss.createQueue(queue);
+    }
   } catch (error) {
     await close();
     throw error;

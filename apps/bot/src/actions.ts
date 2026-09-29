@@ -1,13 +1,21 @@
-import { type Database, enqueueOutbox, type OutboxKind, type PgBossSender } from '@tema/db';
+import {
+  type Database,
+  enqueueOutbox,
+  JOB_QUEUES,
+  kyselyJobExecutor,
+  type OutboxKind,
+  type PgBossSender,
+} from '@tema/db';
 import { resolveAccess } from '@tema/domain';
 import type { ExternalId } from '@tema/platform';
 import type { Logger } from './logger.ts';
 import { startTrialIfNew } from './trial.ts';
 import { type BotUserProfile, upsertBotUser } from './users.ts';
 
-// Что бот делает по апдейтам (PLAN §7.1, §7.2; этап 4.4). Сообщения бот не отправляет: ставит
-// их в outbox, отправляет worker (решение заказчика 29.09.2026, §7.3). Здесь — данные
-// пользователя, триал и постановка ответа в той же транзакции.
+// Что бот делает по апдейтам (PLAN §7.1, §7.2, §7.4; этапы 4.4, 4.5). Сообщения бот не
+// отправляет: ставит их в outbox, отправляет worker (решение заказчика 29.09.2026, §7.3). Здесь —
+// данные пользователя, триал и постановка ответа в той же транзакции; вход в канал — задача
+// worker на отзыв ссылки.
 
 /** Ответы на кнопки и команды (§7.2): без учёта — на каждое нажатие свой ответ. */
 export type BotReply = Extract<OutboxKind, 'b2' | 'support' | 'paysupport' | 'terms'>;
@@ -19,6 +27,8 @@ export interface BotActions {
   reply(profile: BotUserProfile, reply: BotReply): Promise<void>;
   /** Пользователь заблокировал (`true`) или снова запустил (`false`) бота: `my_chat_member`. */
   setBlocked(externalId: ExternalId, blocked: boolean): Promise<void>;
+  /** Вошли в закрытый канал по ссылке бота (`chat_member`, §7.4): отозвать её — `channel.revoke`. */
+  channelJoined(join: ChannelJoin): Promise<void>;
   /**
    * Апдейт уже обрабатывали (§7.1): runner подтверждает offset следующим getUpdates, и после
    * аварийного рестарта Telegram присылает последнюю пачку снова.
@@ -29,6 +39,13 @@ export interface BotActions {
 /** Часть Valkey для дедупликации: `SET … EX … NX`. Клиент iovalkey подходит как есть. */
 export interface UpdateSeenStore {
   set(key: string, value: string, ex: 'EX', seconds: number, nx: 'NX'): Promise<'OK' | null>;
+}
+
+/** Вход в канал по ссылке бота: канал, ссылка и Telegram id вошедшего. */
+export interface ChannelJoin {
+  readonly chatId: ExternalId;
+  readonly inviteLink: string;
+  readonly usedBy: ExternalId;
 }
 
 export interface BotActionsDeps {
@@ -80,6 +97,14 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
         .where('external_id', '=', externalId)
         .where('bot_blocked_at', blocked ? 'is' : 'is not', null)
         .execute();
+    },
+
+    async channelJoined(join) {
+      await boss.send(
+        JOB_QUEUES.channelRevoke,
+        { chat_id: join.chatId, invite_link: join.inviteLink, used_by: join.usedBy },
+        { db: kyselyJobExecutor(db) },
+      );
     },
 
     async seen(updateId) {
