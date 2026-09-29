@@ -98,6 +98,8 @@ export {
   type OutboxPriority,
   type PgBossExecutor,
   type PgBossSender,
+  type StarsCancelJob,
+  type StarsProcessEventJob,
   type YookassaCreateLinkJob,
   type YookassaProcessEventJob,
 } from './jobs.ts';

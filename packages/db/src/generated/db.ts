@@ -49,6 +49,7 @@ export interface AppSettings {
   rate_limit_per_min: Generated<number>;
   search_rate_limit_per_min: Generated<number>;
   stars_enabled: Generated<boolean>;
+  stars_transactions_offset: Generated<number>;
   support_username: string | null;
   updated_at: Generated<Timestamp>;
   yookassa_enabled_in_bot: Generated<boolean>;

@@ -67,6 +67,16 @@ export const JOB_QUEUES = {
    * подписки ЮKassa с `next_charge_at <= now`; повторы D+1/3/5 ставит исход отказа.
    */
   billingChargeDue: 'billing.charge_due',
+  /**
+   * Stars (§8.4, этап 5.4): бот записал апдейт (`successful_payment`, `refunded_payment`,
+   * `subscription`) в `webhook_events`, worker применяет его — applyPayment, возврат, флаг
+   * автопродления.
+   */
+  starsProcessEvent: 'stars.process_event',
+  /** Отменить автопродление подписки Stars у Telegram (`editUserStarSubscription`). */
+  starsCancel: 'stars.cancel',
+  /** Сверка раз в сутки: `getStarTransactions` ↔ платежи и возвраты (§8.4 п. 5). */
+  starsReconcile: 'stars.reconcile',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -176,6 +186,7 @@ export const OUTBOX_KINDS = [
   'b5',
   'b6',
   'b8',
+  'stars_conflict',
   'invite',
   'support',
   'paysupport',
@@ -306,6 +317,16 @@ export interface YookassaCreateLinkJob {
 /** `billing.refund`: строка `refunds` в статусе `pending`. */
 export interface BillingRefundJob {
   readonly refund_id: string;
+}
+
+/** `stars.process_event`: строка `webhook_events` (provider `stars`). */
+export interface StarsProcessEventJob {
+  readonly event_id: string;
+}
+
+/** `stars.cancel`: подписка Stars, у которой выключить продление у Telegram. */
+export interface StarsCancelJob {
+  readonly subscription_id: string;
 }
 
 /** `yookassa.process_event`: строка `webhook_events`. */

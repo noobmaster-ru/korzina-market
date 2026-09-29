@@ -1,12 +1,11 @@
-import type { Database, PgBossSender } from '@tema/db';
 import { addDays, periodEndAfterRefund } from '@tema/domain';
-import type { PaymentProvider } from '@tema/platform';
+import type { PaymentProvider, PaymentProviderId } from '@tema/platform';
+import { StarsRejectedError } from '@tema/telegram/bot-api';
 import { valueToKopecks, type YooKassaClient, YooKassaError } from '@tema/yookassa';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { recomputeInTransaction } from '../access/recompute.ts';
+import { type RecomputeContext, recomputeInTransaction } from '../access/recompute.ts';
 import { lockUserAccess } from '../access/sources.ts';
-import type { Logger } from '../logger.ts';
 
 // Возвраты (PLAN §8.3 п. 8–9, §10; этап 5.2):
 // - `billing.refund` — строка `refunds` (`pending`): дубль оплаты (applyPayment) или админка.
@@ -18,14 +17,20 @@ import type { Logger } from '../logger.ts';
 //   транзакции: доступа нет — B4 и удаление из канала (access.recompute). У дубля период не
 //   продлевался — откатывать нечего.
 // - `refund.succeeded` мимо нас (кабинет ЮKassa) — строка `external` и тот же `applyRefund`.
-// Stars (`refundStarPayment`) — этап 5.4: такие строки ждут.
+// - Stars (§8.4 п. 5, этап 5.4): возврат синхронный и всегда полный, но подписку не отменяет —
+//   после него продление отменяется у Telegram (подписка без автопродления, как у ЮKassa).
+//   Отказ в возврате — продление не трогаем. `refunded_payment` и сверка — src/billing/stars.ts.
 
-export interface RefundContext {
-  readonly db: Database;
-  readonly boss: PgBossSender;
-  readonly logger: Logger;
-  readonly now: () => Date;
-  readonly provider: PaymentProvider;
+export interface RefundContext extends RecomputeContext {
+  /**
+   * Кто возвращает: ЮKassa — если заданы ключи магазина, Stars — если есть Bot API. Провайдера
+   * платежа нет — задача падает и повторяется позже (ключи могли ещё не дойти до окружения).
+   */
+  readonly providers: Partial<Record<PaymentProviderId, PaymentProvider>>;
+}
+
+/** Уведомления ЮKassa о возвратах (`refund.*`): GET возврата — источник истины. */
+export interface RefundEventContext extends RecomputeContext {
   readonly client: Pick<YooKassaClient, 'getRefund'>;
 }
 
@@ -35,7 +40,7 @@ export type ApplyRefundOutcome =
 
 /** Возврат прошёл (провайдер подтвердил): отметка, откат периода, пересчёт доступа. */
 export async function applyRefund(
-  ctx: RefundContext,
+  ctx: RecomputeContext,
   refundId: string,
 ): Promise<ApplyRefundOutcome> {
   const now = ctx.now();
@@ -133,9 +138,16 @@ export type RefundJobOutcome =
   | { readonly status: 'rejected'; readonly code: string }
   | {
       readonly status: 'skipped';
-      readonly reason: 'not_found' | 'not_pending' | 'stars' | 'no_provider_payment';
+      readonly reason: 'not_found' | 'not_pending' | 'no_provider_payment' | 'no_identity';
     }
   | { readonly status: 'failed'; readonly reason: 'invalid_job' };
+
+/** Отказ провайдера окончательный (ошибка запроса): возврат отменяется, разбирает человек. */
+function finalRejection(error: unknown): string | null {
+  if (error instanceof YooKassaError && !error.retriable) return error.code;
+  if (error instanceof StarsRejectedError) return error.code;
+  return null;
+}
 
 export async function runRefund(ctx: RefundContext, data: unknown): Promise<RefundJobOutcome> {
   const parsed = refundJobSchema.safeParse(data);
@@ -148,6 +160,10 @@ export async function runRefund(ctx: RefundContext, data: unknown): Promise<Refu
     .selectFrom('refunds')
     .innerJoin('payments', 'payments.id', 'refunds.payment_id')
     .innerJoin('users', 'users.id', 'payments.user_id')
+    .leftJoin('subscriptions', 'subscriptions.id', 'payments.subscription_id')
+    .leftJoin('user_identities as i', (join) =>
+      join.onRef('i.user_id', '=', 'users.id').on('i.platform', '=', 'telegram'),
+    )
     .select([
       'refunds.id',
       'refunds.status',
@@ -158,35 +174,61 @@ export async function runRefund(ctx: RefundContext, data: unknown): Promise<Refu
       'payments.provider_payment_id',
       'payments.currency',
       'users.email',
+      'subscriptions.provider_ref',
+      'i.external_id',
     ])
     .where('refunds.id', '=', refundId)
     .executeTakeFirst();
   if (row === undefined) return { status: 'skipped', reason: 'not_found' };
   if (row.status !== 'pending') return { status: 'skipped', reason: 'not_pending' };
-  if (row.provider === 'stars') return { status: 'skipped', reason: 'stars' };
   if (row.provider_payment_id === null) {
-    ctx.logger.error({ refundId }, 'billing.refund: у платежа нет id ЮKassa');
+    ctx.logger.error({ refundId }, 'billing.refund: у платежа нет id провайдера');
     return { status: 'skipped', reason: 'no_provider_payment' };
+  }
+  const provider = ctx.providers[row.provider];
+  if (provider === undefined) {
+    throw new Error(`billing.refund: провайдер ${row.provider} не настроен — повтор позже`);
+  }
+  if (row.provider === 'stars' && row.external_id === null) {
+    ctx.logger.error({ refundId }, 'billing.refund: у покупателя звёздами нет Telegram id');
+    return { status: 'skipped', reason: 'no_identity' };
   }
   let result: Awaited<ReturnType<PaymentProvider['refund']>>;
   try {
-    result = await ctx.provider.refund({
+    result = await provider.refund({
       providerPaymentId: row.provider_payment_id,
       amount: { amount: row.amount, currency: row.currency },
       idempotenceKey: row.idempotence_key ?? `refund-${row.id}`,
       ...(row.email === null ? {} : { receiptEmail: row.email }),
+      ...(row.external_id === null ? {} : { payerExternalId: row.external_id }),
       description: 'Возврат оплаты подписки',
     });
+    if (row.provider === 'stars' && row.provider_ref !== null && row.external_id !== null) {
+      try {
+        await provider.cancelAutoRenew({
+          providerRef: row.provider_ref,
+          payerExternalId: row.external_id,
+        });
+      } catch (error) {
+        if (!(error instanceof StarsRejectedError)) throw error;
+        // Подписка уже отменена или закончилась у Telegram — возврат прошёл, это не мешает.
+        ctx.logger.warn({ err: error, refundId }, 'billing.refund: продление Stars не отменено');
+      }
+    }
   } catch (error) {
-    if (!(error instanceof YooKassaError) || error.retriable) throw error;
-    ctx.logger.error({ err: error, refundId }, 'billing.refund: ЮKassa отказала — нужен разбор');
+    const code = finalRejection(error);
+    if (code === null) throw error;
+    ctx.logger.error(
+      { err: error, refundId, provider: row.provider },
+      'billing.refund: провайдер отказал — нужен разбор',
+    );
     await ctx.db
       .updateTable('refunds')
       .set({ status: 'canceled' })
       .where('id', '=', refundId)
       .where('status', '=', 'pending')
       .execute();
-    return { status: 'rejected', code: error.code };
+    return { status: 'rejected', code };
   }
   await ctx.db
     .updateTable('refunds')
@@ -206,7 +248,7 @@ export async function runRefund(ctx: RefundContext, data: unknown): Promise<Refu
  * сделан мимо нас (кабинет ЮKassa) — строка `external` по платежу. Прошёл — applyRefund.
  */
 export async function handleRefundEvent(
-  ctx: RefundContext,
+  ctx: RefundEventContext,
   providerRefundId: string,
 ): Promise<void> {
   const remote = await ctx.client.getRefund(providerRefundId);

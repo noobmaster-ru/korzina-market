@@ -31,8 +31,9 @@ import type { Logger } from '../logger.ts';
 // 2. `provider_payment_id` заполняется, если пуст; окончательный исход уже обработан
 //    (`processed_at`) — выходим, повтор ничего не меняет;
 // 3. `succeeded` — способ оплаты (маска карты), подписка (новая, продление, повторное
-//    оформление, +период при конфликте), платёж; дубль — `duplicate`, строка возврата и задача
-//    `billing.refund`; `access_state` — в той же транзакции;
+//    оформление, +период при конфликте — с отменой подписки Stars у Telegram, `stars.cancel`),
+//    платёж; дубль — `duplicate`, строка возврата и задача `billing.refund`; `access_state` — в
+//    той же транзакции;
 // 4. B6 «оплата произведена успешно» [9290] — на первую и ручную оплату, не на автопродление.
 //    Канал задан — через `channel.invite` (ссылка внутри B6, если человека нет в канале), иначе
 //    B6 без ссылки. Доступ появился, а B6 не нужно (продление после отказа) — обычная ссылка.
@@ -62,7 +63,7 @@ export type ApplyPaymentOutcome =
       readonly subscriptionId: string;
       readonly decision: 'create' | 'extend';
       readonly accessState: AccessState;
-      /** Лишняя подписка Stars (конфликт, §8.1): отменить у Telegram — этап 5.4. */
+      /** Лишняя подписка Stars (конфликт, §8.1): поставлена отмена у Telegram (`stars.cancel`). */
       readonly cancelAtProvider: boolean;
     }
   | { readonly status: 'duplicate'; readonly paymentId: string; readonly refundQueued: boolean }
@@ -355,6 +356,11 @@ export async function applyPayment(
           ...(method?.active === true ? { payment_method_id: method.id } : {}),
           // Повторное оформление — по цене этой оплаты (§8.1: цена фиксируется при оформлении).
           ...(row.kind === 'initial' ? { price_amount: row.amount } : {}),
+          // Stars: новая подписка у Telegram на тот же счёт (оплатили старую ссылку заново) —
+          // отменять продление дальше по её первой оплате (§8.4 п. 5).
+          ...(row.provider === 'stars' && row.kind !== 'renewal'
+            ? { provider_ref: remote.providerPaymentId, price_amount: row.amount }
+            : {}),
         })
         .where('id', '=', target.id)
         .returning(['id', 'period_no'])
@@ -373,9 +379,16 @@ export async function applyPayment(
       payment_method_id: method?.id ?? null,
     });
     if (decision.type === 'create' && decision.cancelAtProvider) {
+      // Конфликт провайдеров (§8.1): деньги засчитаны +периодом без автопродления, а продлевать
+      // подписку дальше будет Telegram — отмена у него (`stars.cancel`) в этой же транзакции.
+      await ctx.boss.send(
+        JOB_QUEUES.starsCancel,
+        { subscription_id: subscriptionId },
+        { db: kyselyJobExecutor(trx) },
+      );
       log.warn(
         { subscriptionId },
-        'applyPayment: конфликт провайдеров — лишнюю подписку Stars отменить у Telegram (этап 5.4)',
+        'applyPayment: конфликт провайдеров — подписка Stars без автопродления, отмена у Telegram',
       );
     }
 

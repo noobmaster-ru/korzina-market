@@ -555,6 +555,11 @@ describe('конфликт провайдеров (§8.1)', () => {
     });
     // Подписка ЮKassa с автопродлением осталась как была.
     expect(subscriptions[0]).toMatchObject({ provider: 'yookassa', auto_renew: true });
+    // Продлевать лишнюю подписку дальше будет Telegram — отмена у него в той же транзакции.
+    expect(sent).toContainEqual({
+      name: JOB_QUEUES.starsCancel,
+      data: { subscription_id: subscriptions[1]?.id },
+    });
   });
 
   it('первая Stars без конфликта — даты Telegram, автопродление у Telegram', async () => {

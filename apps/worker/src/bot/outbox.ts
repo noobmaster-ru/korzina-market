@@ -2,11 +2,15 @@ import { type Database, NOTIFICATION_KINDS, OUTBOX_KINDS, type OutboxDispatchJob
 import type { MediaSource, OutgoingMessage, SendResult } from '@tema/platform';
 import type { S3Client } from '@tema/storage/s3';
 import type { BotBannerKey, SendLimiter } from '@tema/telegram';
-import { sendTelegramMessage } from '@tema/telegram/bot-api';
+import {
+  createStarsInvoiceLink,
+  STARS_INVOICE_DESCRIPTION,
+  sendTelegramMessage,
+} from '@tema/telegram/bot-api';
 import type { Api } from 'grammy';
 import { z } from 'zod';
 import type { Logger } from '../logger.ts';
-import { renderOutboxMessage } from './render.ts';
+import { renderOutboxMessage, type StarsPlan } from './render.ts';
 import { loadBotTexts } from './texts.ts';
 
 // outbox.dispatch (PLAN §7.2, §7.3, §10; этап 4.6): все сообщения бота отправляет worker
@@ -22,6 +26,8 @@ import { loadBotTexts } from './texts.ts';
 //   и запоминаем `file_id` из ответа. Без S3 (dev) — сообщение без фото.
 // - Лимитер (§7.3) — общий с другими процессами: ответы не ждут, отложенные уступают
 //   транзакционным. Ждать дольше `maxWaitMs` — исключение, задачу повторит pg-boss.
+// - Кнопка Stars под B4 и B8 — счёт-подписка на получателя (§8.4 п. 1), создаётся при отправке;
+//   Bot API не ответил — кнопка откроет шторку оплаты в Mini App, сообщение не задерживаем.
 
 const notificationSchema = z.object({ kind: z.enum(NOTIFICATION_KINDS), ref: z.string().min(1) });
 
@@ -153,6 +159,26 @@ async function rememberFileId(db: Database, banner: Banner, fileId: string): Pro
     .execute();
 }
 
+/** Счёт Stars для кнопки под B4 и B8; сбой Bot API — `undefined`: кнопка откроет шторку. */
+async function starsInvoiceLink(
+  ctx: OutboxContext,
+  userId: string,
+  plan: StarsPlan,
+): Promise<string | undefined> {
+  try {
+    const invoice = await createStarsInvoiceLink(ctx.api, userId, {
+      title: plan.title,
+      description: STARS_INVOICE_DESCRIPTION,
+      label: plan.title,
+      priceXtr: plan.priceXtr,
+    });
+    return invoice.url;
+  } catch (err) {
+    ctx.logger.warn({ err, userId }, 'outbox: счёт Stars не создан — кнопка откроет шторку');
+    return undefined;
+  }
+}
+
 export async function runOutboxDispatch(
   ctx: OutboxContext,
   data: unknown,
@@ -200,6 +226,7 @@ export async function runOutboxDispatch(
         miniAppUrl: ctx.miniAppUrl,
         appDomain: ctx.appDomain,
         now: ctx.now(),
+        starsInvoiceLink: (userId, plan) => starsInvoiceLink(ctx, userId, plan),
       },
       job,
       { userId: recipient.id, trialEndsAt: recipient.trial_ends_at },

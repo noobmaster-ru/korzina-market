@@ -26,6 +26,17 @@ export interface RenderContext {
   /** Домен лендинга с офертой и политикой ПД (решение заказчика 29.09.2026). */
   readonly appDomain: string;
   readonly now: Date;
+  /**
+   * Счёт-подписка Stars для url-кнопки под B4 и B8 (§8.4 п. 1): ссылка или `undefined` — счёт
+   * не создался, кнопка откроет шторку оплаты в Mini App.
+   */
+  readonly starsInvoiceLink?: (userId: string, plan: StarsPlan) => Promise<string | undefined>;
+}
+
+/** Тариф для счёта Stars: название (оно же подпись цены) и цена в звёздах. */
+export interface StarsPlan {
+  readonly title: string;
+  readonly priceXtr: number;
 }
 
 /** Пользователь-получатель: что нужно текстам о доступе. */
@@ -80,12 +91,15 @@ function legalVars(appDomain: string): Pick<BotTextVars, 'OFFER_URL' | 'PRIVACY_
   };
 }
 
-/** Цена тарифа и кнопки оплаты по флагам в боте (§8.2) — у B4 и B8 «автопродление отключено». */
-async function paymentOffer(ctx: RenderContext) {
+/**
+ * Цена тарифа и кнопки оплаты по флагам в боте (§8.2) — у B4 и B8 «автопродление отключено».
+ * Stars — url-кнопкой со счётом на этого пользователя (§8.4 п. 1).
+ */
+async function paymentOffer(ctx: RenderContext, userId: string) {
   const [plan, settings] = await Promise.all([
     ctx.db
       .selectFrom('plans')
-      .select(['price_rub', 'period_label'])
+      .select(['title', 'price_rub', 'price_xtr', 'period_label'])
       .where('is_active', '=', true)
       .executeTakeFirstOrThrow(),
     ctx.db
@@ -93,10 +107,15 @@ async function paymentOffer(ctx: RenderContext) {
       .select(['yookassa_enabled_in_bot', 'stars_enabled'])
       .executeTakeFirstOrThrow(),
   ]);
-  const keyboard = paymentKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl, {
-    card: settings.yookassa_enabled_in_bot,
-    stars: settings.stars_enabled,
-  });
+  const starsUrl = settings.stars_enabled
+    ? await ctx.starsInvoiceLink?.(userId, { title: plan.title, priceXtr: plan.price_xtr })
+    : undefined;
+  const keyboard = paymentKeyboard(
+    (key) => ctx.texts.text(key),
+    ctx.miniAppUrl,
+    { card: settings.yookassa_enabled_in_bot, stars: settings.stars_enabled },
+    starsUrl,
+  );
   return {
     price: formatPlanPrice(plan.price_rub, plan.period_label),
     ...(keyboard === undefined ? {} : { keyboard }),
@@ -171,7 +190,10 @@ export async function renderOutboxMessage(
     case 'b3':
       return render(ctx, 'b3', {}, { keyboard: main, banner: 'b3' });
     case 'b4': {
-      const [offer, counts] = await Promise.all([paymentOffer(ctx), loadCatalogCounts(ctx.db)]);
+      const [offer, counts] = await Promise.all([
+        paymentOffer(ctx, recipient.userId),
+        loadCatalogCounts(ctx.db),
+      ]);
       return render(
         ctx,
         'b4',
@@ -223,7 +245,7 @@ export async function renderOutboxMessage(
           { keyboard: main },
         );
       }
-      const offer = await paymentOffer(ctx);
+      const offer = await paymentOffer(ctx, recipient.userId);
       return render(
         ctx,
         'b8.stopped',
@@ -231,6 +253,9 @@ export async function renderOutboxMessage(
         offer.keyboard === undefined ? {} : { keyboard: offer.keyboard },
       );
     }
+    case 'stars_conflict':
+      // Продление звёздами снова отключено: автопродление уже у другой подписки (§8.1).
+      return render(ctx, 'stars.conflict', {}, { keyboard: main });
     case 'invite': {
       if (job.invite_link === undefined) throw new Error('invite без ссылки');
       return render(ctx, 'invite', { INVITE_URL: job.invite_link });

@@ -56,31 +56,31 @@ export function paymentSheetUrl(miniAppUrl: string): string {
 }
 
 /**
- * B4 [9288]: по одной кнопке в ряду, видимость — по флагам оплаты в боте (§8.2). «Оплата РФ
- * картой» — callback: бот ответит B5 со ссылкой или B4a с формой (этап 5.2). Stars пока
- * открывает шторку оплаты в Mini App (решение заказчика 29.09.2026), счёт в боте — этап 5.4.
- * Флаги выключены — кнопок нет.
+ * B4 [9288] и B8 «автопродление отключено»: по одной кнопке в ряду, видимость — по флагам
+ * оплаты в боте (§8.2). «Оплата РФ картой» — callback: бот ответит B5 со ссылкой или B4a с
+ * формой (этап 5.2). Stars — url-кнопка со счётом-подпиской (`starsInvoiceUrl`, этап 5.4); счёт
+ * не создался — шторка оплаты в Mini App. Флаги выключены — кнопок нет.
  */
 export function paymentKeyboard(
   text: TextOf,
   miniAppUrl: string,
   flags: { readonly card: boolean; readonly stars: boolean },
+  starsInvoiceUrl?: string,
 ): InlineKeyboard | undefined {
-  const url = paymentSheetUrl(miniAppUrl);
-  const rows: InlineKeyboard = [
-    ...(flags.card
-      ? [
-          [
-            {
-              kind: 'callback' as const,
-              text: text('button.pay_card'),
-              data: BOT_CALLBACKS.payCard,
-            },
-          ],
-        ]
-      : []),
-    ...(flags.stars ? [[{ kind: 'web_app' as const, text: text('button.pay_stars'), url }]] : []),
-  ];
+  const stars =
+    starsInvoiceUrl === undefined
+      ? {
+          kind: 'web_app' as const,
+          text: text('button.pay_stars'),
+          url: paymentSheetUrl(miniAppUrl),
+        }
+      : { kind: 'url' as const, text: text('button.pay_stars'), url: starsInvoiceUrl };
+  const card = {
+    kind: 'callback' as const,
+    text: text('button.pay_card'),
+    data: BOT_CALLBACKS.payCard,
+  };
+  const rows: InlineKeyboard = [...(flags.card ? [[card]] : []), ...(flags.stars ? [[stars]] : [])];
   return rows.length > 0 ? rows : undefined;
 }
 

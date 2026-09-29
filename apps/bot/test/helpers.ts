@@ -2,7 +2,15 @@ import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Update, UserFromGetMe } from 'grammy/types';
-import type { BotActions, BotReply, ChannelJoin, PayOutcome } from '../src/actions.ts';
+import type {
+  BotActions,
+  BotReply,
+  ChannelJoin,
+  PayOutcome,
+  PreCheckoutAnswer,
+  StarsPreCheckout,
+  StarsUpdate,
+} from '../src/actions.ts';
 import { createLogger, type Logger } from '../src/logger.ts';
 import type { BotUserProfile } from '../src/users.ts';
 
@@ -372,6 +380,10 @@ export async function startFakeBotApi(token = BOT_TOKEN, port = 0): Promise<Fake
 export interface RecordingActions extends BotActions {
   readonly starts: BotUserProfile[];
   readonly payments: { readonly profile: BotUserProfile; readonly refresh: string | null }[];
+  readonly preCheckouts: StarsPreCheckout[];
+  readonly starsUpdates: StarsUpdate[];
+  /** Что ответит pre_checkout. */
+  preCheckoutAnswer: PreCheckoutAnswer;
   /** Что вернут кнопки оплаты. */
   payOutcome: PayOutcome;
   readonly replies: { readonly profile: BotUserProfile; readonly reply: BotReply }[];
@@ -392,6 +404,9 @@ export function recordingActions(): RecordingActions {
     starts: [],
     payments: [],
     payOutcome: 'link',
+    preCheckouts: [],
+    starsUpdates: [],
+    preCheckoutAnswer: { ok: true },
     replies: [],
     blocked: [],
     joins: [],
@@ -416,6 +431,13 @@ export function recordingActions(): RecordingActions {
     async payRefresh(profile, paymentId) {
       actions.payments.push({ profile, refresh: paymentId });
       return actions.payOutcome;
+    },
+    async preCheckout(query) {
+      actions.preCheckouts.push(query);
+      return actions.preCheckoutAnswer;
+    },
+    async starsUpdate(update) {
+      actions.starsUpdates.push(update);
     },
     async setBlocked(externalId, blocked) {
       actions.blocked.push({ externalId, blocked });

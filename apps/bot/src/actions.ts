@@ -11,6 +11,8 @@ import {
 } from '@tema/db';
 import { hasRenewingSubscription, resolveAccess } from '@tema/domain';
 import type { ExternalId } from '@tema/platform';
+import { parseStarsPayload } from '@tema/telegram/bot-api';
+import { sql } from 'kysely';
 import type { Logger } from './logger.ts';
 import { startTrialIfNew } from './trial.ts';
 import { type BotUserProfile, upsertBotUser } from './users.ts';
@@ -31,6 +33,48 @@ export type BotReply = Extract<OutboxKind, 'b2' | 'support' | 'paysupport' | 'te
  */
 export type PayOutcome = 'link' | 'b4a' | 'b2' | 'disabled' | 'busy';
 
+/** `pre_checkout_query` Stars (§8.4 п. 2): кто платит, по какому счёту и сколько. */
+export interface StarsPreCheckout {
+  readonly externalId: ExternalId;
+  readonly payload: string;
+  readonly currency: string;
+  readonly totalAmount: number;
+}
+
+export type PreCheckoutAnswer =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Отказ в оплате звёздами — Telegram покажет текст в окне оплаты (до 255 символов). Наши
+ * заглушки (TEXTS.md, «Наши тексты бота»).
+ */
+export const PRE_CHECKOUT_ERRORS = {
+  foreign: 'Счёт выписан на другой аккаунт. Откройте оплату заново из приложения или бота.',
+  disabled: 'Оплата звёздами временно недоступна.',
+  price: 'Цена изменилась. Откройте оплату заново.',
+  subscribed: 'У вас уже есть подписка с автопродлением.',
+  parallel: 'Оплата уже идёт — дождитесь её завершения.',
+  failed: 'Не удалось проверить оплату. Попробуйте ещё раз.',
+} as const;
+
+/** Апдейт Stars для worker (§8.4 п. 3–5): оплата, возврат, смена состояния подписки. */
+export interface StarsUpdate {
+  readonly event:
+    | 'successful_payment'
+    | 'refunded_payment'
+    | 'subscription.canceled'
+    | 'subscription.active'
+    | 'subscription.failed';
+  readonly externalId: ExternalId;
+  /** Оплата и возврат — `telegram_payment_charge_id`; подписка — `invoice_payload`. */
+  readonly objectId: string;
+  readonly payload: object;
+}
+
+/** Резерв счёта Stars (`payments.status = pre_checkout`) — 10 минут (§8.4 п. 2). */
+export const PRE_CHECKOUT_TTL_MS = 10 * 60_000;
+
 export interface BotActions {
   /** /start: B1 с началом триала, иначе статус (B2) или предложение оплатить (B4). */
   start(profile: BotUserProfile): Promise<void>;
@@ -40,6 +84,10 @@ export interface BotActions {
   payCard(profile: BotUserProfile): Promise<PayOutcome>;
   /** «🔁 Обновить ссылку» под B5 (§8.3 п. 4): новый платёж вместо прежнего. */
   payRefresh(profile: BotUserProfile, paymentId: string): Promise<PayOutcome>;
+  /** `pre_checkout_query` Stars: ответ не позже 10 с, без очереди (§8.4 п. 2). */
+  preCheckout(query: StarsPreCheckout): Promise<PreCheckoutAnswer>;
+  /** Оплата, возврат, состояние подписки Stars — в `webhook_events` и задачу worker. */
+  starsUpdate(update: StarsUpdate): Promise<void>;
   /** Пользователь заблокировал (`true`) или снова запустил (`false`) бота: `my_chat_member`. */
   setBlocked(externalId: ExternalId, blocked: boolean): Promise<void>;
   /** Вошли в закрытый канал по ссылке бота (`chat_member`, §7.4): отозвать её — `channel.revoke`. */
@@ -191,6 +239,94 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
       if (blocked !== null) return blocked;
       await queueLink(user.userId);
       return 'link';
+    },
+
+    async preCheckout(query) {
+      const payload = parseStarsPayload(query.payload);
+      const identity = await db
+        .selectFrom('user_identities')
+        .select('user_id')
+        .where('platform', '=', 'telegram')
+        .where('external_id', '=', query.externalId)
+        .executeTakeFirst();
+      // Счёт выписан на одного, а платит другой (переслали ссылку) — не принимаем.
+      if (payload === null || identity === undefined || identity.user_id !== payload.userId) {
+        return { ok: false, error: PRE_CHECKOUT_ERRORS.foreign };
+      }
+      const userId = identity.user_id;
+      const now = deps.now();
+      return db.transaction().execute(async (trx): Promise<PreCheckoutAnswer> => {
+        // Параллельные pre_checkout одного пользователя — по очереди (§8.4 п. 2).
+        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId}::text, 0))`.execute(trx);
+        // Счёт известной подписки (продление) — всегда да: иначе сломали бы продления.
+        const known = await trx
+          .selectFrom('subscriptions')
+          .select('id')
+          .where('invoice_payload', '=', query.payload)
+          .executeTakeFirst();
+        if (known !== undefined) return { ok: true };
+        const [settings, plan] = await Promise.all([
+          trx.selectFrom('app_settings').select('stars_enabled').executeTakeFirstOrThrow(),
+          trx
+            .selectFrom('plans')
+            .select('price_xtr')
+            .where('is_active', '=', true)
+            .executeTakeFirstOrThrow(),
+        ]);
+        if (!settings.stars_enabled) return { ok: false, error: PRE_CHECKOUT_ERRORS.disabled };
+        if (query.currency !== 'XTR' || query.totalAmount !== plan.price_xtr) {
+          return { ok: false, error: PRE_CHECKOUT_ERRORS.price };
+        }
+        const sources = await loadAccessSources(trx, userId);
+        if (sources !== undefined && hasRenewingSubscription(sources.subscriptions, now)) {
+          return { ok: false, error: PRE_CHECKOUT_ERRORS.subscribed };
+        }
+        const reserved = await trx
+          .selectFrom('payments')
+          .select(['id', 'stars_payload'])
+          .where('user_id', '=', userId)
+          .where('provider', '=', 'stars')
+          .where('status', '=', 'pre_checkout')
+          .where('created_at', '>', new Date(now.getTime() - PRE_CHECKOUT_TTL_MS))
+          .execute();
+        if (reserved.some((row) => row.stars_payload === query.payload)) return { ok: true };
+        if (reserved.length > 0) return { ok: false, error: PRE_CHECKOUT_ERRORS.parallel };
+        await trx
+          .insertInto('payments')
+          .values({
+            user_id: userId,
+            provider: 'stars',
+            kind: 'initial',
+            amount: query.totalAmount,
+            currency: 'XTR',
+            status: 'pre_checkout',
+            stars_payload: query.payload,
+            // Срок резерва считается по тем же часам, что и проверка выше.
+            created_at: now,
+          })
+          .execute();
+        return { ok: true };
+      });
+    },
+
+    async starsUpdate(update) {
+      await db.transaction().execute(async (trx) => {
+        const event = await trx
+          .insertInto('webhook_events')
+          .values({
+            provider: 'stars',
+            event: update.event,
+            object_id: update.objectId,
+            payload: JSON.stringify({ from_id: update.externalId, ...update.payload }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await boss.send(
+          JOB_QUEUES.starsProcessEvent,
+          { event_id: event.id },
+          { db: kyselyJobExecutor(trx) },
+        );
+      });
     },
 
     async payRefresh(profile, paymentId) {

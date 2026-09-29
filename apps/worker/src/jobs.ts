@@ -4,12 +4,14 @@ import type { WorkerConfig } from './config.ts';
 import { registerAccessRecompute } from './jobs/access-recompute.ts';
 import { registerAvatarsCleanup } from './jobs/avatars-cleanup.ts';
 import { registerAvatarsFetch } from './jobs/avatars-fetch.ts';
+import { registerBillingRefund } from './jobs/billing.ts';
 import { registerBotFaq } from './jobs/bot-faq.ts';
 import { registerBotProfileSync } from './jobs/bot-profile-sync.ts';
 import { registerChannel } from './jobs/channel.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
 import { registerOutboxDispatch } from './jobs/outbox-dispatch.ts';
+import { registerStars } from './jobs/stars.ts';
 import { registerYooKassa } from './jobs/yookassa.ts';
 import type { Logger } from './logger.ts';
 import type { WorkerTelegram } from './telegram.ts';
@@ -36,8 +38,8 @@ export interface JobDeps {
  * - этап 4: `bot.profile_sync` (4.1), `access.recompute` (4.3), `channel.invite`,
  *   `channel.kick` и `channel.revoke` (4.5), `outbox.dispatch` и `bot.faq` (4.6);
  * - этап 5: `yookassa.create_link`, `yookassa.process_event`, `yookassa.reconcile_pending`,
- *   `yookassa.reconcile_daily` (5.2),
- *   `billing.charge_due`, `billing.dunning` (5.3), `stars.reconcile` (5.4);
+ *   `yookassa.reconcile_daily`, `billing.refund` (5.2), `billing.charge_due` (5.3),
+ *   `stars.process_event`, `stars.cancel`, `stars.reconcile` (5.4);
  * - этап 3.7: `avatars.fetch` — фото профиля Telegram в S3, `avatars.cleanup` — прежние фото
  *   из S3 (решение заказчика 28.09.2026).
  *
@@ -55,5 +57,8 @@ export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   // Очереди канала — до access.recompute: он ставит в них задачи.
   await registerChannel(boss, deps);
   await registerAccessRecompute(boss, deps);
+  // Очереди возвратов и Stars — до ЮKassa: оплата ставит в них задачи (дубль, конфликт).
+  await registerBillingRefund(boss, deps);
+  await registerStars(boss, deps);
   await registerYooKassa(boss, deps);
 }

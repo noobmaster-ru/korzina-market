@@ -11,7 +11,12 @@ import {
 import { createFakeYooKassa, type FakeYooKassa } from '@tema/yookassa/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyPayment } from '../src/billing/apply-payment.ts';
-import { handleRefundEvent, type RefundContext, runRefund } from '../src/billing/refunds.ts';
+import {
+  handleRefundEvent,
+  type RefundContext,
+  type RefundEventContext,
+  runRefund,
+} from '../src/billing/refunds.ts';
 import { createTestUser, silentLogger } from './bot-helpers.ts';
 
 // Возвраты (PLAN §8.3 п. 8–9; §18 п. 5 «Возврат → доступ пересчитан»; этап 5.2) на настоящем
@@ -31,13 +36,13 @@ const boss: PgBossSender = {
   },
 };
 
-function ctx(): RefundContext & { channelEnabled: boolean } {
+function ctx(): RefundContext & RefundEventContext & { channelEnabled: boolean } {
   return {
     db: testDb.db,
     boss,
     logger: silentLogger,
     now: () => now,
-    provider: yookassaProvider({ client, receipt: DEFAULT_RECEIPT_SETTINGS }),
+    providers: { yookassa: yookassaProvider({ client, receipt: DEFAULT_RECEIPT_SETTINGS }) },
     client,
     channelEnabled: true,
   };
@@ -260,7 +265,7 @@ describe('billing.refund', () => {
     expect(after.subscription.status).toBe('active');
   });
 
-  it('ЮKassa отказала — возврат canceled; временный сбой — повтор; Stars — ждёт этапа 5.4', async () => {
+  it('ЮKassa отказала — возврат canceled; временный сбой — повтор; провайдер не настроен — повтор', async () => {
     const user = await paidUser();
     const rejected = await insertRefund(user.paymentId, 49_900);
     fake.failNext({ status: 400, code: 'invalid_request' });
@@ -281,15 +286,16 @@ describe('billing.refund', () => {
         amount: 299,
         currency: 'XTR',
         status: 'succeeded',
+        provider_payment_id: `stx-${randomUUID()}`,
         paid_at: now,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
+    // Bot API нет в этом процессе — задача упадёт и повторится (ключи могли ещё не дойти).
     const starsRefund = await insertRefund(stars.id, 299);
-    expect(await runRefund(ctx(), { refund_id: starsRefund })).toEqual({
-      status: 'skipped',
-      reason: 'stars',
-    });
+    await expect(runRefund(ctx(), { refund_id: starsRefund })).rejects.toThrow(
+      'провайдер stars не настроен',
+    );
   });
 });
 

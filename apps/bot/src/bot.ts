@@ -4,14 +4,19 @@ import { BOT_CALLBACKS, parsePayRefresh } from '@tema/telegram';
 import { isMemberStatus } from '@tema/telegram/bot-api';
 import { type ApiClientOptions, Bot, type Context } from 'grammy';
 import type { ChatMember, User, UserFromGetMe } from 'grammy/types';
-import type { BotActions, PayOutcome } from './actions.ts';
+import {
+  type BotActions,
+  type PayOutcome,
+  PRE_CHECKOUT_ERRORS,
+  type PreCheckoutAnswer,
+} from './actions.ts';
 import type { Logger } from './logger.ts';
 import { createRetryTransformer } from './transformers.ts';
 import type { BotUserProfile } from './users.ts';
 
 /**
  * Типы апдейтов, которые запрашивает бот (§7.1). Список передаётся в каждом `getUpdates`:
- * без него Telegram не присылает `chat_member`. Обработчики Stars — этап 5.4.
+ * без него Telegram не присылает `chat_member`. `pre_checkout_query` и `subscription` — Stars (§8.4).
  */
 export const ALLOWED_UPDATES = [
   'message',
@@ -138,6 +143,57 @@ export function createBot(options: CreateBotOptions): Bot {
   });
   // На каждый callback — ответ (§7.2): незнакомая кнопка (старое сообщение) тоже не «висит».
   bot.on('callback_query', (ctx) => ctx.answerCallbackQuery());
+
+  // Stars (§8.4): pre_checkout — ответ не позже 10 с, без очереди; оплата, возврат и состояние
+  // подписки — в worker через webhook_events. Сбой проверки — отказ, а не молчание: без ответа
+  // Telegram сам отменит оплату через 10 с.
+  bot.on('pre_checkout_query', async (ctx) => {
+    const query = ctx.preCheckoutQuery;
+    let answer: PreCheckoutAnswer;
+    try {
+      answer = await actions.preCheckout({
+        externalId: toExternalId(query.from.id),
+        payload: query.invoice_payload,
+        currency: query.currency,
+        totalAmount: query.total_amount,
+      });
+    } catch (err) {
+      options.logger.error({ err }, 'bot: pre_checkout не проверен — отказ');
+      answer = { ok: false, error: PRE_CHECKOUT_ERRORS.failed };
+    }
+    await ctx.answerPreCheckoutQuery(
+      answer.ok,
+      answer.ok ? undefined : { error_message: answer.error },
+    );
+  });
+  direct.on('message:successful_payment', async (ctx) => {
+    const payment = ctx.message.successful_payment;
+    if (payment.currency !== 'XTR') return;
+    await actions.starsUpdate({
+      event: 'successful_payment',
+      externalId: toExternalId(ctx.from.id),
+      objectId: payment.telegram_payment_charge_id,
+      payload: { ...payment, date: ctx.message.date },
+    });
+  });
+  direct.on('message:refunded_payment', async (ctx) => {
+    const refund = ctx.message.refunded_payment;
+    await actions.starsUpdate({
+      event: 'refunded_payment',
+      externalId: toExternalId(ctx.from.id),
+      objectId: refund.telegram_payment_charge_id,
+      payload: { ...refund, date: ctx.message.date },
+    });
+  });
+  bot.on('subscription', async (ctx) => {
+    const update = ctx.update.subscription;
+    await actions.starsUpdate({
+      event: `subscription.${update.state}`,
+      externalId: toExternalId(update.user.id),
+      objectId: update.invoice_payload,
+      payload: { invoice_payload: update.invoice_payload, state: update.state },
+    });
+  });
 
   // Блокировка (§7.1): kicked → `bot_blocked_at`, member (снова запустил бота) → сброс.
   direct.on('my_chat_member', async (ctx) => {

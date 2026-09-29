@@ -1,7 +1,7 @@
 import { type Bot, Context, HttpError } from 'grammy';
 import type { Update } from 'grammy/types';
 import { describe, expect, it } from 'vitest';
-import type { BotActions } from '../src/actions.ts';
+import { type BotActions, PRE_CHECKOUT_ERRORS } from '../src/actions.ts';
 import { ALLOWED_UPDATES, createBot, sequentializeKey } from '../src/bot.ts';
 import { createRetryTransformer } from '../src/transformers.ts';
 import {
@@ -168,6 +168,134 @@ describe('сценарии (§7.2): бот меняет данные и став
     expect(record).toMatchObject({ level: 50, msg: 'bot: ошибка при обработке апдейта' });
     expect(log.text()).toContain('ECONNRESET');
     expect(log.text()).not.toContain(BOT_TOKEN);
+  });
+});
+
+describe('Stars (§8.4; этап 5.4)', () => {
+  const payer = { id: 42, is_bot: false, first_name: 'Тест' };
+  let nextId = 900_000;
+  const preCheckoutUpdate = (payload: string, currency = 'XTR'): Update =>
+    ({
+      update_id: nextId++,
+      pre_checkout_query: {
+        id: `pcq-${nextId}`,
+        from: payer,
+        currency,
+        total_amount: 299,
+        invoice_payload: payload,
+      },
+    }) as Update;
+  const serviceMessage = (fields: object): Update =>
+    ({
+      update_id: nextId++,
+      message: {
+        message_id: nextId,
+        date: 1_790_000_000,
+        chat: { id: 42, type: 'private', first_name: 'Тест' },
+        from: payer,
+        ...fields,
+      },
+    }) as Update;
+
+  it('pre_checkout_query — ответ по проверке: да или отказ с текстом; сбой проверки — отказ, не молчание', async () => {
+    const actions = recordingActions();
+    const { bot, calls, log } = offlineBot(actions);
+    await bot.handleUpdate(preCheckoutUpdate('sub:a'));
+    expect(actions.preCheckouts).toEqual([
+      { externalId: 42, payload: 'sub:a', currency: 'XTR', totalAmount: 299 },
+    ]);
+    expect(calls).toEqual([
+      {
+        method: 'answerPreCheckoutQuery',
+        payload: { pre_checkout_query_id: `pcq-${nextId}`, ok: true },
+      },
+    ]);
+
+    actions.preCheckoutAnswer = { ok: false, error: PRE_CHECKOUT_ERRORS.parallel };
+    await bot.handleUpdate(preCheckoutUpdate('sub:b'));
+    expect(calls.at(-1)?.payload).toMatchObject({
+      ok: false,
+      error_message: PRE_CHECKOUT_ERRORS.parallel,
+    });
+
+    // Без ответа Telegram сам отменит оплату через 10 с — отвечаем отказом сразу.
+    actions.preCheckout = async () => {
+      throw new Error('postgres недоступен');
+    };
+    await bot.handleUpdate(preCheckoutUpdate('sub:c'));
+    expect(calls.at(-1)?.payload).toMatchObject({
+      ok: false,
+      error_message: PRE_CHECKOUT_ERRORS.failed,
+    });
+    expect(log.records().at(-1)).toMatchObject({ level: 50 });
+  });
+
+  it('successful_payment звёздами — в worker с датой сообщения; не XTR — пропуск; бот сам не пишет', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
+    const payment = {
+      currency: 'XTR',
+      total_amount: 299,
+      invoice_payload: 'sub:a',
+      telegram_payment_charge_id: 'stxCharge-1',
+      provider_payment_charge_id: '',
+      subscription_expiration_date: 1_792_592_000,
+      is_recurring: true,
+      is_first_recurring: true,
+    };
+    await bot.handleUpdate(serviceMessage({ successful_payment: payment }));
+    await bot.handleUpdate(
+      serviceMessage({ successful_payment: { ...payment, currency: 'RUB', total_amount: 49_900 } }),
+    );
+    expect(actions.starsUpdates).toEqual([
+      {
+        event: 'successful_payment',
+        externalId: 42,
+        objectId: 'stxCharge-1',
+        payload: { ...payment, date: 1_790_000_000 },
+      },
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it('refunded_payment и апдейт subscription — в worker', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
+    await bot.handleUpdate(
+      serviceMessage({
+        refunded_payment: {
+          currency: 'XTR',
+          total_amount: 299,
+          invoice_payload: 'sub:a',
+          telegram_payment_charge_id: 'stxCharge-1',
+        },
+      }),
+    );
+    await bot.handleUpdate({
+      update_id: nextId++,
+      subscription: { user: payer, invoice_payload: 'sub:a', state: 'canceled' },
+    } as Update);
+    expect(actions.starsUpdates).toEqual([
+      {
+        event: 'refunded_payment',
+        externalId: 42,
+        objectId: 'stxCharge-1',
+        payload: {
+          currency: 'XTR',
+          total_amount: 299,
+          invoice_payload: 'sub:a',
+          telegram_payment_charge_id: 'stxCharge-1',
+          date: 1_790_000_000,
+        },
+      },
+      {
+        event: 'subscription.canceled',
+        externalId: 42,
+        objectId: 'sub:a',
+        payload: { invoice_payload: 'sub:a', state: 'canceled' },
+      },
+    ]);
+    expect(calls).toEqual([]);
   });
 });
 
