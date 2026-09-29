@@ -64,8 +64,67 @@ export type FxSource = (typeof FX_SOURCES)[number];
 
 /**
  * Уведомления с учётом в `notifications_sent` (§7.2, §9): B1 — первый /start, B3 — FAQ через
- * ≈11 минут, B4 — доступ закончился, invite — ссылка в канал. Ответы на кнопки и команды без
- * учёта: на каждое нажатие — свой ответ. Этап 5 добавит B6 и B8.
+ * ≈11 минут, B4 — доступ закончился, invite — ссылка в канал, B6 — успешная оплата (этап 5.1,
+ * `ref` — `payments.id`). Ответы на кнопки и команды без учёта: на каждое нажатие — свой ответ.
+ * Этап 5.3 добавит B8.
  */
-export const NOTIFICATION_KINDS = ['b1', 'b3', 'b4', 'invite'] as const;
+export const NOTIFICATION_KINDS = ['b1', 'b3', 'b4', 'b6', 'invite'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+// ─── Этап 5: подписки и платежи (PLAN §8, §9) ──────────────────────────────
+
+/** Провайдер оплаты (§8.3, §8.4): ЮKassa и Telegram Stars. */
+export const PAYMENT_PROVIDERS = ['yookassa', 'stars'] as const;
+export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
+
+/** Валюта платежа: рубли (копейки) у ЮKassa, звёзды (XTR) у Stars (§9). */
+export const PAYMENT_CURRENCIES = ['RUB', 'XTR'] as const;
+export type PaymentCurrency = (typeof PAYMENT_CURRENCIES)[number];
+
+/**
+ * Статус подписки (§8.1): active → past_due (идут повторные списания) → expired. Отдельного
+ * `canceled` нет: отключённое автопродление — `active` с `auto_renew = false`.
+ */
+export const SUBSCRIPTION_STATUSES = ['active', 'past_due', 'expired'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/**
+ * Вид платежа (§9, `metadata.kind` §8.3): первая оплата подписки, автосписание, ручная оплата
+ * существующей подписки (после отказа автосписания, §7.2 B8).
+ */
+export const PAYMENT_KINDS = ['initial', 'renewal', 'manual'] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+/**
+ * Статус платежа (§9): `creating` — строка записана до запроса к провайдеру (§8.3 п. 2),
+ * `pending` — ждёт оплаты, `pre_checkout` — счёт Stars зарезервирован (§8.4 п. 2), `succeeded`,
+ * `canceled`, `duplicate` — деньги пришли, но это дубль (§8.3 п. 8), `refunded` — возвращён.
+ */
+export const PAYMENT_STATUSES = [
+  'creating',
+  'pending',
+  'pre_checkout',
+  'succeeded',
+  'canceled',
+  'duplicate',
+  'refunded',
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/**
+ * Сохранённый способ оплаты ЮKassa (§8.3, «Автопродление»): `revoked_by_user` — отказ от
+ * автосписаний по 376-ФЗ, `invalid` — жёсткий отказ банка. Оба — навсегда.
+ */
+export const PAYMENT_METHOD_STATUSES = ['active', 'revoked_by_user', 'invalid'] as const;
+export type PaymentMethodStatus = (typeof PAYMENT_METHOD_STATUSES)[number];
+
+/** Статус возврата (§8.3 п. 9, §9 `refunds`): как у возврата ЮKassa. */
+export const REFUND_STATUSES = ['pending', 'succeeded', 'canceled'] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+
+/**
+ * Причина возврата (§8.3 п. 8–9): `duplicate` — дубль оплаты (автоматически), `admin` — из
+ * админки, `external` — сделан мимо нас (кабинет ЮKassa, возврат Stars), узнали из события.
+ */
+export const REFUND_REASONS = ['duplicate', 'admin', 'external'] as const;
+export type RefundReason = (typeof REFUND_REASONS)[number];

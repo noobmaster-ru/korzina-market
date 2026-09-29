@@ -1,5 +1,5 @@
 import { ACCESS_CACHE_CONTROL, type AccessDto } from '@tema/contracts';
-import type { Database } from '@tema/db';
+import { type Database, loadAccessSources } from '@tema/db';
 import { type Access, resolveAccess } from '@tema/domain';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { requireUser } from './auth.ts';
@@ -8,9 +8,9 @@ import { loadPaywall, paymentRequiredBody } from './paywall.ts';
 // Доступ к каталогу (§8.1, §6.2 «Правила paywall»). Один источник истины — access_until из
 // @tema/domain; здесь только чтение данных пользователя и проверка на маршрутах.
 //
-// Этап 1: источник доступа — только триал (`users.trial_*`), подписки добавит этап 5.1
-// (передать их в `resolveAccess` через `subscriptions`). Кэш `access:{uid}` в Valkey с TTL 60 с
-// (§6.4) — вместе с событиями, которые его сбрасывают (этапы 4.3 и 5): до них чтение по PK.
+// Источники доступа — триал и живые подписки — читает `loadAccessSources` (@tema/db), тот же
+// запрос, что у бота и worker (этап 5.1). Кэш `access:{uid}` в Valkey с TTL 60 с (§6.4) —
+// вместе с событиями, которые его сбрасывают; пока чтение по PK и индексу подписок [уточнить].
 
 export interface UserAccess extends Access {
   readonly trialStartedAt: Date | null;
@@ -30,16 +30,12 @@ export async function loadAccess(
   userId: string,
   now: Date,
 ): Promise<UserAccess | null> {
-  const user = await db
-    .selectFrom('users')
-    .select(['trial_started_at', 'trial_ends_at'])
-    .where('id', '=', userId)
-    .executeTakeFirst();
-  if (user === undefined) return null;
+  const sources = await loadAccessSources(db, userId);
+  if (sources === undefined) return null;
   return {
-    ...resolveAccess({ trialEndsAt: user.trial_ends_at }, now),
-    trialStartedAt: user.trial_started_at,
-    trialEndsAt: user.trial_ends_at,
+    ...resolveAccess(sources, now),
+    trialStartedAt: sources.trialStartedAt,
+    trialEndsAt: sources.trialEndsAt,
   };
 }
 
@@ -47,7 +43,8 @@ export async function loadAccess(
 export function accessDto(access: UserAccess): AccessDto {
   return {
     state: access.state,
-    until: access.until?.toISOString() ?? null,
+    // Когда доступ кончится на самом деле (с запасом на продление): клиент сверяет его с часами.
+    until: access.endsAt?.toISOString() ?? null,
     trial:
       access.trialStartedAt !== null && access.trialEndsAt !== null
         ? {

@@ -106,6 +106,54 @@ describe('маршрут с requiresAccess', () => {
     expect((await paid(token)).statusCode).toBe(402);
   });
 
+  it('триал закончился, подписка оплачена → 200, state paid; в запасе на продление — тоже (этап 5.1)', async () => {
+    const telegramUser = randomTelegramUser();
+    const first = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/bootstrap',
+      headers: { authorization: tmaAuthorization(signUser(telegramUser)) },
+    });
+    const signedIn = bootstrapResponseSchema.parse(first.json());
+    const token = signedIn.session.token;
+    const userId = signedIn.user.id;
+    await setTrial(userId, 40);
+    const plan = await ctx.db
+      .selectFrom('plans')
+      .select('id')
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow();
+    const insert = (end: string, autoRenew: boolean) =>
+      sql`
+        INSERT INTO subscriptions (user_id, plan_id, provider, auto_renew, current_period_start,
+          current_period_end, price_amount, price_currency, period_days)
+        VALUES (${userId}, ${plan.id}, 'stars', ${autoRenew}, now() - interval '30 days',
+          now() + ${end}::interval, 299, 'XTR', 30)
+        RETURNING id
+      `.execute(ctx.db);
+    // Период кончился час назад, автопродление идёт — доступ держится (запас 24 ч).
+    const { rows } = await insert('-1 hour', true);
+    const response = await paid(token);
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { state: string }).state).toBe('paid');
+    // В bootstrap `until` — когда доступ кончится на самом деле (с запасом): клиент сверяет его
+    // с часами и не покажет карточку подписки, пока идёт продление.
+    const boot = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/bootstrap',
+      headers: { authorization: tmaAuthorization(signUser(telegramUser)) },
+    });
+    const access = bootstrapResponseSchema.parse(boot.json()).access;
+    expect(access.state).toBe('paid');
+    expect(Date.parse(access.until ?? '')).toBeGreaterThan(Date.now() + 22 * 3_600_000);
+    // Без автопродления запаса нет.
+    await sql`UPDATE subscriptions SET auto_renew = false WHERE id = ${(rows[0] as { id: string }).id}`.execute(
+      ctx.db,
+    );
+    expect((await paid(token)).statusCode).toBe(402);
+    await insert('10 days', false);
+    expect((await paid(token)).statusCode).toBe(200);
+  });
+
   it('без сессии → 401 раньше проверки доступа', async () => {
     const response = await ctx.app.inject({ method: 'GET', url: paidRoute.path });
     expect(response.statusCode).toBe(401);

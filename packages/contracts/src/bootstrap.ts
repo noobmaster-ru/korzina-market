@@ -46,8 +46,10 @@ export const bootstrapUserSchema = z.object({
 });
 
 /**
- * Доступ (§8.1), считается `resolveAccess` из @tema/domain. На этапе 1 источник — только
- * триал (`users.trial_*`), подписки добавит этап 5. `until: null` — доступа нет.
+ * Доступ (§8.1), считается `resolveAccess` из @tema/domain: триал и подписки (этап 5.1).
+ * `until` — когда доступ закончится на самом деле, у подписки с автопродлением — с запасом на
+ * продление (`endsAt`); по нему клиент сверяет доступ с часами. Даты для экранов («Доступ
+ * активен до», «Осталось») — `/v1/billing` (этап 5.6). `until: null` — доступа нет.
  */
 export const accessSchema = z.object({
   state: accessStateSchema,

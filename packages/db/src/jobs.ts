@@ -38,7 +38,8 @@ export const JOB_QUEUES = {
   accessRecompute: 'access.recompute',
   /**
    * Закрытый канал (§7.4, этап 4.5): одноразовая ссылка, когда у пользователя появился доступ, —
-   * ставят старт триала (apps/bot) и `access.recompute` (оплата, этап 5).
+   * ставят старт триала (apps/bot), `access.recompute` и оплата (`applyPayment`, этап 5.1: B6 со
+   * ссылкой внутри).
    */
   channelInvite: 'channel.invite',
   /** Доступ закончился: удалить из канала (unban) и отозвать неиспользованные ссылки (§7.4). */
@@ -150,6 +151,7 @@ export const OUTBOX_KINDS = [
   'b2',
   'b3',
   'b4',
+  'b6',
   'invite',
   'support',
   'paysupport',
@@ -176,7 +178,14 @@ export interface OutboxDispatchJob {
    * перед отправкой проверяет, что её ещё не отправили: повтор задачи не шлёт сообщение второй раз.
    */
   readonly notification?: { readonly kind: NotificationKind; readonly ref: string };
-  /** `invite`: одноразовая ссылка в канал (§7.4). */
+  /**
+   * Уведомления, которые это же сообщение закрывает попутно: B6 со ссылкой в канал внутри
+   * (§7.2, 9290) закрывает и `invite` этой ссылки — отдельного сообщения со ссылкой не будет.
+   * Строки ставятся вместе с `notification` (уже есть — не мешают), отметку об отправке или
+   * отказе worker ставит всем сразу.
+   */
+  readonly covers?: readonly { readonly kind: NotificationKind; readonly ref: string }[];
+  /** `invite`, `b6`: одноразовая ссылка в канал (§7.4). У B6 без ссылки — нет. */
   readonly invite_link?: string;
 }
 
@@ -202,6 +211,13 @@ export async function enqueueOutbox(
       .executeTakeFirst();
     if (inserted === undefined) return false;
   }
+  if (job.covers !== undefined && job.covers.length > 0) {
+    await trx
+      .insertInto('notifications_sent')
+      .values(job.covers.map(({ kind, ref }) => ({ user_id: job.user_id, kind, ref })))
+      .onConflict((oc) => oc.columns(['user_id', 'kind', 'ref']).doNothing())
+      .execute();
+  }
   const id = await boss.send(JOB_QUEUES.outboxDispatch, job, {
     db: kyselyJobExecutor(trx),
     priority: OUTBOX_PRIORITIES[job.priority],
@@ -226,9 +242,14 @@ export interface AccessRecomputeJob {
 // ждут в очереди и выполняются, когда его зададут. Доступ worker перепроверяет под блокировкой
 // строки `users` — задача, пережившая смену доступа, ничего не ломает.
 
-/** `channel.invite`: кому выдать ссылку, если доступ есть, а в канале его нет. */
+/**
+ * `channel.invite`: кому выдать ссылку, если доступ есть, а в канале его нет. С `b6_payment_id`
+ * (оплата, этап 5.1) вместо отдельного сообщения со ссылкой уходит B6 «оплата произведена
+ * успешно» — со ссылкой внутри, если человека нет в канале, иначе без неё (§7.2, 9290).
+ */
 export interface ChannelInviteJob {
   readonly user_id: string;
+  readonly b6_payment_id?: string;
 }
 
 /** `channel.kick`: кого удалить из канала, если доступа нет. */

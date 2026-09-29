@@ -50,6 +50,28 @@ describe('реестр текстов бота', () => {
     }
   });
 
+  it('этап 5.1: B2 оплаченной подписки — 9291 1 в 1, B6 — 9290 (ссылка внутри), B6 без ссылки — без неё', () => {
+    expect(BOT_TEXTS['b2.paid'].default).toBe(
+      [
+        'Информация: Статус подписки: ✅ <b>Подписка активна</b>',
+        'Дней до окончания подписки: <b>{DAYS}</b>',
+        'Дата следующего списания: <b>{DATE}</b> UTC',
+        'Автопродление подписки: ✅ <b>Включено</b>',
+      ].join('\n'),
+    );
+    const b6 = BOT_TEXTS.b6.default;
+    expect(b6.startsWith('✅ <b>ОПЛАТА ПРОИЗВЕДЕНА УСПЕШНО</b>')).toBe(true);
+    expect(b6).toContain('<b>{INVITE_URL}</b>');
+    expect(b6.endsWith('ОТКРЫВАЙТЕ ПРИЛОЖЕНИЕ ПО КНОПКЕ НИЖЕ ⬇️')).toBe(true);
+    const noLink = BOT_TEXTS['b6.no_link'].default;
+    expect(noLink).not.toMatch(/INVITE_URL|ссылка/i);
+    // Без строк ссылки (5–10-я) B6 — то же сообщение.
+    const lines = b6.split('\n');
+    expect(noLink).toBe([...lines.slice(0, 4), ...lines.slice(10)].join('\n'));
+    expect(botTextSpec('b6').banner).toBe('b6');
+    expect(botTextSpec('b6.no_link').banner).toBe('b6');
+  });
+
   it('isBotTextKey: только ключи реестра', () => {
     expect(isBotTextKey('b1')).toBe(true);
     expect(isBotTextKey('button.profile')).toBe(true);

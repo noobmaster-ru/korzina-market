@@ -9,9 +9,13 @@ import type {
   ContactReveals,
   FaqItems,
   FxRates,
+  PaymentMethods,
+  Payments,
   Plans,
   ProductImages,
   Products,
+  Refunds,
+  Subscriptions,
   SupplierContacts,
   Suppliers,
   Tiles,
@@ -78,3 +82,18 @@ export type NewAuditLogEntry = Insertable<AuditLog>;
 // ─── Этап 4: бот (PLAN §7, §9) ─────────────────────────────────────────────
 export type BotText = Selectable<BotTexts>;
 export type BotAsset = Selectable<BotAssets>;
+
+// ─── Этап 5: подписки и платежи (PLAN §8, §9) ──────────────────────────────
+export type Subscription = Selectable<Subscriptions>;
+export type NewSubscription = Insertable<Subscriptions>;
+export type SubscriptionUpdate = Updateable<Subscriptions>;
+
+export type Payment = Selectable<Payments>;
+export type NewPayment = Insertable<Payments>;
+export type PaymentUpdate = Updateable<Payments>;
+
+export type PaymentMethod = Selectable<PaymentMethods>;
+export type NewPaymentMethod = Insertable<PaymentMethods>;
+
+export type Refund = Selectable<Refunds>;
+export type NewRefund = Insertable<Refunds>;

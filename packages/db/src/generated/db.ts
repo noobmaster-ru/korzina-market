@@ -3,7 +3,7 @@
  * Please do not edit it manually.
  */
 
-import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, NotificationKind, Platform, ProductStatus, TileTargetType } from "../enums.ts";
+import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, NotificationKind, PaymentCurrency, PaymentKind, PaymentMethodStatus, PaymentProvider, PaymentStatus, Platform, ProductStatus, RefundReason, RefundStatus, SubscriptionStatus, TileTargetType } from "../enums.ts";
 import type { FaqAnswerBlock } from "../json.ts";
 import type { ColumnType } from "kysely";
 
@@ -157,6 +157,51 @@ export interface NotificationsSent {
   user_id: string;
 }
 
+export interface PaymentMethods {
+  card_first6: string | null;
+  card_last4: string | null;
+  card_type: string | null;
+  consent_id: string | null;
+  created_at: Generated<Timestamp>;
+  expiry_month: number | null;
+  expiry_year: number | null;
+  id: Generated<string>;
+  provider_pm_id: string;
+  revoked_at: Timestamp | null;
+  status: Generated<PaymentMethodStatus>;
+  type: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface Payments {
+  amount: number;
+  cancellation_party: string | null;
+  cancellation_reason: string | null;
+  confirmation_url: string | null;
+  created_at: Generated<Timestamp>;
+  currency: PaymentCurrency;
+  id: Generated<string>;
+  idempotence_key: string | null;
+  kind: PaymentKind;
+  link_token: string | null;
+  paid_at: Timestamp | null;
+  payment_method_id: string | null;
+  period_end: Timestamp | null;
+  period_no: number | null;
+  period_start: Timestamp | null;
+  processed_at: Timestamp | null;
+  provider: PaymentProvider;
+  provider_payment_id: string | null;
+  raw: Json | null;
+  stars_payload: string | null;
+  status: Generated<PaymentStatus>;
+  subscription_id: string | null;
+  superseded_by: string | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Plans {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -202,6 +247,43 @@ export interface Products {
   supplier_tsv: ColumnType<string, never, never>;
   title: string;
   updated_at: Generated<Timestamp>;
+}
+
+export interface Refunds {
+  admin_id: string | null;
+  amount: number;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  idempotence_key: string | null;
+  payment_id: string;
+  provider_refund_id: string | null;
+  reason: RefundReason;
+  status: Generated<RefundStatus>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface Subscriptions {
+  auto_renew: boolean;
+  created_at: Generated<Timestamp>;
+  current_period_end: Timestamp;
+  current_period_start: Timestamp;
+  dunning_attempt: Generated<number>;
+  expired_at: Timestamp | null;
+  grace_until: Timestamp | null;
+  id: Generated<string>;
+  invoice_payload: string | null;
+  next_charge_at: Timestamp | null;
+  payment_method_id: string | null;
+  period_days: number;
+  period_no: Generated<number>;
+  plan_id: string;
+  price_amount: number;
+  price_currency: PaymentCurrency;
+  provider: PaymentProvider;
+  provider_ref: string | null;
+  status: Generated<SubscriptionStatus>;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
 }
 
 export interface SupplierCategories {
@@ -298,9 +380,13 @@ export interface DB {
   favorite_suppliers: FavoriteSuppliers;
   fx_rates: FxRates;
   notifications_sent: NotificationsSent;
+  payment_methods: PaymentMethods;
+  payments: Payments;
   plans: Plans;
   product_images: ProductImages;
   products: Products;
+  refunds: Refunds;
+  subscriptions: Subscriptions;
   supplier_categories: SupplierCategories;
   supplier_contacts: SupplierContacts;
   suppliers: Suppliers;

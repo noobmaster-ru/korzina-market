@@ -99,6 +99,45 @@ describe('enqueueOutbox', () => {
     expect(await testDb.db.selectFrom('notifications_sent').selectAll().execute()).toEqual([]);
   });
 
+  it('covers: сообщение закрывает и другие уведомления — их строки ставятся вместе с ним', async () => {
+    const link = 'https://t.me/+covered';
+    // Ссылка уже была поставлена отдельным сообщением — строка не мешает.
+    await testDb.db
+      .insertInto('notifications_sent')
+      .values({ user_id: userId, kind: 'invite', ref: 'https://t.me/+old' })
+      .execute();
+    const job = {
+      user_id: userId,
+      kind: 'b6',
+      priority: 'transactional',
+      notification: { kind: 'b6', ref: 'payment-1' },
+      covers: [
+        { kind: 'invite', ref: link },
+        { kind: 'invite', ref: 'https://t.me/+old' },
+      ],
+      invite_link: link,
+    } as const;
+    expect(await testDb.db.transaction().execute((trx) => enqueueOutbox(boss, trx, job))).toBe(
+      true,
+    );
+    const rows = await testDb.db
+      .selectFrom('notifications_sent')
+      .select(['kind', 'ref'])
+      .orderBy('kind')
+      .orderBy('ref')
+      .execute();
+    expect(rows).toEqual([
+      { kind: 'b6', ref: 'payment-1' },
+      { kind: 'invite', ref: link },
+      { kind: 'invite', ref: 'https://t.me/+old' },
+    ]);
+    // Повтор того же B6 — без задачи и без новых строк.
+    expect(await testDb.db.transaction().execute((trx) => enqueueOutbox(boss, trx, job))).toBe(
+      false,
+    );
+    expect(await jobs()).toEqual(['b6']);
+  });
+
   it('вне транзакции — ошибка', async () => {
     await expect(
       enqueueOutbox(boss, testDb.db, { user_id: userId, kind: 'terms', priority: 'reply' }),

@@ -1,8 +1,9 @@
 /**
- * ЧЕРНОВИК: сигнатуры уточняются на этапе 5 (PLAN §8). Здесь только то, что прямо следует
- * из §8.3 (ЮKassa) и §8.4 (Stars): создание платежа, получение статуса (источник истины для
- * `applyPayment`), возврат, отключение автопродления. Реализации: `packages/yookassa`,
- * `packages/telegram` (Stars). Доменная логика подписок в `packages/domain` о провайдере не знает.
+ * Платёжные адаптеры (PLAN §4.1, §8): создание платежа, получение статуса (источник истины для
+ * `applyPayment`), возврат, отключение автопродления. Реализации: `packages/yookassa` (этап 5.2),
+ * `packages/telegram` (Stars, этап 5.4). `RemotePayment` уточнён на этапе 5.1 — его принимает
+ * `applyPayment` (apps/worker); остальные сигнатуры уточнят 5.2 и 5.4. Доменная логика подписок
+ * в `packages/domain` о провайдере не знает.
  */
 import type { ExternalId } from './identity.ts';
 
@@ -56,20 +57,35 @@ export interface CreatedPayment {
   readonly status: RemotePaymentStatus;
 }
 
+/** Способ оплаты, сохранённый для автосписаний (ЮKassa `payment_method.saved = true`). */
+export interface SavedPaymentMethod {
+  readonly id: string;
+  /** `payment_method.type`: bank_card, yoo_money, sbp… */
+  readonly type: string;
+  readonly cardFirst6: string | null;
+  readonly cardLast4: string | null;
+  /** Платёжная система карты: Visa, MasterCard, Mir… */
+  readonly cardType: string | null;
+  readonly expiryMonth: number | null;
+  readonly expiryYear: number | null;
+}
+
+/** Платёж у провайдера — вход `applyPayment` (§8.3 п. 5): вебхук, ответ API, сверка. */
 export interface RemotePayment {
+  readonly provider: PaymentProviderId;
   readonly providerPaymentId: string;
   readonly status: RemotePaymentStatus;
   readonly amount: Money;
   /** `metadata.payment_row_id` — ключ поиска строки в `applyPayment` (§8.3 п. 5). */
   readonly paymentRowId: string | null;
   readonly paidAt: Date | null;
-  readonly savedPaymentMethod: {
-    readonly id: string;
-    readonly cardFirst6: string | null;
-    readonly cardLast4: string | null;
-  } | null;
+  readonly savedPaymentMethod: SavedPaymentMethod | null;
   /** Причина отмены: жёсткий или мягкий отказ автосписания (§8.3, «Автопродление»). */
   readonly cancellation: { readonly party: string; readonly reason: string } | null;
+  /** Stars: конец оплаченного периода по Telegram (`subscription_expiration_date`); ЮKassa — null. */
+  readonly periodEnd: Date | null;
+  /** Ответ провайдера как есть — в `payments.raw` для разбора спорных случаев. */
+  readonly raw: unknown;
 }
 
 export interface RefundInput {

@@ -35,4 +35,5 @@ export type {
   RefundInput,
   RemotePayment,
   RemotePaymentStatus,
+  SavedPaymentMethod,
 } from './payments.ts';

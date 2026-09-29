@@ -1,5 +1,5 @@
-import type { Database, OutboxDispatchJob } from '@tema/db';
-import { daysLeft, KOPECKS_PER_RUB, resolveAccess } from '@tema/domain';
+import { type Database, loadAccessSources, type OutboxDispatchJob } from '@tema/db';
+import { billingStatus, KOPECKS_PER_RUB } from '@tema/domain';
 import type { InlineKeyboard } from '@tema/platform';
 import {
   type BotBannerKey,
@@ -108,26 +108,40 @@ export async function renderOutboxMessage(
       );
     }
     case 'b2': {
-      // Подписки добавит этап 5.1: до него доступ — только триал.
-      const access = resolveAccess({ trialEndsAt: recipient.trialEndsAt }, ctx.now);
-      switch (access.state) {
-        case 'trial':
-          return render(
-            ctx,
-            'b2.trial',
-            {
-              DAYS: String(daysLeft(access.until, ctx.now)),
-              DATE: formatDateTimeUtc(access.until as Date),
-            },
-            { keyboard: main },
-          );
-        case 'inactive':
-          return render(ctx, 'b2.inactive', {}, { keyboard: main });
-        case 'paid':
-        case 'past_due':
-          throw new Error(`B2 для подписки (${access.state}) — этап 5`);
+      // Статус считает та же функция, что экран «Настройки» (§7.2 «Техника»): триал и подписки.
+      const sources = await loadAccessSources(ctx.db, recipient.userId);
+      const status = billingStatus(
+        { trialEndsAt: sources?.trialEndsAt ?? null, subscriptions: sources?.subscriptions ?? [] },
+        ctx.now,
+      );
+      if (status.state === 'inactive' || status.until === null) {
+        return render(ctx, 'b2.inactive', {}, { keyboard: main });
       }
-      throw new Error('B2: неизвестное состояние доступа');
+      const days = String(status.daysLeft);
+      if (status.state === 'trial') {
+        return render(
+          ctx,
+          'b2.trial',
+          { DAYS: days, DATE: formatDateTimeUtc(status.until) },
+          { keyboard: main },
+        );
+      }
+      // Оплачено: с автопродлением — дата следующего списания [9291], у `past_due` — следующей
+      // попытки; без автопродления — конец доступа.
+      if (status.autoRenew && status.nextChargeAt !== null) {
+        return render(
+          ctx,
+          status.state === 'past_due' ? 'b2.past_due' : 'b2.paid',
+          { DAYS: days, DATE: formatDateTimeUtc(status.nextChargeAt) },
+          { keyboard: main },
+        );
+      }
+      return render(
+        ctx,
+        'b2.paid_no_renew',
+        { DAYS: days, DATE: formatDateTimeUtc(status.until) },
+        { keyboard: main },
+      );
     }
     case 'b3':
       return render(ctx, 'b3', {}, { keyboard: main, banner: 'b3' });
@@ -154,6 +168,19 @@ export async function renderOutboxMessage(
         { PRICE: formatPlanPrice(plan.price_rub, plan.period_label), ...counts },
         { ...(keyboard === undefined ? {} : { keyboard }), banner: 'b4' },
       );
+    }
+    case 'b6': {
+      // Оплата прошла [9290]: ссылка в канал внутри, если человека нет в канале (её выдаёт
+      // channel.invite), иначе — B6 без строк ссылки.
+      const support = await supportVars(ctx.db);
+      return job.invite_link === undefined
+        ? render(ctx, 'b6.no_link', support, { keyboard: main, banner: 'b6' })
+        : render(
+            ctx,
+            'b6',
+            { INVITE_URL: job.invite_link, ...support },
+            { keyboard: main, banner: 'b6' },
+          );
     }
     case 'invite': {
       if (job.invite_link === undefined) throw new Error('invite без ссылки');

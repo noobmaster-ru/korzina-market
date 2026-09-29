@@ -426,7 +426,7 @@ MAX не реализуем, но код устроен так, чтобы по�
 | B4 | Конец триала / доступа, а также `/start` без доступа | Предложение оплатить 499 ₽/мес (текст от заказчика). Одно сообщение, без дублей | по одной кнопке в ряду: [Оплата РФ картой 🇷🇺] / [Stars — текст уточнить]; видимость по флагам |
 | B4a | Нажата «Оплата РФ картой», но нет email или согласий | **[закон, 54-ФЗ / 152-ФЗ / условия ЮKassa]** «Заполните данные для чека». Кнопка web_app открывает шторку оплаты в Mini App (§6.2) с формой. Отличие от 9288→9289 вынужденное | [web_app: шторка оплаты] |
 | B5 | «Оплата РФ картой», данные есть | «🔗 Ссылка для оплаты доступна ниже 🇷🇺 👇», **сырой `confirmation_url` текстом**, `<blockquote expandable>` «ссылка действительна 10 минут…» [скрин 9289] | [🔁 Обновить ссылку] |
-| B6 | Успешная первая оплата | **Фото-баннер 1:1** с подписью: «✅ ОПЛАТА ПРОИЗВЕДЕНА УСПЕШНО», инвайт **текстом**, если пользователь ещё не в канале, поддержка, «ОТКРЫВАЙТЕ ПРИЛОЖЕНИЕ ПО КНОПКЕ НИЖЕ ⬇️» [скрин 9290] | 1+2 |
+| B6 | Успешная первая оплата (и повторное оформление, ручная оплата; на автопродление — нет [уточнить, §19 п. 52]) | **Фото-баннер 1:1** с подписью: «✅ ОПЛАТА ПРОИЗВЕДЕНА УСПЕШНО», инвайт **текстом**, если пользователь ещё не в канале, поддержка, «ОТКРЫВАЙТЕ ПРИЛОЖЕНИЕ ПО КНОПКЕ НИЖЕ ⬇️» [скрин 9290]. Одно сообщение: ссылку выдаёт `channel.invite` вместе с B6; человек в канале, канал не задан или Telegram не ответил — B6 без строк ссылки (текст `b6.no_link`), ссылка — отдельно позже (этап 5.1) | 1+2 |
 | B8 | Автосписание не прошло | Статус, при жёстком отказе — ручная оплата. Текст и кнопки — [уточнить] | [уточнить] |
 
 **Callback-кнопки** «👤 Профиль» и «🆘 Тех поддержка» [скрин: без значка url]. Их ответы [ждём скрин]. По умолчанию:
@@ -503,7 +503,9 @@ MAX не реализуем, но код устроен так, чтобы по�
 **Доступ.**
 - `access_until = max(trial_ends_at, current_period_end (+ grace только для past_due))`.
 - Подписки в статусах `active` и `past_due`.
-- Функция живёт в `packages/domain`. Состояние пишется в `users.access_state` и `access_state_changed_at`.
+- **Запас на продление** (решение заказчика 29.09.2026): у `active` подписки с автопродлением доступ держится до исхода списания, но не дольше 24 ч после `current_period_end` (`RENEWAL_GRACE_MS`). Автосписание занимает минуты: ЮKassa — `billing.charge_due` раз в 10 минут, Stars списывает Telegram. Без запаса обход `access.recompute` (раз в 5 минут) опережал бы списание — B4 и удаление из канала каждый месяц. Жёсткий отказ и Stars `failed` — доступ кончается сразу, мягкий — `past_due` со своим grace. Даты и «Осталось» на экранах и в B2 — по концу периода, без запаса; в bootstrap `access.until` — конец с запасом (клиент сверяет по нему доступ с часами).
+- Функция живёт в `packages/domain` (`resolveAccess`, `subscriptionAccessEnd`). Источники — триал и живые подписки — читает один запрос `loadAccessSources` (`packages/db`) для API, бота и worker. Состояние пишется в `users.access_state` и `access_state_changed_at`.
+- Отжившие подписки (период, запас и grace прошли) `access.recompute` переводит в `expired`.
 
 **Статусы подписки.**
 - `active` → `past_due` (идут повторные списания) → `expired`.
@@ -522,6 +524,10 @@ MAX не реализуем, но код устроен так, чтобы по�
 NoteCard «Отмена отключает будущие автоматические списания…» стоит под карточкой во всех видимых состояниях [9305, 9327]. **Кнопки оплаты в «Настройках» нет** [9327]: оплата открывается только из SubscribeCard на главной и по ответу 402 [решение 11].
 
 У `plans` есть поля `title` («Подписка <бренд>») и `period_label` («/мес»). Цена на экране — «499 ₽ /мес» [решение 6]; у конкурента 590 ₽ в месяц.
+
+**Цена и период подписки** фиксируются при оформлении (`subscriptions.price_amount`, `period_days`): новая цена тарифа — для новых подписок и повторного оформления, у Stars иначе и нельзя [уточнить, §19 п. 51].
+
+**Статус для B2 и «Настроек»** считает одна функция `billingStatus` (`packages/domain`, этап 5.1): состояние, «до», «Осталось» (floor), автопродление, следующее списание (ЮKassa — `next_charge_at`, у `past_due` — следующая попытка; Stars — конец периода) и сумма. Основная подписка — с автопродлением, иначе самая поздняя.
 
 **Конфликт провайдеров.**
 - Частичный уникальный индекс: одна подписка `auto_renew=true` в статусах active/past_due на пользователя.
@@ -564,14 +570,16 @@ NoteCard «Отмена отключает будущие автоматичес
 - делаем `GET` старого платежа: если он `succeeded`, передаём в `applyPayment`;
 - иначе ставим `superseded_by` и создаём новый платёж с новым ключом.
 
-**5. `applyPayment(remote)` — одна идемпотентная функция** для вебхука, синхронного ответа API и сверки.
-1. Ищем строку по `metadata.payment_row_id` → `SELECT … FOR UPDATE` → заполняем `provider_payment_id`, если он NULL.
-2. Если платёж уже обработан — выходим.
+**5. `applyPayment(remote)` — одна идемпотентная функция** для вебхука, синхронного ответа API и сверки (этап 5.1). Правила — `decideSucceededPayment` в `packages/domain`, транзакция и запись — `apps/worker/src/billing/apply-payment.ts`: все вызовы (вебхук, сверка, автосписание, Stars от бота) идут через задачи worker.
+1. Ищем строку по `metadata.payment_row_id` (без него — по id провайдера). Блокировки по порядку: `users` → `payments` → подписки (их меняют только под блокировкой `users`, как задачи канала). Заполняем `provider_payment_id`, если он NULL.
+2. Если платёж уже обработан (`processed_at`) — выходим.
 3. При `succeeded`:
-   - подписка переходит в `active`, `current_period_end = max(now, end) + 30д`, выставляется `next_charge_at`;
-   - сохраняются `payment_method_id` и маска карты, если `payment_method.saved=true`;
-   - в outbox ставится **B6**. Инвайт запускает событие «доступ появился».
-4. Задача не должна повторяться бесконечно: всё, что не является ошибкой данных, обрабатывается как бизнес-исход.
+   - новая подписка, следующий период своей (`max(now, end) + 30д`: продление и ручная оплата; истёкшая оживает) или повторное оформление той же подписки ЮKassa без автопродления — с конца текущего периода (§19 п. 44); выставляется `next_charge_at`;
+   - сохраняются `payment_method_id` и маска карты, если `payment_method.saved=true`; не сохранён — подписка без автопродления;
+   - оплаченный период пишется в платёж (`period_start/end`) — по нему откатывается возврат (п. 9);
+   - `access_state` — в той же транзакции;
+   - **B6** — на первую и ручную оплату, не на автопродление. Канал задан — через `channel.invite`: ссылка внутри B6, если человека нет в канале [9290], иначе B6 без ссылки; Telegram не ответил — B6 без ссылки сразу, ссылка — обычной задачей позже. Канал не задан — B6 без ссылки, задача ссылки ждёт в очереди.
+4. Задача не должна повторяться бесконечно: всё, что не является ошибкой данных, обрабатывается как бизнес-исход. Ошибка данных (не та сумма, чужой провайдер или id, платёж без своей подписки) — отказ с записью в лог, без исключения.
 
 **6. Вебхук** `payment.succeeded | payment.canceled | refund.succeeded | payment_method.active`:
 1. проверка IP по allowlist ЮKassa: 185.71.76.0/27, 185.71.77.0/27, 77.75.153.0/25, 77.75.156.11, 77.75.156.35, 77.75.154.128/25, 2a02:5180::/32;
@@ -587,7 +595,7 @@ NoteCard «Отмена отключает будущие автоматичес
 - Раз в сутки — `GET /v3/payments?created_at.gte=…`, сопоставление по `metadata.payment_row_id`.
 
 **8. Дубли.** Дубль — это второй `succeeded` в цепочке `superseded_by` или первая оплата при уже оплаченной активной подписке **с `auto_renew=true`**. Оплата при `auto_renew=false` — не дубль: это повторное оформление, новый период начинается с `current_period_end` [уточнить].
-- Дубль **период не продлевает**: статус `duplicate`, затем `POST /v3/refunds` с `Idempotence-Key: refund-<payment_id>`.
+- Дубль **период не продлевает**: статус `duplicate` и строка `refunds` (`pending`, ключ `refund-<payment_id>`) в той же транзакции, затем `POST /v3/refunds` с `Idempotence-Key: refund-<payment_id>` (этап 5.2).
 - Альтернатива «+период вместо возврата» — флаг `duplicate_policy` [уточнить].
 
 **9. Возвраты** (из админки, дубли, событие `refund.succeeded`):
@@ -657,14 +665,14 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `user_identities` | `user_id`, `platform (telegram; задел: max)`, `external_id bigint`, `username`, `first_name`, `last_name`, `language_code`, `avatar_key`, `avatar_w`, `avatar_h`, `avatar_thumbhash`, `avatar_file_unique_id` (фото профиля, §5.4: без фото — все NULL, CHECK), `avatar_checked_at` (когда последний раз спрашивали Telegram), `bot_started_at`, `allows_write_to_pm`, `bot_blocked_at`, `UNIQUE(platform, external_id)` (§4.1). `avatar_key` — только `avatars/…` |
 | `avatar_cleanup` | очередь удаления прежних фото профиля (§5.4): `key PK` (`avatars/…`), `queued_at`. Наполняет триггер `user_identities`, разбирает `avatars.cleanup` |
 | `plans` | `title`, `period_label`, `price_rub`, `price_xtr`, `trial_days`, `period_days`, `is_active` |
-| `subscriptions` | `user_id`, `plan_id`, `provider (yookassa\|stars)`, `status (active\|past_due\|expired)`, `auto_renew`, `current_period_start/end`, `next_charge_at`, `payment_method_id`, `provider_ref`, `invoice_payload UNIQUE NULL`, `price_amount`, `price_currency (RUB\|XTR)`, `dunning_attempt`, `grace_until` |
+| `subscriptions` | `user_id`, `plan_id`, `provider (yookassa\|stars)`, `status (active\|past_due\|expired)`, `auto_renew`, `current_period_start/end`, `next_charge_at` (только ЮKassa с автопродлением), `payment_method_id`, `provider_ref`, `invoice_payload UNIQUE NULL`, `price_amount`, `price_currency (RUB\|XTR)`, `period_days` (цена и период зафиксированы при оформлении), `period_no` (номер последнего оплаченного периода), `dunning_attempt`, `grace_until` (только `past_due`), `expired_at`. Этап 5.1, миграция `20260929150000_billing` |
 | `payment_methods` | `user_id`, `provider_pm_id`, `type`, `card_first6/last4/type`, `expiry_month/year`, `status (active\|revoked_by_user\|invalid)`, `consent_id`, `revoked_at` |
-| `payments` | `user_id`, `subscription_id`, `provider`, `provider_payment_id UNIQUE NULL`, `kind (initial\|renewal\|manual)`, `amount`, `currency`, `status (creating\|pending\|pre_checkout\|succeeded\|canceled\|duplicate\|refunded)`, `idempotence_key UNIQUE`, `confirmation_url`, `link_token UNIQUE`, `superseded_by`, `stars_payload`, `cancellation_party/reason`, `paid_at`, `processed_at`, `raw jsonb` |
-| `refunds` | `payment_id`, `provider_refund_id`, `amount`, `status`, `reason` |
-| `webhook_events` | `provider`, `event`, `object_id`, `source_ip`, `payload jsonb`, `received_at`, `processed_at` |
-| `legal_documents` | `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `sha256`, `url`, `effective_from` |
-| `consents` / `consent_revocations` | append-only: `user_id`, `type`, `document_id`, `text_sha256`, `channel`, `launch_data_hash`, `ip`, `ua`, `created_at` / `payment_method_id`, `reason`, `created_at` |
-| `notifications_sent` | `(user_id, kind, ref)` PK, `queued_at`, `sent_at`, `failure` (бот заблокирован, чата нет, повторы исчерпаны). `kind`: `b1`, `b3`, `b4`, `invite` (этап 5 добавит B6, B8); `ref` — `trial`, `faq`, конец доступа, ссылка. Строка ставится в одной транзакции с задачей `outbox.dispatch` (`enqueueOutbox`, `packages/db`) |
+| `payments` | `user_id`, `subscription_id`, `provider`, `provider_payment_id` (`UNIQUE (provider, provider_payment_id)`), `kind (initial\|renewal\|manual)`, `amount`, `currency`, `status (creating\|pending\|pre_checkout\|succeeded\|canceled\|duplicate\|refunded)`, `idempotence_key UNIQUE` (у ЮKassa обязателен), `confirmation_url`, `link_token UNIQUE`, `superseded_by`, `stars_payload`, `period_no`, `period_start/end` (оплаченный период — для отката при возврате), `payment_method_id`, `cancellation_party/reason`, `paid_at`, `processed_at`, `raw jsonb` |
+| `refunds` | `payment_id`, `provider_refund_id`, `amount`, `status (pending\|succeeded\|canceled)`, `reason (duplicate\|admin\|external)`, `idempotence_key UNIQUE`, `admin_id` (возврат из админки) |
+| `webhook_events` | этап 5.2: `provider`, `event`, `object_id`, `source_ip`, `payload jsonb`, `received_at`, `processed_at` |
+| `legal_documents` | этап 5.2: `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `sha256`, `url`, `effective_from` |
+| `consents` / `consent_revocations` | этап 5.2, append-only: `user_id`, `type`, `document_id`, `text_sha256`, `channel`, `launch_data_hash`, `ip`, `ua`, `created_at` / `payment_method_id`, `reason`, `created_at` |
+| `notifications_sent` | `(user_id, kind, ref)` PK, `queued_at`, `sent_at`, `failure` (бот заблокирован, чата нет, повторы исчерпаны). `kind`: `b1`, `b3`, `b4`, `b6`, `invite` (этап 5.3 добавит B8); `ref` — `trial`, `faq`, конец доступа, `payments.id`, ссылка. Строка ставится в одной транзакции с задачей `outbox.dispatch` (`enqueueOutbox`, `packages/db`); сообщение может попутно закрыть и другие (`covers`: ссылка внутри B6) |
 | `channel_invites` | `invite_link` PK, `user_id`, `chat_id` (канал на момент выдачи), `created_at`, `used_by` (Telegram id вошедшего), `used_at`, `revoked_at`; индекс открытых ссылок (этап 4.5, §7.4) |
 | `categories` | `parent_id NULL` (2 уровня) [скрин], `title`, `image_key NULL` (плейсхолдер [скрин]), `sort_order`, `is_active` |
 | `tiles` | один упорядоченный набор для главной и каталога [скрин]: `title`, `image_key`, `target_type (category\|promo\|suppliers)`, `target_id`, `sort_order`. «Новый Год» — категория (есть в шторке фильтра 9315), «Акции» — `promo`, «Поставщики» — `suppliers` |
@@ -676,7 +684,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `favorite_products` / `favorite_suppliers` | `(user_id, target_id) PK`, `created_at` |
 | `fx_rates` | `date`, `source`, `base`, `quote`, `rate numeric`, `fetched_at` |
 | `app_settings` | флаги оплаты, `kzt_markup`, `duplicate_policy`, лимиты, `faq_delay_s`, `support_username` (`{SUPPORT}` в сообщениях бота), версия |
-| `bot_texts` / `bot_assets` | правки админки поверх текстов по умолчанию из кода: `key PK`, `body` / баннеры: `key PK` (слоты `b1`, `b3`, `b4`; `b6` — этап 5), `s3_key`, `width`, `height`, `upload_key` (ожидаемая загрузка, как у плиток), `telegram_file_id` и `telegram_file_key` (для какого `s3_key` получен id) |
+| `bot_texts` / `bot_assets` | правки админки поверх текстов по умолчанию из кода: `key PK`, `body` / баннеры: `key PK` (слоты `b1`, `b3`, `b4`, `b6`), `s3_key`, `width`, `height`, `upload_key` (ожидаемая загрузка, как у плиток), `telegram_file_id` и `telegram_file_key` (для какого `s3_key` получен id) |
 | `faq_items` | FAQ приложения: `question`, `answer_blocks jsonb` (абзацы и маркированные списки [9306]), `sort_order`, `is_active`. FAQ бота (B3) — в `bot_texts` и `bot_assets` |
 | `contact_reveals` | `user_id`, `supplier_id`, `created_at` |
 | `admin_users` / `audit_log` | роли admin/moderator (argon2 + TOTP) / журнал правок |
@@ -691,6 +699,8 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 - `payments(provider_payment_id)` UNIQUE.
 
 **Задел под импорт.** Любая запись в каталог идёт через доменный сервис `CatalogWriter`: валидация, картинки, поиск, версия кэша, проверка контактов в тексте. Будущий импорт из каналов и кабинет поставщика используют его же.
+
+Внешние ключи платёжных таблиц на `users` — RESTRICT: пользователя с платежами удалить нельзя (сроки хранения ниже).
 
 **Сроки хранения** [закон]:
 - платежи, чеки и первичные документы — не меньше 5 лет;
@@ -708,10 +718,10 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `yookassa.reconcile_daily` | раз в сутки | список платежей за сутки ↔ `metadata.payment_row_id` |
 | `billing.charge_due` | каждые 10 мин, singleton | автосписания |
 | `billing.dunning` | по расписанию попыток | D+1 / D+3 / D+5 |
-| `access.recompute` | события (`user_id`) + каждые 5 мин (обход: в `access_state` доступ есть, а по данным кончился) | переходы `access_state` под блокировкой строки: B4 при потере доступа — один раз на окончание (`notifications_sent` b4, `ref` — конец доступа), `channel.invite` при появлении доступа, `channel.kick` при потере (этап 4.5). Триал бот начинает сам и сам ставит `trial` |
+| `access.recompute` | события (`user_id`) + каждые 5 мин (обход: в `access_state` доступ есть, а по данным кончился; живые подписки, которые доступа уже не дают) | переходы `access_state` под блокировкой строки: B4 при потере доступа — один раз на окончание (`notifications_sent` b4, `ref` — конец доступа), `channel.invite` при появлении доступа, `channel.kick` при потере (этап 4.5); отжившие подписки — в `expired` (этап 5.1). Триал бот начинает сам и сам ставит `trial`, оплата — `applyPayment` |
 | `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 в outbox в одной транзакции с `users.faq_sent_at` — ровно один раз |
 | `bot.profile_sync` | старт worker (релиз), раз в сутки, правка профиля в админке; политика `stately` | описание (с числом поставщиков), короткое описание, команды, кнопка меню с `MINIAPP_URL` — только отличающиеся поля (§7.1) |
-| `channel.invite` / `channel.kick` | старт триала (бот), `access.recompute`; NOTIFY у `channel.invite` | §7.4: под блокировкой строки `users` — ссылка и сообщение `invite` / отзыв открытых ссылок и unban; повторы 30 с – 1 ч, ≈4 ч |
+| `channel.invite` / `channel.kick` | старт триала (бот), `access.recompute`, оплата (`applyPayment`, с `b6_payment_id`); NOTIFY у `channel.invite` | §7.4: под блокировкой строки `users` — ссылка и сообщение `invite` (при оплате — B6 со ссылкой внутри) / отзыв открытых ссылок и unban; повторы 30 с – 1 ч, ≈4 ч |
 | `channel.revoke` | `chat_member`: вход по ссылке бота (бот), NOTIFY | отметка входа и `revokeChatInviteLink` (§7.4) |
 | `stars.reconcile` | раз в сутки | `getStarTransactions` |
 | `fx.fetch` | каждый час | курс KZT |
@@ -1360,12 +1370,12 @@ apps/
   admin/     Refine v5 · antd 5 · Uppy · dnd-kit
   api/       Fastify 5 · zod 4 · Kysely (REST, вебхуки ЮKassa, /pay-редиректор, admin API)
   bot/       grammY 1.46 · runner (+sequentialize) · auto-retry (apiRoot → ретранслятор)
-  worker/    pg-boss 12 (биллинг, доступ, канал, FAQ, сверки, курс, фото, аватары, outbox)
+  worker/    pg-boss 12 (биллинг: applyPayment — транзакция и запись; доступ, канал, FAQ, сверки, курс, фото, аватары, outbox)
   web/       лендинг: тарифы, оферта, политика ПД, контакты
 packages/
   contracts/ zod DTO (+requiresAccess), коды ошибок, OpenAPI
   db/        миграции (kysely-ctl), типы (kysely-codegen), сиды
-  domain/    access_until, стейт-машина подписки, applyPayment, биллинг-правила, валюта, скидка (без знания о платформе)
+  domain/    access_until, стейт-машина подписки, правила applyPayment, биллинг-правила, валюта, скидка (без знания о платформе)
   platform/  интерфейсы PlatformAuth / MessengerBot / PaymentProvider — задел под MAX (§4.1)
   telegram/  реализация для Telegram: initData, клиент Bot API, общий лимитер отправки, HTML-шаблоны, клавиатуры, Stars
   yookassa/  клиент API v3, вебхуки, чеки — реализация PaymentProvider
@@ -1488,6 +1498,9 @@ infra/
 | 47 | ~~«Новинки» в избранных товарах: по дате публикации товара или по дате добавления в избранное~~ | **закрыто, решение заказчика 28.09.2026:** по дате добавления в избранное, последние сначала (было — по дате публикации, как в каталоге) |
 | 48 | ~~Фото пользователя в «Профиле», пока бот не загружает аватары в S3 (§5.4)~~ | **закрыто, решение заказчика 28.09.2026:** фото — какое стоит у пользователя в Telegram, хранится у нас в S3 (`avatars.fetch`, §5.4, §10); нет фото — пустая заглушка `placeholder`, без инициалов |
 | 49 | ~~FAQ: какие пункты раскрыты при открытии~~ | **закрыто, решение заказчика 28.09.2026:** все закрыты (было — первый раскрыт, как на 9306) |
+| 50 | ~~Доступ, пока идёт автосписание (период кончился, исход неизвестен)~~ | **закрыто, решение заказчика 29.09.2026:** запас на продление — доступ держится до исхода, но не дольше 24 ч после конца периода (§8.1) |
+| 51 | Цена для уже оформивших подписку после смены цены тарифа | фиксируется при оформлении (`subscriptions.price_amount`); новая — для новых подписок и повторного оформления |
+| 52 | B6 при повторном оформлении, ручной оплате и автопродлении | B6 — на первую оплату, повторное оформление и ручную оплату; на автопродление сообщения нет |
 
 ---
 

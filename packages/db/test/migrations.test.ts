@@ -84,7 +84,7 @@ describe('миграции на одноразовой БД', () => {
   }
 
   // Таблицы после всех миграций: этап 0 (users), этап 1.1 (каталог, настройки, админка),
-  // этап 3.7 (очередь удаления прежних фото профиля) и этап 4 (бот).
+  // этап 3.7 (очередь удаления прежних фото профиля), этап 4 (бот) и этап 5.1 (подписки и платежи).
   const ALL_TABLES = [
     'admin_users',
     'app_settings',
@@ -100,9 +100,13 @@ describe('миграции на одноразовой БД', () => {
     'favorite_suppliers',
     'fx_rates',
     'notifications_sent',
+    'payment_methods',
+    'payments',
     'plans',
     'product_images',
     'products',
+    'refunds',
+    'subscriptions',
     'supplier_categories',
     'supplier_contacts',
     'suppliers',

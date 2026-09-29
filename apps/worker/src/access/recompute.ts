@@ -6,6 +6,7 @@ import {
   type PgBossSender,
 } from '@tema/db';
 import { type AccessState, accessUntil } from '@tema/domain';
+import { expireLapsedSubscriptions, subscriptionGivesAccess } from '../billing/subscriptions.ts';
 import type { Logger } from '../logger.ts';
 import { lockUserAccess } from './sources.ts';
 
@@ -15,11 +16,12 @@ import { lockUserAccess } from './sources.ts';
 // - доступ закончился — B4 «предложение оплатить», один раз на каждое окончание доступа
 //   (`notifications_sent` b4 с `ref` — конец доступа), и `channel.kick` — удалить из канала;
 // - доступ появился — `channel.invite`, ссылка в канал. Триал бот начинает сам и сам ставит
-//   состояние `trial` и ссылку в той же транзакции (apps/bot), поэтому здесь это случай оплаты
-//   (этап 5) и сверки.
+//   состояние `trial` и ссылку в той же транзакции (apps/bot), оплата — `applyPayment` (B6 со
+//   ссылкой внутри, src/billing/apply-payment.ts); здесь это случай сверки и запоздалых событий.
+// Подписки, которые больше не дают доступа, — в `expired` (src/billing/subscriptions.ts).
 // Задачи канала перепроверяют доступ под блокировкой строки `users` (src/access/sources.ts).
 // Время доступа кончается само, без события: раз в 5 минут `sweepAccess` находит тех, у кого
-// в `access_state` ещё есть доступ, а по данным — уже нет.
+// в `access_state` ещё есть доступ, а по данным — уже нет, и отжившие подписки.
 
 export interface RecomputeContext {
   readonly db: Database;
@@ -43,6 +45,7 @@ export async function recomputeUserAccess(
   return ctx.db.transaction().execute(async (trx) => {
     const locked = await lockUserAccess(trx, userId, now);
     if (locked === undefined) return null;
+    await expireLapsedSubscriptions(trx, locked.sources.subscriptions, now);
     const { access, accessState, sources } = locked;
     if (access.state === accessState) return null;
     await trx
@@ -83,20 +86,39 @@ export async function recomputeUserAccess(
 export const SWEEP_BATCH = 500;
 
 /**
- * Доступ, который кончился по времени: в `access_state` он ещё есть, а триал уже прошёл.
- * Этап 5 добавит сюда оплаченные периоды (`subscriptions`).
+ * Доступ, который кончился по времени: в `access_state` он ещё есть, а триал прошёл и ни одна
+ * подписка его не даёт; и живые подписки, которые доступа уже не дают (перейдут в `expired`).
  */
 export async function sweepAccess(ctx: RecomputeContext): Promise<{ readonly changed: number }> {
-  const due = await ctx.db
-    .selectFrom('users')
-    .select('id')
-    .where('access_state', '<>', 'inactive')
-    .where((eb) => eb.or([eb('trial_ends_at', 'is', null), eb('trial_ends_at', '<=', ctx.now())]))
-    .orderBy('trial_ends_at')
+  const now = ctx.now();
+  const ended = await ctx.db
+    .selectFrom('users as u')
+    .select('u.id')
+    .where('u.access_state', '<>', 'inactive')
+    .where((eb) => eb.or([eb('u.trial_ends_at', 'is', null), eb('u.trial_ends_at', '<=', now)]))
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('subscriptions as s')
+            .select('s.id')
+            .whereRef('s.user_id', '=', 'u.id')
+            .where(subscriptionGivesAccess('s', now)),
+        ),
+      ),
+    )
+    .orderBy('u.trial_ends_at')
+    .limit(SWEEP_BATCH)
+    .execute();
+  const lapsed = await ctx.db
+    .selectFrom('subscriptions as s')
+    .select('s.user_id as id')
+    .distinct()
+    .where('s.status', 'in', ['active', 'past_due'])
+    .where(({ not }) => not(subscriptionGivesAccess('s', now)))
     .limit(SWEEP_BATCH)
     .execute();
   let changed = 0;
-  for (const { id } of due) {
+  for (const id of new Set([...ended, ...lapsed].map((row) => row.id))) {
     if ((await recomputeUserAccess(ctx, id)) !== null) changed += 1;
   }
   return { changed };

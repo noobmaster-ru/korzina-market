@@ -53,15 +53,17 @@ function ctx(): OutboxContext {
   };
 }
 
+type Kind = 'b1' | 'b3' | 'b4' | 'b6' | 'invite';
+
 /** Строка уведомления, как её ставит `enqueueOutbox`. */
-async function queueNotification(user: TestUser, kind: 'b1' | 'b3' | 'b4' | 'invite', ref: string) {
+async function queueNotification(user: TestUser, kind: Kind, ref: string) {
   await testDb.db
     .insertInto('notifications_sent')
     .values({ user_id: user.userId, kind, ref })
     .execute();
 }
 
-async function notification(user: TestUser, kind: 'b1' | 'b3' | 'b4' | 'invite', ref: string) {
+async function notification(user: TestUser, kind: Kind, ref: string) {
   return testDb.db
     .selectFrom('notifications_sent')
     .select(['sent_at', 'failure'])
@@ -168,6 +170,102 @@ describe('виды сообщений', () => {
     );
     expect(bot.calls[1]?.payload.text).toBe(BOT_TEXTS['b2.inactive'].default);
     expect(bot.calls[1]?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
+  });
+
+  it('B2 подписки: автопродление — дата списания [9291]; выключено — конец доступа; past_due — следующая попытка', async () => {
+    const plan = await testDb.db
+      .selectFrom('plans')
+      .select('id')
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow();
+    const subscribe = async (values: Record<string, unknown>) => {
+      const user = await createTestUser(testDb.db);
+      const method = await testDb.db
+        .insertInto('payment_methods')
+        .values({ user_id: user.userId, provider_pm_id: `pm-${user.userId}`, type: 'bank_card' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await testDb.db
+        .insertInto('subscriptions')
+        .values({
+          user_id: user.userId,
+          plan_id: plan.id,
+          provider: 'yookassa',
+          auto_renew: true,
+          current_period_start: new Date('2026-09-26T05:29:00Z'),
+          current_period_end: new Date('2026-10-26T05:29:00Z'),
+          next_charge_at: new Date('2026-10-26T05:29:00Z'),
+          payment_method_id: method.id,
+          price_amount: 49900,
+          price_currency: 'RUB',
+          period_days: 30,
+          ...values,
+        })
+        .execute();
+      await runOutboxDispatch(
+        ctx(),
+        { user_id: user.userId, kind: 'b2', priority: 'reply' },
+        first,
+      );
+      return String(bot.calls.at(-1)?.payload.text);
+    };
+
+    expect(await subscribe({})).toBe(
+      [
+        'Информация: Статус подписки: ✅ <b>Подписка активна</b>',
+        'Дней до окончания подписки: <b>26</b>',
+        'Дата следующего списания: <b>26.10.2026 05:29</b> UTC',
+        'Автопродление подписки: ✅ <b>Включено</b>',
+      ].join('\n'),
+    );
+    const canceled = await subscribe({ auto_renew: false, next_charge_at: null });
+    expect(canceled).toContain('Доступ открыт до: <b>26.10.2026 05:29</b> UTC');
+    expect(canceled).toContain('❌ <b>Выключено</b>');
+    const pastDue = await subscribe({
+      status: 'past_due',
+      current_period_end: new Date('2026-09-28T05:29:00Z'),
+      grace_until: new Date('2026-10-03T05:29:00Z'),
+      next_charge_at: new Date('2026-09-30T05:29:00Z'),
+    });
+    expect(pastDue).toContain('⚠️ <b>Не удалось продлить подписку</b>');
+    expect(pastDue).toContain('Дней до окончания подписки: <b>3</b>');
+    expect(pastDue).toContain('Следующая попытка списания: <b>30.09.2026 05:29</b> UTC');
+    expect(bot.calls.at(-1)?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
+  });
+
+  it('B6: ссылка внутри [9290] и отметка ссылки вместе с B6; без ссылки — свой текст', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-10-29T00:00:00Z') });
+    const link = 'https://t.me/+PaidLink1';
+    await queueNotification(user, 'b6', 'payment-1');
+    await queueNotification(user, 'invite', link);
+    await runOutboxDispatch(
+      ctx(),
+      {
+        user_id: user.userId,
+        kind: 'b6',
+        priority: 'transactional',
+        notification: { kind: 'b6', ref: 'payment-1' },
+        covers: [{ kind: 'invite', ref: link }],
+        invite_link: link,
+      },
+      first,
+    );
+    const text = String(bot.calls[0]?.payload.text);
+    expect(text.startsWith('✅ <b>ОПЛАТА ПРОИЗВЕДЕНА УСПЕШНО</b>')).toBe(true);
+    expect(text).toContain(`<b>${link}</b>`);
+    expect(text).toContain('Поддержка — @noobmaster_rus');
+    expect(bot.calls[0]?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
+    expect((await notification(user, 'b6', 'payment-1')).sent_at).toEqual(NOW);
+    expect((await notification(user, 'invite', link)).sent_at).toEqual(NOW);
+
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: user.userId, kind: 'b6', priority: 'transactional' },
+      first,
+    );
+    expect(bot.calls[1]?.payload.text).toBe(
+      BOT_TEXTS['b6.no_link'].default.replace('{SUPPORT}', '@noobmaster_rus'),
+    );
   });
 
   it('B4: цена тарифа, числа каталога, кнопки оплаты — по флагам, в шторку Mini App', async () => {

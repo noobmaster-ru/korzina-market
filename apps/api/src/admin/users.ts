@@ -5,7 +5,7 @@ import {
   adminUserGetRoute,
   adminUserListRoute,
 } from '@tema/contracts';
-import type { Database } from '@tema/db';
+import { type Database, loadSubscriptionSources, type SubscriptionSource } from '@tema/db';
 import { resolveAccess } from '@tema/domain';
 import { sql } from 'kysely';
 import { ApiError } from '../errors.ts';
@@ -15,7 +15,8 @@ import { adminPageWindow, iso, isoOrNull, orderClause, prefixPattern } from './l
 // Пользователи и журнал (PLAN §11): только чтение, только роль admin [уточнить].
 // Поиск — по Telegram id или username. Доступ считается `resolveAccess` на момент запроса
 // (тот же источник истины, что у API и бота, §8.1), а не берётся из кэша `users.access_state`.
-// Платежи и согласия появятся на этапе 5, ручные действия (продлить, вернуть) — там же.
+// Доступ — с подписками (этап 5.1); платежи и согласия, ручные действия (продлить, вернуть) —
+// этап 5.2.
 
 /** Telegram id: только цифры (username в Telegram с цифры не начинается). */
 const TELEGRAM_ID = /^\d{1,19}$/;
@@ -81,9 +82,8 @@ interface UserRow {
   readonly bot_blocked_at: Date | null;
 }
 
-function userDto(row: UserRow, now: Date): AdminUser {
-  // Этап 5 добавит подписки: `resolveAccess({trialEndsAt, subscriptions}, now)`.
-  const access = resolveAccess({ trialEndsAt: row.trial_ends_at }, now);
+function userDto(row: UserRow, subscriptions: readonly SubscriptionSource[], now: Date): AdminUser {
+  const access = resolveAccess({ trialEndsAt: row.trial_ends_at, subscriptions }, now);
   return {
     id: row.id,
     platform: row.platform,
@@ -141,7 +141,14 @@ export const adminUserRoutes: AdminRouteModule = (app, ctx) => {
           .execute(),
       ]);
       const at = now();
-      return { items: rows.map((row) => userDto(row, at)), total: Number(counted.total) };
+      const subscriptions = await loadSubscriptionSources(
+        db,
+        rows.map((row) => row.id),
+      );
+      return {
+        items: rows.map((row) => userDto(row, subscriptions.get(row.id) ?? [], at)),
+        total: Number(counted.total),
+      };
     },
   });
 
@@ -155,7 +162,8 @@ export const adminUserRoutes: AdminRouteModule = (app, ctx) => {
       if (row === undefined) {
         throw new ApiError('not_found', `Пользователь ${request.params.id} не найден`);
       }
-      return userDto(row, now());
+      const subscriptions = await loadSubscriptionSources(db, [row.id]);
+      return userDto(row, subscriptions.get(row.id) ?? [], now());
     },
   });
 

@@ -12,7 +12,11 @@ import {
   kztPerRubWithMarkup,
   normalizeCatalogName,
   normalizePhoneDigits,
+  RENEWAL_GRACE_MS,
   resolveAccess,
+  subscriptionAccessEnd,
+  subscriptionLapsed,
+  subscriptionPaidUntil,
   trialEndsAt,
   validateContact,
 } from '../src/index.ts';
@@ -25,6 +29,7 @@ describe('доступ (§8.1)', () => {
     expect(resolveAccess({ trialEndsAt: null }, NOW)).toEqual({
       state: 'inactive',
       until: null,
+      endsAt: null,
       hasAccess: false,
     });
     expect(accessUntil({ trialEndsAt: null })).toBeNull();
@@ -35,6 +40,7 @@ describe('доступ (§8.1)', () => {
     expect(resolveAccess({ trialEndsAt: ends }, NOW)).toEqual({
       state: 'trial',
       until: ends,
+      endsAt: ends,
       hasAccess: true,
     });
     expect(resolveAccess({ trialEndsAt: ends }, ends).hasAccess).toBe(false);
@@ -50,11 +56,13 @@ describe('доступ (§8.1)', () => {
       subscriptions: [
         {
           status: 'expired' as const,
+          autoRenew: false,
           currentPeriodEnd: at('2027-01-01T00:00:00Z'),
           graceUntil: null,
         },
         {
           status: 'active' as const,
+          autoRenew: false,
           currentPeriodEnd: at('2026-10-20T00:00:00Z'),
           graceUntil: at('2026-12-01T00:00:00Z'),
         },
@@ -71,6 +79,7 @@ describe('доступ (§8.1)', () => {
       subscriptions: [
         {
           status: 'past_due' as const,
+          autoRenew: false,
           currentPeriodEnd: at('2026-09-26T00:00:00Z'),
           graceUntil: at('2026-10-01T00:00:00Z'),
         },
@@ -79,6 +88,7 @@ describe('доступ (§8.1)', () => {
     expect(resolveAccess(sources, NOW)).toEqual({
       state: 'past_due',
       until: at('2026-10-01T00:00:00Z'),
+      endsAt: at('2026-10-01T00:00:00Z'),
       hasAccess: true,
     });
   });
@@ -89,6 +99,7 @@ describe('доступ (§8.1)', () => {
       subscriptions: [
         {
           status: 'active' as const,
+          autoRenew: false,
           currentPeriodEnd: at('2026-10-27T00:00:00Z'),
           graceUntil: null,
         },
@@ -97,8 +108,66 @@ describe('доступ (§8.1)', () => {
     expect(resolveAccess(sources, NOW)).toEqual({
       state: 'paid',
       until: at('2026-10-27T00:00:00Z'),
+      endsAt: at('2026-10-27T00:00:00Z'),
       hasAccess: true,
     });
+  });
+
+  it('запас на продление 24 ч: доступ у активной подписки с автопродлением после конца периода', () => {
+    const end = at('2026-09-27T11:00:00Z');
+    const subscription = {
+      status: 'active' as const,
+      autoRenew: true,
+      currentPeriodEnd: end,
+      graceUntil: null,
+    };
+    const renewing = { trialEndsAt: null, subscriptions: [subscription] };
+    // Период кончился час назад, списание ещё идёт: доступ есть, «до» — конец периода, а
+    // кончится доступ через сутки после него.
+    expect(resolveAccess(renewing, NOW)).toEqual({
+      state: 'paid',
+      until: end,
+      endsAt: new Date(end.getTime() + RENEWAL_GRACE_MS),
+      hasAccess: true,
+    });
+    expect(accessUntil(renewing)).toEqual(end);
+    expect(RENEWAL_GRACE_MS).toBe(24 * 60 * 60 * 1000);
+    // Сутки после конца периода — всё.
+    const dayLater = new Date(end.getTime() + RENEWAL_GRACE_MS);
+    expect(resolveAccess(renewing, dayLater)).toEqual({
+      state: 'inactive',
+      until: null,
+      endsAt: null,
+      hasAccess: false,
+    });
+    // Без автопродления запаса нет.
+    const canceled = {
+      trialEndsAt: null,
+      subscriptions: [{ ...subscription, autoRenew: false }],
+    };
+    expect(resolveAccess(canceled, NOW).hasAccess).toBe(false);
+  });
+
+  it('subscriptionLapsed: период, запас и grace прошли; истёкшая — всегда', () => {
+    const base = {
+      status: 'active' as const,
+      autoRenew: false,
+      currentPeriodEnd: at('2026-09-27T12:00:00Z'),
+      graceUntil: null,
+    };
+    expect(subscriptionLapsed(base, NOW)).toBe(true);
+    expect(subscriptionLapsed({ ...base, autoRenew: true }, NOW)).toBe(false);
+    expect(
+      subscriptionLapsed(
+        { ...base, status: 'past_due', graceUntil: at('2026-09-28T00:00:00Z') },
+        NOW,
+      ),
+    ).toBe(false);
+    expect(subscriptionLapsed({ ...base, status: 'expired' }, at('2026-01-01T00:00:00Z'))).toBe(
+      true,
+    );
+    expect(subscriptionAccessEnd({ ...base, autoRenew: true })).toEqual(at('2026-09-28T12:00:00Z'));
+    expect(subscriptionPaidUntil({ ...base, autoRenew: true })).toEqual(base.currentPeriodEnd);
   });
 
   it('daysLeft — floor [9291], trialEndsAt — +N суток', () => {

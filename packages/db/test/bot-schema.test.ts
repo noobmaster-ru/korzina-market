@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { NOTIFICATION_KINDS } from '../src/enums.ts';
 import type { Database } from '../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
@@ -36,7 +37,7 @@ describe('bot_texts', () => {
 });
 
 describe('bot_assets', () => {
-  it('миграция создаёт слоты B1, B3 и B4 без картинок', async () => {
+  it('миграции создают слоты B1, B3, B4 и B6 без картинок', async () => {
     expect(
       await db
         .selectFrom('bot_assets')
@@ -47,6 +48,7 @@ describe('bot_assets', () => {
       { key: 'b1', s3_key: null, telegram_file_id: null },
       { key: 'b3', s3_key: null, telegram_file_id: null },
       { key: 'b4', s3_key: null, telegram_file_id: null },
+      { key: 'b6', s3_key: null, telegram_file_id: null },
     ]);
   });
 
@@ -109,10 +111,7 @@ describe('notifications_sent', () => {
       .executeTakeFirstOrThrow();
     await db
       .insertInto('notifications_sent')
-      .values([
-        { user_id: user.id, kind: 'b1', ref: 'trial' },
-        { user_id: user.id, kind: 'invite', ref: 'https://t.me/+abc' },
-      ])
+      .values(NOTIFICATION_KINDS.map((kind) => ({ user_id: user.id, kind, ref: 'trial' })))
       .execute();
     await expect(
       db

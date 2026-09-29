@@ -199,6 +199,7 @@ describe('channel.invite', () => {
       inviteLink: first.status === 'invited' ? first.inviteLink : '',
       created: false,
       queued: false,
+      b6: false,
     });
     expect(channel.calls.filter((call) => call.method === 'createInvite')).toHaveLength(1);
     expect(sent).toHaveLength(1);
@@ -256,6 +257,121 @@ describe('channel.invite', () => {
         .where('user_id', '=', user.userId)
         .execute(),
     ).toEqual([]);
+  });
+});
+
+describe('channel.invite с B6 (оплата, этап 5.1)', () => {
+  async function notificationsOf(userId: string) {
+    return testDb.db
+      .selectFrom('notifications_sent')
+      .select(['kind', 'ref'])
+      .where('user_id', '=', userId)
+      .orderBy('kind')
+      .execute();
+  }
+
+  it('в канале нет — ссылка внутри B6 [9290], отдельного invite нет; повтор — без второго B6', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: ACTIVE });
+    const paymentId = randomUUID();
+    const channel = fakeChannel();
+    const job = { user_id: user.userId, b6_payment_id: paymentId };
+    const outcome = await runChannelInvite(contextWith(channel), job);
+    expect(outcome).toMatchObject({ status: 'invited', created: true, queued: true, b6: true });
+    const link = outcome.status === 'invited' ? outcome.inviteLink : '';
+    expect(sent).toEqual([
+      {
+        name: JOB_QUEUES.outboxDispatch,
+        data: {
+          user_id: user.userId,
+          kind: 'b6',
+          priority: 'transactional',
+          notification: { kind: 'b6', ref: paymentId },
+          invite_link: link,
+          covers: [{ kind: 'invite', ref: link }],
+        },
+      },
+    ]);
+    expect(await notificationsOf(user.userId)).toEqual([
+      { kind: 'b6', ref: paymentId },
+      { kind: 'invite', ref: link },
+    ]);
+
+    // Повтор той же задачи — та же ссылка, B6 не ставится снова.
+    expect(await runChannelInvite(contextWith(channel), job)).toEqual({
+      status: 'invited',
+      inviteLink: link,
+      created: false,
+      queued: false,
+      b6: true,
+    });
+    // Обычная выдача ссылки после этого — тоже без второго сообщения.
+    expect(await runChannelInvite(contextWith(channel), { user_id: user.userId })).toMatchObject({
+      status: 'invited',
+      inviteLink: link,
+      queued: false,
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('уже в канале — B6 без ссылки', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: ACTIVE });
+    const paymentId = randomUUID();
+    const channel = fakeChannel();
+    channel.members.add(user.chatId);
+    expect(
+      await runChannelInvite(contextWith(channel), {
+        user_id: user.userId,
+        b6_payment_id: paymentId,
+      }),
+    ).toEqual({ status: 'announced', reason: 'already_member', queued: true });
+    expect(sent).toEqual([
+      {
+        name: JOB_QUEUES.outboxDispatch,
+        data: {
+          user_id: user.userId,
+          kind: 'b6',
+          priority: 'transactional',
+          notification: { kind: 'b6', ref: paymentId },
+        },
+      },
+    ]);
+    expect(channel.calls.map((call) => call.method)).toEqual(['isChatMember']);
+  });
+
+  it('Telegram не ответил — B6 без ссылки сразу, ссылка — отдельной задачей с повторами', async () => {
+    for (const method of ['isChatMember', 'createInvite'] as const) {
+      sent.length = 0;
+      const user = await createTestUser(testDb.db, { trialEndsAt: ACTIVE });
+      const paymentId = randomUUID();
+      const channel = fakeChannel();
+      channel.failNext(method, new Error('relay timeout'));
+      expect(
+        await runChannelInvite(contextWith(channel), {
+          user_id: user.userId,
+          b6_payment_id: paymentId,
+        }),
+        method,
+      ).toEqual({ status: 'announced', reason: 'channel_unavailable', queued: true });
+      expect(sent.map((job) => [job.name, job.data.kind ?? null])).toEqual([
+        [JOB_QUEUES.outboxDispatch, 'b6'],
+        [JOB_QUEUES.channelInvite, null],
+      ]);
+      expect(sent[1]?.data).toEqual({ user_id: user.userId });
+      expect(await invitesOf(user.userId)).toEqual([]);
+    }
+  });
+
+  it('доступа уже нет (платёж вернули) — ни ссылки, ни B6', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: EXPIRED });
+    const channel = fakeChannel();
+    expect(
+      await runChannelInvite(contextWith(channel), {
+        user_id: user.userId,
+        b6_payment_id: randomUUID(),
+      }),
+    ).toEqual({ status: 'skipped', reason: 'no_access' });
+    expect(sent).toEqual([]);
+    expect(channel.calls).toEqual([]);
   });
 });
 

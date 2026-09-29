@@ -153,6 +153,41 @@ describe('start', () => {
   });
 });
 
+describe('start: подписка (этап 5.1)', () => {
+  it('триал кончился, а подписка оплачена — /start отвечает B2, не B4', async () => {
+    nextId += 1;
+    now = NOW;
+    await actions.start(profile(nextId));
+    const userId = await userIdOf(nextId);
+    const plan = await testDb.db
+      .selectFrom('plans')
+      .select('id')
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow();
+    await testDb.db
+      .insertInto('subscriptions')
+      .values({
+        user_id: userId,
+        plan_id: plan.id,
+        provider: 'stars',
+        auto_renew: true,
+        current_period_start: new Date('2026-10-29T10:00:00Z'),
+        current_period_end: new Date('2026-11-28T10:00:00Z'),
+        price_amount: 299,
+        price_currency: 'XTR',
+        period_days: 30,
+      })
+      .execute();
+    now = new Date('2026-11-01T10:00:00Z');
+    await actions.start(profile(nextId));
+    expect((await outboxOf(userId)).at(-1)).toEqual({
+      kind: 'b2',
+      priority: 'reply',
+      notification: undefined,
+    });
+  });
+});
+
 describe('reply', () => {
   it('кнопки и команды: ответ в outbox на каждое нажатие; триал не начинается', async () => {
     nextId += 1;

@@ -285,6 +285,36 @@ describe('пользователи', () => {
     // Подстрока не с начала — не находит (поиск по началу username).
     expect((await call<Page>('GET', 'users?q=lover')).total).toBe(0);
 
+    // Оплаченная подписка — доступ `paid` и в списке, и в карточке (этап 5.1).
+    const plan = await t.db
+      .selectFrom('plans')
+      .select('id')
+      .where('is_active', '=', true)
+      .executeTakeFirstOrThrow();
+    const periodEnd = new Date(t.clock.now.getTime() + 20 * 86_400_000);
+    await t.db
+      .insertInto('subscriptions')
+      .values({
+        user_id: expired,
+        plan_id: plan.id,
+        provider: 'stars',
+        auto_renew: false,
+        current_period_start: new Date(t.clock.now.getTime() - 10 * 86_400_000),
+        current_period_end: periodEnd,
+        price_amount: 299,
+        price_currency: 'XTR',
+        period_days: 30,
+      })
+      .execute();
+    const paidPage = await call<Page>('GET', 'users?q=shopper');
+    expect(paidPage.items[0]).toMatchObject({
+      access_state: 'paid',
+      access_until: periodEnd.toISOString(),
+    });
+    expect(await call<AdminUser>('GET', `users/${expired}`)).toMatchObject({
+      access_state: 'paid',
+    });
+
     const one = await call<AdminUser>('GET', `users/${never}`);
     expect(one).toMatchObject({
       access_state: 'inactive',

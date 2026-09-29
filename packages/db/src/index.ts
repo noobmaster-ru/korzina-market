@@ -1,3 +1,10 @@
+export {
+  type LoadAccessSourcesOptions,
+  loadAccessSources,
+  loadSubscriptionSources,
+  type SubscriptionSource,
+  type UserAccessSources,
+} from './access.ts';
 export { type CreateDbOptions, createDb, type Database } from './client.ts';
 export { DEV_TELEGRAM_USER, seedDevUser } from './dev-user.ts';
 export {
@@ -19,10 +26,26 @@ export {
   type ImageStatus,
   NOTIFICATION_KINDS,
   type NotificationKind,
+  PAYMENT_CURRENCIES,
+  PAYMENT_KINDS,
+  PAYMENT_METHOD_STATUSES,
+  PAYMENT_PROVIDERS,
+  PAYMENT_STATUSES,
+  type PaymentCurrency,
+  type PaymentKind,
+  type PaymentMethodStatus,
+  type PaymentProvider,
+  type PaymentStatus,
   PLATFORMS,
   type Platform,
   PRODUCT_STATUSES,
   type ProductStatus,
+  REFUND_REASONS,
+  REFUND_STATUSES,
+  type RefundReason,
+  type RefundStatus,
+  SUBSCRIPTION_STATUSES,
+  type SubscriptionStatus,
   TILE_TARGET_TYPES,
   type TileTargetType,
 } from './enums.ts';

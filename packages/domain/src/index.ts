@@ -7,9 +7,13 @@ export {
   accessUntil,
   daysLeft,
   hasAccess,
+  RENEWAL_GRACE_MS,
   resolveAccess,
   type SubscriptionAccessSource,
   type SubscriptionStatus,
+  subscriptionAccessEnd,
+  subscriptionLapsed,
+  subscriptionPaidUntil,
   trialEndsAt,
 } from './access.ts';
 export {
@@ -34,3 +38,20 @@ export {
   kztPerRubFromCbr,
   kztPerRubWithMarkup,
 } from './money.ts';
+export {
+  addDays,
+  type BillingProvider,
+  type BillingSources,
+  type BillingStatus,
+  type BillingSubscription,
+  billingStatus,
+  type DuplicatePolicy,
+  decideSucceededPayment,
+  PaymentDataError,
+  type PaymentDecision,
+  type PaymentDecisionInput,
+  type PaymentKind,
+  periodEndAfterRefund,
+  type SubscriptionFacts,
+  type SucceededPayment,
+} from './subscription.ts';

@@ -3,6 +3,7 @@ import {
   enqueueOutbox,
   JOB_QUEUES,
   kyselyJobExecutor,
+  loadAccessSources,
   type OutboxKind,
   type PgBossSender,
 } from '@tema/db';
@@ -74,14 +75,10 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
       const trial = await startTrialIfNew({ db, boss, now: () => now }, user.userId);
       // B1 поставил старт триала в своей транзакции.
       if (trial.started) return;
-      const row = await db
-        .selectFrom('users')
-        .select('trial_ends_at')
-        .where('id', '=', user.userId)
-        .executeTakeFirstOrThrow();
-      // Подписки добавит этап 5.1 (B2 оплаченной подписки, кнопки оплаты при auto_renew).
-      const access = resolveAccess({ trialEndsAt: row.trial_ends_at }, now);
-      await enqueueReply(user.userId, access.hasAccess ? 'b2' : 'b4');
+      // Доступ — триал и подписки, тот же запрос, что у API и worker (§8.1).
+      const sources = await loadAccessSources(db, user.userId);
+      const access = sources === undefined ? undefined : resolveAccess(sources, now);
+      await enqueueReply(user.userId, access?.hasAccess === true ? 'b2' : 'b4');
     },
 
     async reply(profile, reply) {

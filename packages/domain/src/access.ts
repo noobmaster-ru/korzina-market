@@ -15,15 +15,27 @@ export type AccessState = 'inactive' | 'trial' | 'paid' | 'past_due';
 export type SubscriptionStatus = 'active' | 'past_due' | 'expired';
 
 /**
- * Подписка как источник доступа. Появится на этапе 5.1 (`subscriptions`, §9); до этого
- * вызывающий код передаёт пустой список.
+ * Подписка как источник доступа (`subscriptions`, §9; этап 5.1). Живые подписки читает
+ * `loadAccessSources` (@tema/db) — поля совпадают по форме.
  */
 export interface SubscriptionAccessSource {
   readonly status: SubscriptionStatus;
+  readonly autoRenew: boolean;
   readonly currentPeriodEnd: Date;
   /** Только для `past_due`: доступ до последней попытки списания (§8.3, §19 п. 6). */
   readonly graceUntil: Date | null;
 }
+
+/**
+ * Запас на продление (решение заказчика 29.09.2026, §8.1): у активной подписки с
+ * автопродлением доступ держится после конца периода, пока ждём исход списания — ЮKassa
+ * списывает `billing.charge_due` раз в 10 минут, Stars — Telegram, и апдейт приходит не сразу.
+ * Без запаса обход `access.recompute` (раз в 5 минут) успевал бы раньше: B4 и удаление из
+ * канала каждый месяц, через минуты — новая ссылка. Отказ заканчивает доступ сразу: жёсткий —
+ * подписка `expired`, мягкий — `past_due` со своим grace (§19 п. 6), Stars `failed` — `expired`.
+ * На экранах и в B2 даты и «Осталось» — по концу периода, без запаса.
+ */
+export const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
 
 export interface AccessSources {
   /** `users.trial_ends_at`; NULL — триал не начинался (/start не было). */
@@ -34,8 +46,16 @@ export interface AccessSources {
 
 export interface Access {
   readonly state: AccessState;
-  /** Конец доступа; `null`, когда доступа нет (на экране — «Нет активного периода», 9327). */
+  /**
+   * Конец доступа для показа (`accessUntil`); `null`, когда доступа нет (на экране — «Нет
+   * активного периода», 9327). В запасе на продление — уже в прошлом, а доступ есть.
+   */
   readonly until: Date | null;
+  /**
+   * Когда доступ закончится на самом деле: как `until`, а у подписки с автопродлением — с запасом
+   * на продление. Для проверки по часам (Mini App); `null` — доступа нет.
+   */
+  readonly endsAt: Date | null;
   readonly hasAccess: boolean;
 }
 
@@ -45,8 +65,11 @@ function laterOf(a: Date | null, b: Date | null): Date | null {
   return b.getTime() > a.getTime() ? b : a;
 }
 
-/** Конец доступа по одной подписке: период, а для `past_due` — ещё и grace. */
-function subscriptionEnd(subscription: SubscriptionAccessSource): Date | null {
+/**
+ * Оплаченный конец доступа по подписке — для показа: период, у `past_due` — ещё и grace.
+ * `null` — подписка истекла.
+ */
+export function subscriptionPaidUntil(subscription: SubscriptionAccessSource): Date | null {
   switch (subscription.status) {
     case 'active':
       return subscription.currentPeriodEnd;
@@ -58,42 +81,66 @@ function subscriptionEnd(subscription: SubscriptionAccessSource): Date | null {
 }
 
 /**
- * `access_until = max(trial_ends_at, current_period_end (+ grace только для past_due))` (§8.1).
- * `null` — источников доступа нет. Результат может быть в прошлом: доступ закончился.
+ * Когда подписка перестаёт давать доступ: оплаченный конец, а у активной с автопродлением —
+ * ещё и запас на продление (`RENEWAL_GRACE_MS`).
+ */
+export function subscriptionAccessEnd(subscription: SubscriptionAccessSource): Date | null {
+  const paidUntil = subscriptionPaidUntil(subscription);
+  if (paidUntil === null) return null;
+  if (subscription.status === 'active' && subscription.autoRenew) {
+    return new Date(paidUntil.getTime() + RENEWAL_GRACE_MS);
+  }
+  return paidUntil;
+}
+
+/**
+ * Подписка больше не даёт доступа, хотя ещё `active`/`past_due`: период прошёл, запас и grace —
+ * тоже. Такую подписку access.recompute переводит в `expired`.
+ */
+export function subscriptionLapsed(subscription: SubscriptionAccessSource, now: Date): boolean {
+  const end = subscriptionAccessEnd(subscription);
+  return end === null || end.getTime() <= now.getTime();
+}
+
+/**
+ * `access_until = max(trial_ends_at, current_period_end (+ grace только для past_due))` (§8.1) —
+ * конец доступа для показа и ключ B4 «доступ закончился». `null` — источников доступа нет.
+ * Результат может быть в прошлом: доступ закончился или идёт запас на продление.
  */
 export function accessUntil(sources: AccessSources): Date | null {
   let until = sources.trialEndsAt;
   for (const subscription of sources.subscriptions ?? []) {
-    until = laterOf(until, subscriptionEnd(subscription));
+    until = laterOf(until, subscriptionPaidUntil(subscription));
   }
   return until;
 }
 
 /**
- * Доступ на момент `now`. Подписка важнее триала: если оплата прошла во время триала,
- * период начинается сразу, а остаток триала сгорает (§8.1) — состояние `paid`/`past_due`.
- * `until` — общий конец доступа по всем источникам.
+ * Доступ на момент `now`: по `accessUntil`, а у подписки с автопродлением — с запасом на
+ * продление. Подписка важнее триала: если оплата прошла во время триала, период начинается
+ * сразу, а остаток триала сгорает (§8.1) — состояние `paid`/`past_due`.
  */
 export function resolveAccess(sources: AccessSources, now: Date): Access {
   const nowMs = now.getTime();
-  const until = accessUntil(sources);
-  if (until === null || until.getTime() <= nowMs) {
-    return { state: 'inactive', until: null, hasAccess: false };
-  }
-
   let covering: SubscriptionAccessSource | null = null;
   let coveringEnd = 0;
   for (const subscription of sources.subscriptions ?? []) {
-    const end = subscriptionEnd(subscription)?.getTime() ?? 0;
+    const end = subscriptionAccessEnd(subscription)?.getTime() ?? 0;
     if (end > nowMs && end > coveringEnd) {
       covering = subscription;
       coveringEnd = end;
     }
   }
+  const trialEnd = sources.trialEndsAt?.getTime() ?? 0;
+  const endsAtMs = Math.max(coveringEnd, trialEnd);
+  if (endsAtMs <= nowMs) return { state: 'inactive', until: null, endsAt: null, hasAccess: false };
+  const until = accessUntil(sources);
+  const endsAt = new Date(endsAtMs);
   if (covering !== null) {
-    return { state: covering.status === 'past_due' ? 'past_due' : 'paid', until, hasAccess: true };
+    const state = covering.status === 'past_due' ? 'past_due' : 'paid';
+    return { state, until, endsAt, hasAccess: true };
   }
-  return { state: 'trial', until, hasAccess: true };
+  return { state: 'trial', until, endsAt, hasAccess: true };
 }
 
 /** Удобная форма для проверки paywall (§6.2): есть ли доступ прямо сейчас. */

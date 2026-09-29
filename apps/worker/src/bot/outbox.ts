@@ -1,4 +1,4 @@
-import { type Database, OUTBOX_KINDS, type OutboxDispatchJob } from '@tema/db';
+import { type Database, NOTIFICATION_KINDS, OUTBOX_KINDS, type OutboxDispatchJob } from '@tema/db';
 import type { MediaSource, OutgoingMessage, SendResult } from '@tema/platform';
 import type { S3Client } from '@tema/storage/s3';
 import type { BotBannerKey, SendLimiter } from '@tema/telegram';
@@ -10,11 +10,12 @@ import { renderOutboxMessage } from './render.ts';
 import { loadBotTexts } from './texts.ts';
 
 // outbox.dispatch (PLAN §7.2, §7.3, §10; этап 4.6): все сообщения бота отправляет worker
-// (решение заказчика 29.09.2026) — ответы на апдейты, B1, B3, B4, ссылка в канал.
+// (решение заказчика 29.09.2026) — ответы на апдейты, B1, B3, B4, B6, ссылка в канал.
 //
 // - Уведомления с учётом (`notifications_sent`): перед отправкой проверяем, что строку ещё не
 //   отметили, после — `sent_at` или `failure`. Повтор задачи (worker упал после отправки, но до
-//   отметки) может дать дубль — вероятность мала, зато сообщение не теряется.
+//   отметки) может дать дубль — вероятность мала, зато сообщение не теряется. Уведомления,
+//   которые сообщение закрывает попутно (`covers`: ссылка внутри B6), отмечаются вместе с ним.
 // - Бот заблокирован (403) — `user_identities.bot_blocked_at`, уведомление не шлём и не повторяем;
 //   ответы на апдейты шлём всё равно: раз пользователь пишет боту, он его разблокировал.
 // - Баннер — по `file_id` Telegram, если он получен для текущей картинки; иначе загружаем из S3
@@ -22,13 +23,14 @@ import { loadBotTexts } from './texts.ts';
 // - Лимитер (§7.3) — общий с другими процессами: ответы не ждут, отложенные уступают
 //   транзакционным. Ждать дольше `maxWaitMs` — исключение, задачу повторит pg-boss.
 
+const notificationSchema = z.object({ kind: z.enum(NOTIFICATION_KINDS), ref: z.string().min(1) });
+
 const jobSchema = z.object({
   user_id: z.uuid(),
   kind: z.enum(OUTBOX_KINDS),
   priority: z.enum(['reply', 'transactional', 'background']),
-  notification: z
-    .object({ kind: z.enum(['b1', 'b3', 'b4', 'invite']), ref: z.string().min(1) })
-    .optional(),
+  notification: notificationSchema.optional(),
+  covers: z.array(notificationSchema).optional(),
   invite_link: z.url().optional(),
 });
 
@@ -74,6 +76,7 @@ async function markNotification(
   outcome: { readonly sentAt: Date } | { readonly failure: string },
 ): Promise<void> {
   if (job.notification === undefined) return;
+  const marked = [job.notification, ...(job.covers ?? [])];
   await db
     .updateTable('notifications_sent')
     .set(
@@ -82,8 +85,9 @@ async function markNotification(
         : { failure: outcome.failure.slice(0, 500) },
     )
     .where('user_id', '=', job.user_id)
-    .where('kind', '=', job.notification.kind)
-    .where('ref', '=', job.notification.ref)
+    .where((eb) =>
+      eb.or(marked.map(({ kind, ref }) => eb.and([eb('kind', '=', kind), eb('ref', '=', ref)]))),
+    )
     .where('sent_at', 'is', null)
     .where('failure', 'is', null)
     .execute();

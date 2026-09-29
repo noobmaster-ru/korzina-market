@@ -153,7 +153,7 @@ describe('тексты бота', () => {
 });
 
 describe('баннеры бота', () => {
-  it('три слота из миграции: B1 и B4 — 1:1, B3 — 16:9, картинок нет', async () => {
+  it('слоты из миграций: B1, B4 и B6 — 1:1, B3 — 16:9, картинок нет', async () => {
     const { items } = await call<{ items: AdminBotBanner[] }>('GET', 'bot/banners');
     expect(
       items.map(({ key, aspect, image, image_pending }) => ({ key, aspect, image, image_pending })),
@@ -161,6 +161,7 @@ describe('баннеры бота', () => {
       { key: 'b1', aspect: '1:1', image: null, image_pending: false },
       { key: 'b3', aspect: '16:9', image: null, image_pending: false },
       { key: 'b4', aspect: '1:1', image: null, image_pending: false },
+      { key: 'b6', aspect: '1:1', image: null, image_pending: false },
     ]);
   });
 
@@ -216,7 +217,7 @@ describe('баннеры бота', () => {
   });
 
   it('неизвестный слот — 404, ключ не из uploads/ — 400', async () => {
-    const missing = await t.request('PUT', api('bot/banners/b6/image'), {
+    const missing = await t.request('PUT', api('bot/banners/b9/image'), {
       cookie,
       body: { upload_key: 'uploads/x.jpg' },
     });
