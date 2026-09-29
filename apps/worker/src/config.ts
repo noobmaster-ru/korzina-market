@@ -60,8 +60,19 @@ const envSchema = z
     // Описание, команды и кнопку меню пишет только worker с BOT_PROFILE_SYNC=true (compose
     // staging и прод): локальный worker с токеном staging-бота не должен менять его профиль.
     BOT_PROFILE_SYNC: optional(z.enum(['true', 'false'])),
-    // URL Mini App для кнопки меню, с `?v=<build>` против залипания старой версии (§5.2).
+    // URL Mini App для кнопки меню и кнопок сообщений, с `?v=<build>` против залипания старой
+    // версии (§5.2).
     MINIAPP_URL: optional(z.url({ protocol: /^https$/, error: 'нужен https:// URL Mini App' })),
+
+    // ─── outbox.dispatch (§7.2, §7.3): сообщения бота ───
+    // Общий лимитер отправки — в Valkey; ссылки на оферту и политику ПД — на лендинге домена.
+    VALKEY_URL: optional(z.url({ protocol: /^rediss?$/ })),
+    APP_DOMAIN: optional(
+      // Без схемы и пути; в dev — `localhost` (.env.example).
+      z.string().regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i, {
+        error: 'ожидается домен, например seller-watcher.ru',
+      }),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.S3_BUCKET !== undefined) {
@@ -114,6 +125,18 @@ const envSchema = z
     }
   });
 
+/**
+ * Сообщения бота (`outbox.dispatch`, `bot.faq`): лимитер в Valkey, кнопки Mini App, ссылки на
+ * документы лендинга. Отправляет их Bot API из `TelegramConfig`.
+ */
+export interface MessagingConfig {
+  readonly valkeyUrl: string;
+  /** URL Mini App с `?v=<build>` для кнопок web_app (§5.2). */
+  readonly miniAppUrl: string;
+  /** Домен лендинга: `https://<домен>/offer`, `/privacy` (решение заказчика 29.09.2026). */
+  readonly appDomain: string;
+}
+
 /** Настройки `images.process`: откуда брать загрузки и куда класть обработанные оригиналы. */
 export interface ImagesConfig {
   readonly s3: S3Config;
@@ -158,6 +181,13 @@ export interface WorkerConfig {
   images: ImagesConfig | undefined;
   /** Почему `images` нет — для предупреждения при старте. */
   imagesDisabledReason?: string;
+  /**
+   * Сообщения бота. `undefined` — не хватает BOT_TOKEN, VALKEY_URL, MINIAPP_URL или APP_DOMAIN:
+   * обработчики не регистрируются, сообщения ждут в очереди.
+   */
+  messaging?: MessagingConfig | undefined;
+  /** Почему `messaging` нет — для предупреждения при старте. */
+  messagingDisabledReason?: string;
 }
 
 /**
@@ -222,6 +252,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
       throw new Error(`Некорректное окружение apps/worker:\n✖ ${(error as Error).message}`);
     }
   }
+  const missing = [
+    ['BOT_TOKEN', telegram],
+    ['VALKEY_URL', data.VALKEY_URL],
+    ['MINIAPP_URL', data.MINIAPP_URL],
+    ['APP_DOMAIN', data.APP_DOMAIN],
+  ].flatMap(([name, value]) => (value === undefined ? [name as string] : []));
+  const messaging =
+    missing.length === 0 &&
+    data.VALKEY_URL !== undefined &&
+    data.MINIAPP_URL !== undefined &&
+    data.APP_DOMAIN !== undefined
+      ? { valkeyUrl: data.VALKEY_URL, miniAppUrl: data.MINIAPP_URL, appDomain: data.APP_DOMAIN }
+      : undefined;
   return {
     databaseUrl: data.DATABASE_URL,
     logLevel: data.LOG_LEVEL,
@@ -229,5 +272,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     telegram,
     images,
     ...(imagesDisabledReason === undefined ? {} : { imagesDisabledReason }),
+    messaging,
+    ...(messaging === undefined
+      ? { messagingDisabledReason: `не задан ${missing.join(', ')}` }
+      : {}),
   };
 }

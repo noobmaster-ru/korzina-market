@@ -4,6 +4,7 @@ import {
   createApiRootPool,
   createBotApiTransport,
 } from '@tema/telegram';
+import { createRetryTransformer } from '@tema/telegram/bot-api';
 import { Api } from 'grammy';
 import type { TelegramConfig } from './config.ts';
 import type { Logger } from './logger.ts';
@@ -35,7 +36,10 @@ export function createWorkerTelegram(config: TelegramConfig, logger: Logger): Wo
     relaySecret: config.relaySecret,
     timeoutSeconds: WORKER_API_TIMEOUT_S,
   });
-  return { api: new Api(config.botToken, transport.clientOptions), transport };
+  const api = new Api(config.botToken, transport.clientOptions);
+  // 429 и 5xx — повторы auto-retry (§7.3); сетевые ошибки не повторяем: задачу повторит pg-boss.
+  api.config.use(createRetryTransformer());
+  return { api, transport };
 }
 
 function logPoolEvent(logger: Logger, event: ApiRootPoolEvent): void {

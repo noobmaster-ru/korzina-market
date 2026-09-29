@@ -1,29 +1,9 @@
-import { autoRetry } from '@grammyjs/auto-retry';
 import type { Transformer } from 'grammy';
 import type { Update } from 'grammy/types';
 import type { Logger } from './logger.ts';
 
-/**
- * auto-retry для всех методов, кроме `getUpdates` (§3, §7.3).
- *
- * - 429: ждём `retry_after`, но не дольше 60 с. Дольше ответ пользователю уже не нужен,
- *   а обработчик держит очередь `sequentialize` своего чата.
- * - 5xx от Telegram: до 3 повторов с backoff.
- * - Сетевые ошибки (HttpError) не повторяем: запрос мог дойти до Telegram, и повтор дал бы
- *   дубль сообщения. Корень при этом переключает пул (`triggerCheck` в транспорте),
- *   гарантированную доставку делает outbox на этапе 4.6.
- * - `getUpdates` повторяет сам runner. Иначе backoff auto-retry (до часа между попытками)
- *   задержал бы возврат бота после восстановления ретранслятора.
- */
-export function createRetryTransformer(): Transformer {
-  const retry = autoRetry({
-    maxDelaySeconds: 60,
-    maxRetryAttempts: 3,
-    rethrowHttpErrors: true,
-  });
-  return (prev, method, payload, signal) =>
-    method === 'getUpdates' ? prev(method, payload, signal) : retry(prev, method, payload, signal);
-}
+/** auto-retry для всех методов, кроме `getUpdates`: общий с apps/worker, лежит в @tema/telegram. */
+export { createRetryTransformer } from '@tema/telegram/bot-api';
 
 export interface PollingMonitor {
   readonly transformer: Transformer;

@@ -449,15 +449,18 @@ MAX не реализуем, но код устроен так, чтобы по�
 - Отправка упала с 403 (бот заблокирован) → пометить пользователя, не повторять.
 
 ### 7.3 Лимиты отправки
-Один **общий token bucket в Valkey** для всех процессов, которые пишут в Bot API:
+**Все сообщения бота отправляет worker через outbox** (решение заказчика 29.09.2026; этап 4.6): бот только меняет данные и ставит задачу `outbox.dispatch` — в той же транзакции, что и изменение (§4 принцип 4). Шаблоны, баннеры из S3, кэш `file_id` и лимитер — в одном месте. Очередь с NOTIFY (pg-boss 12.34, `useListenNotify`): постановка будит worker сразу, ответ на апдейт приходит так же быстро, как от бота напрямую. Сообщения одному пользователю — по одному и в порядке постановки: задачи в группе `users.id` с одновременностью 1; одному пользователю — одно сообщение на транзакцию (у задач одной транзакции одно время создания). Опрос outbox — раз в секунду: NOTIFY приходит только при постановке, а следующее сообщение пользователю и повтор после паузы становятся доступны без него.
+
+Один **общий token bucket в Valkey** для всех процессов, которые пишут в Bot API (`packages/telegram/src/send-limiter.ts`, Lua со временем Valkey):
 - глобально ≈25 сообщений в секунду (лимит Telegram ≈30/с);
 - 1 сообщение в секунду в один чат.
 
 **Приоритеты:**
-1. транзакционные сообщения (B6, инвайт, ответы на действия);
-2. отложенные (B3).
+1. ответы на апдейты (B1, B2, B4 на `/start`, «Профиль», «Тех поддержка», команды) — не ждут ни ведра, ни паузы чата, но токен берут; приоритет pg-boss выше остальных;
+2. транзакционные сообщения (B6, инвайт);
+3. отложенные (B3, B4 по окончании доступа) — ждут, пока в ведре не останется запас под транзакционные.
 
-`answerPreCheckoutQuery` и ответы на апдейты отправляются сразу и не ждут очереди. На 429 выдерживаем паузу `retry_after` (auto-retry).
+`answerPreCheckoutQuery` и `answerCallbackQuery` отправляет сам бот сразу. На 429 выдерживаем паузу `retry_after` (auto-retry до минуты, дольше — повтор задачи pg-boss). 403 (бот заблокирован) — отметка `bot_blocked_at`, уведомление не повторяется; 400 «chat not found» — тоже.
 
 **Рассылок из админки на скриншотах нет — в объём не входят** (см. [уточнить] в §19).
 
@@ -653,7 +656,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `webhook_events` | `provider`, `event`, `object_id`, `source_ip`, `payload jsonb`, `received_at`, `processed_at` |
 | `legal_documents` | `type (offer\|autopay_terms\|privacy\|pd_consent)`, `version`, `sha256`, `url`, `effective_from` |
 | `consents` / `consent_revocations` | append-only: `user_id`, `type`, `document_id`, `text_sha256`, `channel`, `launch_data_hash`, `ip`, `ua`, `created_at` / `payment_method_id`, `reason`, `created_at` |
-| `notifications_sent` | `(user_id, kind, ref) UNIQUE`, `sent_at` |
+| `notifications_sent` | `(user_id, kind, ref)` PK, `queued_at`, `sent_at`, `failure` (бот заблокирован, чата нет, повторы исчерпаны). `kind`: `b1`, `b3`, `b4`, `invite` (этап 5 добавит B6, B8); `ref` — `trial`, `faq`, конец доступа, ссылка. Строка ставится в одной транзакции с задачей `outbox.dispatch` (`enqueueOutbox`, `packages/db`) |
 | `channel_invites` | `user_id`, `chat_id`, `invite_link`, `used_by`, `revoked_at` |
 | `categories` | `parent_id NULL` (2 уровня) [скрин], `title`, `image_key NULL` (плейсхолдер [скрин]), `sort_order`, `is_active` |
 | `tiles` | один упорядоченный набор для главной и каталога [скрин]: `title`, `image_key`, `target_type (category\|promo\|suppliers)`, `target_id`, `sort_order`. «Новый Год» — категория (есть в шторке фильтра 9315), «Акции» — `promo`, «Поставщики» — `suppliers` |
@@ -698,7 +701,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `billing.charge_due` | каждые 10 мин, singleton | автосписания |
 | `billing.dunning` | по расписанию попыток | D+1 / D+3 / D+5 |
 | `access.recompute` | события + каждые 5 мин | переходы `access_state`: B4 при потере доступа (через `notifications_sent`), `channel.invite` при появлении доступа, `channel.kick` при потере |
-| `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 |
+| `bot.faq` | `startAfter` 660 с после старта триала, singleton `faq:<uid>` | B3 в outbox в одной транзакции с `users.faq_sent_at` — ровно один раз |
 | `bot.profile_sync` | старт worker (релиз), раз в сутки, правка профиля в админке; политика `stately` | описание (с числом поставщиков), короткое описание, команды, кнопка меню с `MINIAPP_URL` — только отличающиеся поля (§7.1) |
 | `channel.invite` / `channel.kick` | `access.recompute` | §7.4 |
 | `stars.reconcile` | раз в сутки | `getStarTransactions` |
@@ -706,7 +709,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 | `images.process` | после загрузки | sharp (EXIF, ≤2048 px), ThumbHash, прогрев пресетов в кэше; то же для аватаров поставщиков (`supplier-*`) |
 | `avatars.fetch` | bootstrap: фото ещё не проверяли или проверяли 7+ дней назад; не чаще раза в час на пользователя (throttle по ключу `avatar:<identity>`) | `getUserProfilePhotos` → S3 (§5.4): фото то же — не качаем, фото нет — поля `avatar_*` очищаются, 400/403 — прежнее остаётся; до 4 повторов, пауза 1–15 мин |
 | `avatars.cleanup` | каждые 10 мин | разбирает `avatar_cleanup`: прежнее фото профиля — из S3, если на него больше никто не ссылается (§5.4); до 500 ключей за запуск |
-| `outbox.dispatch` | непрерывно | отправка через общий лимитер (§7.3) |
+| `outbox.dispatch` | постановка (NOTIFY) и опрос раз в секунду; 4 одновременно, одному пользователю — по одному | все сообщения бота (§7.3): текст с правками админки, баннер, лимитер, отправка, отметка в `notifications_sent`; повторы 5 с – 5 мин |
 
 ---
 

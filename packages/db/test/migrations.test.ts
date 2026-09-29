@@ -98,6 +98,7 @@ describe('миграции на одноразовой БД', () => {
     'favorite_products',
     'favorite_suppliers',
     'fx_rates',
+    'notifications_sent',
     'plans',
     'product_images',
     'products',

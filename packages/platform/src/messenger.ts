@@ -1,7 +1,7 @@
 /**
- * ЧЕРНОВИК: сигнатуры уточняются на этапе 4 (PLAN §7). Здесь только то, что прямо следует
- * из §4.1, §7.1–7.4: сообщения с HTML и клавиатурой, баннеры, инвайты в закрытый канал, кик.
- * Реализация для Telegram появится в `packages/telegram`.
+ * Бот платформы (PLAN §4.1, §7.1–7.4): сообщения с HTML и клавиатурой, баннеры, инвайты в
+ * закрытый канал, кик. Реализация для Telegram — `packages/telegram` (messenger.ts). Сигнатуры
+ * канала уточняются на этапе 4.5.
  */
 import type { ExternalId, Platform } from './identity.ts';
 
@@ -16,11 +16,12 @@ export type InlineKeyboard = readonly (readonly InlineButton[])[];
 
 /**
  * Баннер (§7.1, §12.8): по сохранённому id файла на платформе (`bot_assets.telegram_file_id`)
- * или по URL при первой отправке, после которой id кэшируется.
+ * или байтами из нашего S3 при первой отправке, после которой id кэшируется. По URL не шлём:
+ * серверам платформы пришлось бы ходить за картинкой на наш сервер в РФ.
  */
 export type MediaSource =
   | { readonly kind: 'platform_file'; readonly id: string }
-  | { readonly kind: 'url'; readonly url: string };
+  | { readonly kind: 'bytes'; readonly data: Uint8Array; readonly filename: string };
 
 export interface OutgoingMessage {
   /** Текст или подпись к фото в HTML (`parse_mode=HTML`, превью ссылок выключено — §7.1). */
@@ -38,6 +39,8 @@ export type SendResult =
     }
   /** 403: пользователь заблокировал бота → `bot_blocked_at`, повторять не нужно (§7.2). */
   | { readonly ok: false; readonly reason: 'blocked' }
+  /** Чата нет (удалённый аккаунт, неверный id): повторять не нужно. */
+  | { readonly ok: false; readonly reason: 'unavailable'; readonly description: string }
   /** 429 после авто-повторов: отложить на `retryAfterS` (§7.3). */
   | { readonly ok: false; readonly reason: 'rate_limited'; readonly retryAfterS: number };
 

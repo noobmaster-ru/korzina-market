@@ -99,3 +99,46 @@ describe('app_settings.support_username', () => {
     await db.updateTable('app_settings').set({ support_username: 'Tema_Help1' }).execute();
   });
 });
+
+describe('notifications_sent', () => {
+  it('виды из src/enums.ts; отправлено или отказ — что-то одно; удаление пользователя — каскадом', async () => {
+    const user = await db
+      .insertInto('users')
+      .defaultValues()
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('notifications_sent')
+      .values([
+        { user_id: user.id, kind: 'b1', ref: 'trial' },
+        { user_id: user.id, kind: 'invite', ref: 'https://t.me/+abc' },
+      ])
+      .execute();
+    await expect(
+      db
+        .insertInto('notifications_sent')
+        .values({ user_id: user.id, kind: 'b1', ref: 'trial' })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+    await expect(
+      sql`INSERT INTO notifications_sent (user_id, kind, ref) VALUES (${user.id}, 'b9', 'x')`.execute(
+        db,
+      ),
+    ).rejects.toMatchObject(CHECK_VIOLATION);
+    await expect(
+      db
+        .updateTable('notifications_sent')
+        .set({ sent_at: new Date(), failure: 'blocked' })
+        .where('kind', '=', 'b1')
+        .execute(),
+    ).rejects.toMatchObject(CHECK_VIOLATION);
+    await db.deleteFrom('users').where('id', '=', user.id).execute();
+    expect(
+      await db
+        .selectFrom('notifications_sent')
+        .selectAll()
+        .where('user_id', '=', user.id)
+        .execute(),
+    ).toEqual([]);
+  });
+});

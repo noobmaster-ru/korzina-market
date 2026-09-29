@@ -13,6 +13,7 @@ describe('loadConfig', () => {
       healthFile: '/tmp/tema-health',
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
+      messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
     });
   });
 
@@ -23,6 +24,7 @@ describe('loadConfig', () => {
       healthFile: undefined,
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
+      messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
     });
   });
 
@@ -33,6 +35,7 @@ describe('loadConfig', () => {
       healthFile: undefined,
       images: undefined,
       imagesDisabledReason: 'не задан S3_BUCKET',
+      messagingDisabledReason: 'не задан BOT_TOKEN, VALKEY_URL, MINIAPP_URL, APP_DOMAIN',
     });
   });
 
@@ -172,5 +175,37 @@ describe('loadConfig: профиль бота (bot.profile_sync)', () => {
     expect(() =>
       loadConfig({ DATABASE_URL, ...TELEGRAM, MINIAPP_URL: 'http://app.example.ru/' }),
     ).toThrow(/https/);
+  });
+});
+
+describe('loadConfig: сообщения бота (outbox.dispatch)', () => {
+  const MESSAGING = {
+    BOT_TOKEN: '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ',
+    TG_API_ROOTS: 'https://api.telegram.org',
+    VALKEY_URL: 'redis://:pass@valkey:6379/0',
+    MINIAPP_URL: 'https://app.seller-watcher.ru/?v=42',
+    APP_DOMAIN: 'seller-watcher.ru',
+  };
+
+  it('всё задано — лимитер в Valkey, кнопки Mini App, домен документов', () => {
+    expect(loadConfig({ DATABASE_URL, ...MESSAGING }).messaging).toEqual({
+      valkeyUrl: 'redis://:pass@valkey:6379/0',
+      miniAppUrl: 'https://app.seller-watcher.ru/?v=42',
+      appDomain: 'seller-watcher.ru',
+    });
+  });
+
+  it('чего-то нет — выключено с причиной, сообщения ждут в очереди', () => {
+    const { VALKEY_URL: _valkey, APP_DOMAIN: _domain, ...rest } = MESSAGING;
+    const config = loadConfig({ DATABASE_URL, ...rest });
+    expect(config.messaging).toBeUndefined();
+    expect(config.messagingDisabledReason).toBe('не задан VALKEY_URL, APP_DOMAIN');
+    expect(() => loadConfig({ DATABASE_URL, ...MESSAGING, APP_DOMAIN: 'https://x.ru' })).toThrow(
+      /APP_DOMAIN/,
+    );
+    // dev: `APP_DOMAIN=localhost` из .env.example.
+    expect(
+      loadConfig({ DATABASE_URL, ...MESSAGING, APP_DOMAIN: 'localhost' }).messaging?.appDomain,
+    ).toBe('localhost');
   });
 });

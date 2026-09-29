@@ -1,0 +1,168 @@
+import type { Database, OutboxDispatchJob } from '@tema/db';
+import { daysLeft, KOPECKS_PER_RUB, resolveAccess } from '@tema/domain';
+import type { InlineKeyboard } from '@tema/platform';
+import {
+  type BotBannerKey,
+  type BotTextKey,
+  type BotTextVars,
+  mainKeyboard,
+  paymentKeyboard,
+  renderBotText,
+  SUPPORT_FALLBACK,
+} from '@tema/telegram';
+import { type BotTextSource, loadCatalogCounts } from './texts.ts';
+
+// Сообщения бота по видам (PLAN §7.2; этап 4.6): текст с правками админки, значения
+// плейсхолдеров — из БД на момент отправки (статус, цена, числа каталога), клавиатура и слот
+// баннера. Баннер прикладывает отправка (outbox.ts): он зависит от S3 и кэша file_id.
+
+export interface RenderContext {
+  readonly db: Database;
+  readonly texts: BotTextSource;
+  /** URL Mini App с `?v=<build>` (§5.2). */
+  readonly miniAppUrl: string;
+  /** Домен лендинга с офертой и политикой ПД (решение заказчика 29.09.2026). */
+  readonly appDomain: string;
+  readonly now: Date;
+}
+
+/** Пользователь-получатель: что нужно текстам о доступе. */
+export interface Recipient {
+  readonly userId: string;
+  readonly trialEndsAt: Date | null;
+}
+
+export interface RenderedMessage {
+  readonly text: BotTextKey;
+  readonly html: string;
+  readonly keyboard?: InlineKeyboard;
+  readonly banner?: BotBannerKey;
+}
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** «26.10.2026 05:29» — дата в B2, в UTC [9291]. */
+export function formatDateTimeUtc(date: Date): string {
+  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+/** «29.10» — конец бесплатного месяца в B1 (§7.2: «триал до DD.MM»), в UTC, как B2. */
+export function formatDayMonthUtc(date: Date): string {
+  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}`;
+}
+
+/** Цена тарифа: «499 ₽/мес», копейки — только если они есть («499,50 ₽/мес»). */
+export function formatPlanPrice(priceKopecks: number, periodLabel: string): string {
+  const rubles = Math.floor(priceKopecks / KOPECKS_PER_RUB);
+  const kopecks = priceKopecks % KOPECKS_PER_RUB;
+  const whole = String(rubles).replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0xa0));
+  const amount = kopecks === 0 ? whole : `${whole},${pad(kopecks)}`;
+  return `${amount} ₽${periodLabel}`;
+}
+
+async function supportVars(db: Database): Promise<Pick<BotTextVars, 'SUPPORT'>> {
+  const settings = await db
+    .selectFrom('app_settings')
+    .select('support_username')
+    .executeTakeFirstOrThrow();
+  return {
+    SUPPORT:
+      settings.support_username === null ? SUPPORT_FALLBACK : `@${settings.support_username}`,
+  };
+}
+
+function legalVars(appDomain: string): Pick<BotTextVars, 'OFFER_URL' | 'PRIVACY_URL'> {
+  return {
+    OFFER_URL: `https://${appDomain}/offer`,
+    PRIVACY_URL: `https://${appDomain}/privacy`,
+  };
+}
+
+function render(
+  ctx: RenderContext,
+  text: BotTextKey,
+  vars: BotTextVars,
+  extra: Omit<RenderedMessage, 'text' | 'html'> = {},
+): RenderedMessage {
+  return { text, html: renderBotText(text, ctx.texts.text(text), vars), ...extra };
+}
+
+export async function renderOutboxMessage(
+  ctx: RenderContext,
+  job: OutboxDispatchJob,
+  recipient: Recipient,
+): Promise<RenderedMessage> {
+  const main = mainKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl);
+  switch (job.kind) {
+    case 'b1': {
+      if (recipient.trialEndsAt === null) throw new Error('B1 без начатого триала');
+      return render(
+        ctx,
+        'b1',
+        {
+          TRIAL_END: formatDayMonthUtc(recipient.trialEndsAt),
+          ...legalVars(ctx.appDomain),
+          ...(await supportVars(ctx.db)),
+        },
+        { keyboard: main, banner: 'b1' },
+      );
+    }
+    case 'b2': {
+      // Подписки добавит этап 5.1: до него доступ — только триал.
+      const access = resolveAccess({ trialEndsAt: recipient.trialEndsAt }, ctx.now);
+      switch (access.state) {
+        case 'trial':
+          return render(
+            ctx,
+            'b2.trial',
+            {
+              DAYS: String(daysLeft(access.until, ctx.now)),
+              DATE: formatDateTimeUtc(access.until as Date),
+            },
+            { keyboard: main },
+          );
+        case 'inactive':
+          return render(ctx, 'b2.inactive', {}, { keyboard: main });
+        case 'paid':
+        case 'past_due':
+          throw new Error(`B2 для подписки (${access.state}) — этап 5`);
+      }
+      throw new Error('B2: неизвестное состояние доступа');
+    }
+    case 'b3':
+      return render(ctx, 'b3', {}, { keyboard: main, banner: 'b3' });
+    case 'b4': {
+      const [plan, settings, counts] = await Promise.all([
+        ctx.db
+          .selectFrom('plans')
+          .select(['price_rub', 'period_label'])
+          .where('is_active', '=', true)
+          .executeTakeFirstOrThrow(),
+        ctx.db
+          .selectFrom('app_settings')
+          .select(['yookassa_enabled_in_bot', 'stars_enabled'])
+          .executeTakeFirstOrThrow(),
+        loadCatalogCounts(ctx.db),
+      ]);
+      const keyboard = paymentKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl, {
+        card: settings.yookassa_enabled_in_bot,
+        stars: settings.stars_enabled,
+      });
+      return render(
+        ctx,
+        'b4',
+        { PRICE: formatPlanPrice(plan.price_rub, plan.period_label), ...counts },
+        { ...(keyboard === undefined ? {} : { keyboard }), banner: 'b4' },
+      );
+    }
+    case 'invite': {
+      if (job.invite_link === undefined) throw new Error('invite без ссылки');
+      return render(ctx, 'invite', { INVITE_URL: job.invite_link });
+    }
+    case 'support':
+    case 'paysupport':
+      return render(ctx, job.kind, await supportVars(ctx.db));
+    case 'terms':
+      return render(ctx, 'terms', legalVars(ctx.appDomain));
+  }
+}

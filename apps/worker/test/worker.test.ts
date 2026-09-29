@@ -55,9 +55,11 @@ describe('startWorker', () => {
     expect(queues.map((queue) => queue.name).sort()).toEqual([
       'avatars.cleanup',
       'avatars.fetch',
+      'bot.faq',
       'bot.profile_sync',
       'fx.fetch',
       'images.process',
+      'outbox.dispatch',
     ]);
 
     // Задача «в работе» в момент остановки: graceful stop должен её дождаться.

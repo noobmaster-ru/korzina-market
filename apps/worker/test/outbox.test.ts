@@ -1,0 +1,431 @@
+import { createTestDatabase, type TestDatabase } from '@tema/db/testing';
+import { createS3Client } from '@tema/storage/s3';
+import { createFakeS3, type FakeS3 } from '@tema/storage/testing';
+import { BOT_TEXTS, type SendLimiter, type SendPriority } from '@tema/telegram';
+import { InputFile } from 'grammy';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type OutboxContext,
+  RateLimitedError,
+  runOutboxDispatch,
+  SendLimitBusyError,
+} from '../src/bot/outbox.ts';
+import {
+  createTestUser,
+  defaultResult,
+  type FakeBotApi,
+  fakeBotApi,
+  silentLogger,
+  type TestUser,
+} from './bot-helpers.ts';
+
+// outbox.dispatch (PLAN §7.2, §7.3; этап 4.6) на настоящем PostgreSQL: тексты бота с правками,
+// плейсхолдеры из БД, клавиатуры, баннер из fake-S3 и кэш file_id, учёт notifications_sent,
+// исходы Bot API. Bot API и лимитер — в памяти.
+
+const NOW = new Date('2026-09-29T10:00:00Z');
+const MINIAPP = 'https://app.staging.example.ru/?v=build-7';
+const first = { lastAttempt: false } as const;
+
+let testDb: TestDatabase;
+let fake: FakeS3;
+let bot: FakeBotApi;
+let acquired: SendPriority[];
+let limiterAllows = true;
+
+const limiter: SendLimiter = {
+  async acquire(_chatId, priority) {
+    acquired.push(priority);
+    return limiterAllows;
+  },
+};
+
+function ctx(): OutboxContext {
+  return {
+    db: testDb.db,
+    logger: silentLogger,
+    api: bot.api,
+    limiter,
+    s3: createS3Client(fake.config()),
+    miniAppUrl: MINIAPP,
+    appDomain: 'tema.example.ru',
+    now: () => NOW,
+  };
+}
+
+/** Строка уведомления, как её ставит `enqueueOutbox`. */
+async function queueNotification(user: TestUser, kind: 'b1' | 'b3' | 'b4' | 'invite', ref: string) {
+  await testDb.db
+    .insertInto('notifications_sent')
+    .values({ user_id: user.userId, kind, ref })
+    .execute();
+}
+
+async function notification(user: TestUser, kind: 'b1' | 'b3' | 'b4' | 'invite', ref: string) {
+  return testDb.db
+    .selectFrom('notifications_sent')
+    .select(['sent_at', 'failure'])
+    .where('user_id', '=', user.userId)
+    .where('kind', '=', kind)
+    .where('ref', '=', ref)
+    .executeTakeFirstOrThrow();
+}
+
+const MAIN_KEYBOARD = {
+  inline_keyboard: [
+    [{ text: '📲 Открыть приложение', web_app: { url: MINIAPP } }],
+    [
+      { text: '👤 Профиль', callback_data: 'profile' },
+      { text: '🆘 Тех поддержка', callback_data: 'support' },
+    ],
+  ],
+};
+
+beforeAll(async () => {
+  [testDb, fake] = await Promise.all([createTestDatabase(), createFakeS3()]);
+}, 30_000);
+
+afterAll(async () => {
+  await Promise.all([testDb?.destroy(), fake?.close()]);
+});
+
+beforeEach(async () => {
+  bot = fakeBotApi();
+  acquired = [];
+  limiterAllows = true;
+  await testDb.db.deleteFrom('bot_texts').execute();
+  await testDb.db
+    .updateTable('bot_assets')
+    .set({
+      s3_key: null,
+      width: null,
+      height: null,
+      telegram_file_id: null,
+      telegram_file_key: null,
+    })
+    .execute();
+  await testDb.db
+    .updateTable('app_settings')
+    .set({
+      support_username: 'noobmaster_rus',
+      yookassa_enabled_in_bot: false,
+      stars_enabled: false,
+    })
+    .execute();
+});
+
+describe('виды сообщений', () => {
+  it('B1: конец триала, поддержка, ссылки на документы, клавиатура 1+2; учёт и повтор', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-10-29T09:30:00Z') });
+    await queueNotification(user, 'b1', 'trial');
+    const job = {
+      user_id: user.userId,
+      kind: 'b1',
+      priority: 'reply',
+      notification: { kind: 'b1', ref: 'trial' },
+    };
+    expect(await runOutboxDispatch(ctx(), job, first)).toMatchObject({ status: 'sent' });
+    expect(acquired).toEqual(['reply']);
+    const [call] = bot.calls;
+    expect(call?.method).toBe('sendMessage');
+    expect(call?.payload).toMatchObject({
+      chat_id: user.chatId,
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      reply_markup: MAIN_KEYBOARD,
+    });
+    const text = String(call?.payload.text);
+    expect(text).toContain('открыт до <b>29.10</b>');
+    expect(text).toContain('Поддержка — @noobmaster_rus');
+    expect(text).toContain('<a href="https://tema.example.ru/offer">оферте</a>');
+    expect(text).toContain('<a href="https://tema.example.ru/privacy">');
+    expect((await notification(user, 'b1', 'trial')).sent_at).toEqual(NOW);
+
+    // Повтор той же задачи — уведомление уже отправлено, второго сообщения нет.
+    expect(await runOutboxDispatch(ctx(), job, first)).toEqual({
+      status: 'skipped',
+      reason: 'already_handled',
+    });
+    expect(bot.calls).toHaveLength(1);
+  });
+
+  it('B2: статус в бесплатный месяц — дни и дата в UTC; без доступа — свой текст', async () => {
+    const trial = await createTestUser(testDb.db, {
+      trialEndsAt: new Date('2026-10-26T05:29:00Z'),
+    });
+    await runOutboxDispatch(ctx(), { user_id: trial.userId, kind: 'b2', priority: 'reply' }, first);
+    const text = String(bot.calls[0]?.payload.text);
+    expect(text).toContain('Дней до окончания подписки: <b>26</b>');
+    expect(text).toContain('Доступ открыт до: <b>26.10.2026 05:29</b> UTC');
+
+    const expired = await createTestUser(testDb.db, {
+      trialEndsAt: new Date('2026-09-01T00:00:00Z'),
+    });
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: expired.userId, kind: 'b2', priority: 'reply' },
+      first,
+    );
+    expect(bot.calls[1]?.payload.text).toBe(BOT_TEXTS['b2.inactive'].default);
+    expect(bot.calls[1]?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
+  });
+
+  it('B4: цена тарифа, числа каталога, кнопки оплаты — по флагам, в шторку Mini App', async () => {
+    const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-09-01T00:00:00Z') });
+    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
+    const noButtons = bot.calls[0]?.payload;
+    expect(String(noButtons?.text)).toContain('<b>Подписка — 499 ₽/мес</b>');
+    expect(String(noButtons?.text)).toContain('✔️ 0 проверенных поставщиков');
+    expect(noButtons?.reply_markup).toBeUndefined();
+
+    await testDb.db
+      .updateTable('app_settings')
+      .set({ yookassa_enabled_in_bot: true, stars_enabled: true })
+      .execute();
+    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
+    const sheet = 'https://app.staging.example.ru/home?v=build-7&sheet=payment';
+    expect(bot.calls[1]?.payload.reply_markup).toEqual({
+      inline_keyboard: [
+        [{ text: 'Оплата РФ картой 🇷🇺', web_app: { url: sheet } }],
+        [{ text: 'Оплата звёздами ⭐', web_app: { url: sheet } }],
+      ],
+    });
+  });
+
+  it('правка текста в админке действует с ближайшего сообщения; пустая поддержка — заглушка', async () => {
+    const user = await createTestUser(testDb.db);
+    await testDb.db
+      .insertInto('bot_texts')
+      .values({ key: 'support', body: 'Пишите: {SUPPORT}' })
+      .execute();
+    await testDb.db.updateTable('app_settings').set({ support_username: null }).execute();
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: user.userId, kind: 'support', priority: 'reply' },
+      first,
+    );
+    expect(bot.calls[0]?.payload.text).toBe('Пишите: скоро появится');
+    expect(bot.calls[0]?.payload.reply_markup).toBeUndefined();
+  });
+
+  it('ссылка в канал и /terms', async () => {
+    const user = await createTestUser(testDb.db);
+    await runOutboxDispatch(
+      ctx(),
+      {
+        user_id: user.userId,
+        kind: 'invite',
+        priority: 'transactional',
+        invite_link: 'https://t.me/+AbCdEf123',
+      },
+      first,
+    );
+    expect(String(bot.calls[0]?.payload.text)).toContain('<b>https://t.me/+AbCdEf123</b>');
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: user.userId, kind: 'terms', priority: 'reply' },
+      first,
+    );
+    expect(String(bot.calls[1]?.payload.text)).toContain(
+      '<a href="https://tema.example.ru/offer">Публичная оферта</a>',
+    );
+  });
+});
+
+describe('баннер', () => {
+  it('первая отправка грузит картинку из S3 и запоминает file_id; дальше — по file_id', async () => {
+    fake.put('images/banner-b3.jpg', Buffer.from('jpeg-bytes'), 'image/jpeg');
+    await testDb.db
+      .updateTable('bot_assets')
+      .set({ s3_key: 'images/banner-b3.jpg', width: 1280, height: 720 })
+      .where('key', '=', 'b3')
+      .execute();
+    const a = await createTestUser(testDb.db);
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: a.userId, kind: 'b3', priority: 'background' },
+      first,
+    );
+    const [upload] = bot.calls;
+    expect(upload?.method).toBe('sendPhoto');
+    expect(upload?.payload.photo).toBeInstanceOf(InputFile);
+    expect(upload?.payload).toMatchObject({ parse_mode: 'HTML', reply_markup: MAIN_KEYBOARD });
+    expect(String(upload?.payload.caption)).toContain('<b>Ответы на частые вопросы</b>');
+    expect(
+      await testDb.db
+        .selectFrom('bot_assets')
+        .select(['telegram_file_id', 'telegram_file_key'])
+        .where('key', '=', 'b3')
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ telegram_file_id: 'photo-big', telegram_file_key: 'images/banner-b3.jpg' });
+
+    const b = await createTestUser(testDb.db);
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: b.userId, kind: 'b3', priority: 'background' },
+      first,
+    );
+    expect(bot.calls[1]?.payload.photo).toBe('photo-big');
+  });
+
+  it('file_id от прежней картинки не используется; без S3 — сообщение текстом', async () => {
+    fake.put('images/banner-b1-new.jpg', Buffer.from('new'), 'image/jpeg');
+    await testDb.db
+      .updateTable('bot_assets')
+      .set({
+        s3_key: 'images/banner-b1-new.jpg',
+        width: 1080,
+        height: 1080,
+        telegram_file_id: 'old-id',
+        telegram_file_key: 'images/banner-b1-old.jpg',
+      })
+      .where('key', '=', 'b1')
+      .execute();
+    const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-10-29T00:00:00Z') });
+    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b1', priority: 'reply' }, first);
+    expect(bot.calls[0]?.payload.photo).toBeInstanceOf(InputFile);
+
+    await runOutboxDispatch(
+      { ...ctx(), s3: undefined },
+      { user_id: user.userId, kind: 'b4', priority: 'reply' },
+      first,
+    );
+    expect(bot.calls[1]?.method).toBe('sendMessage');
+  });
+});
+
+describe('исходы отправки', () => {
+  it('403: бот заблокирован — отметка у identity, уведомление с отказом; дальше отложенные не шлём', async () => {
+    const user = await createTestUser(testDb.db);
+    await queueNotification(user, 'b3', 'faq');
+    bot.respond(() => ({
+      error: { error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+    }));
+    expect(
+      await runOutboxDispatch(
+        ctx(),
+        {
+          user_id: user.userId,
+          kind: 'b3',
+          priority: 'background',
+          notification: { kind: 'b3', ref: 'faq' },
+        },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'blocked' });
+    const identity = await testDb.db
+      .selectFrom('user_identities')
+      .select('bot_blocked_at')
+      .where('id', '=', user.identityId)
+      .executeTakeFirstOrThrow();
+    expect(identity.bot_blocked_at).toEqual(NOW);
+    expect(await notification(user, 'b3', 'faq')).toEqual({ sent_at: null, failure: 'blocked' });
+
+    // Заблокирован — отложенное без запроса к Telegram; ответ на апдейт пробуем всё равно.
+    bot.respond(defaultResult);
+    await queueNotification(user, 'b4', '2026-09-29T00:00:00.000Z');
+    expect(
+      await runOutboxDispatch(
+        ctx(),
+        {
+          user_id: user.userId,
+          kind: 'b4',
+          priority: 'background',
+          notification: { kind: 'b4', ref: '2026-09-29T00:00:00.000Z' },
+        },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'blocked' });
+    expect(bot.calls).toHaveLength(1);
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: user.userId, kind: 'support', priority: 'reply' },
+      first,
+    );
+    expect(bot.calls).toHaveLength(2);
+  });
+
+  it('400 «chat not found» — отказ без повтора; 429 и занятый лимитер — повтор pg-boss', async () => {
+    const user = await createTestUser(testDb.db);
+    await queueNotification(user, 'invite', 'https://t.me/+x');
+    bot.respond(() => ({ error: { error_code: 400, description: 'Bad Request: chat not found' } }));
+    expect(
+      await runOutboxDispatch(
+        ctx(),
+        {
+          user_id: user.userId,
+          kind: 'invite',
+          priority: 'transactional',
+          invite_link: 'https://t.me/+x',
+          notification: { kind: 'invite', ref: 'https://t.me/+x' },
+        },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'unavailable' });
+    expect((await notification(user, 'invite', 'https://t.me/+x')).failure).toBe(
+      'unavailable: Bad Request: chat not found',
+    );
+
+    bot.respond(() => ({
+      error: {
+        error_code: 429,
+        description: 'Too Many Requests',
+        parameters: { retry_after: 120 },
+      },
+    }));
+    await expect(
+      runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'support', priority: 'reply' }, first),
+    ).rejects.toBeInstanceOf(RateLimitedError);
+
+    limiterAllows = false;
+    bot.respond(defaultResult);
+    await expect(
+      runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'support', priority: 'reply' }, first),
+    ).rejects.toBeInstanceOf(SendLimitBusyError);
+  });
+
+  it('последняя попытка упала — уведомление с причиной, больше не ставится', async () => {
+    const user = await createTestUser(testDb.db);
+    await queueNotification(user, 'b3', 'faq');
+    bot.respond(() => {
+      throw new Error('ECONNRESET');
+    });
+    const job = {
+      user_id: user.userId,
+      kind: 'b3',
+      priority: 'background',
+      notification: { kind: 'b3', ref: 'faq' },
+    };
+    await expect(runOutboxDispatch(ctx(), job, first)).rejects.toThrow('ECONNRESET');
+    expect((await notification(user, 'b3', 'faq')).failure).toBeNull();
+    await expect(runOutboxDispatch(ctx(), job, { lastAttempt: true })).rejects.toThrow();
+    expect((await notification(user, 'b3', 'faq')).failure).toMatch(/^retries_exhausted/);
+  });
+
+  it('нет identity или пользователя; неверная задача — без исключения', async () => {
+    const orphan = await testDb.db
+      .insertInto('users')
+      .defaultValues()
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    expect(
+      await runOutboxDispatch(
+        ctx(),
+        { user_id: orphan.id, kind: 'support', priority: 'reply' },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'no_identity' });
+    expect(
+      await runOutboxDispatch(
+        ctx(),
+        { user_id: '0192f2a4-0000-7000-8000-00000000000a', kind: 'support', priority: 'reply' },
+        first,
+      ),
+    ).toEqual({ status: 'skipped', reason: 'no_user' });
+    expect(await runOutboxDispatch(ctx(), { kind: 'b1' }, first)).toEqual({
+      status: 'failed',
+      reason: 'invalid_job',
+    });
+    expect(bot.calls).toEqual([]);
+  });
+});

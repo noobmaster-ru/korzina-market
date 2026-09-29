@@ -45,6 +45,7 @@ await new Cli().generate({
     DuplicatePolicy: '../enums.ts#DuplicatePolicy',
     FaqAnswerBlock: '../json.ts#FaqAnswerBlock',
     FxSource: '../enums.ts#FxSource',
+    NotificationKind: '../enums.ts#NotificationKind',
     ImageStatus: '../enums.ts#ImageStatus',
     Platform: '../enums.ts#Platform',
     ProductStatus: '../enums.ts#ProductStatus',
@@ -79,6 +80,8 @@ await new Cli().generate({
       'app_settings.duplicate_policy': generated('DuplicatePolicy'),
       'fx_rates.source': new IdentifierNode('FxSource'),
       'admin_users.role': new IdentifierNode('AdminRole'),
+      // Этап 4 (PLAN §9).
+      'notifications_sent.kind': new IdentifierNode('NotificationKind'),
     },
   },
 });

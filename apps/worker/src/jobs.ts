@@ -3,11 +3,14 @@ import type { PgBoss } from 'pg-boss';
 import type { WorkerConfig } from './config.ts';
 import { registerAvatarsCleanup } from './jobs/avatars-cleanup.ts';
 import { registerAvatarsFetch } from './jobs/avatars-fetch.ts';
+import { registerBotFaq } from './jobs/bot-faq.ts';
 import { registerBotProfileSync } from './jobs/bot-profile-sync.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
+import { registerOutboxDispatch } from './jobs/outbox-dispatch.ts';
 import type { Logger } from './logger.ts';
 import type { WorkerTelegram } from './telegram.ts';
+import type { Valkey } from './valkey.ts';
 
 /** Всё, что нужно обработчикам задач. Конфиг — окружение worker (ключи imgproxy, S3 и т. п.). */
 export interface JobDeps {
@@ -16,6 +19,8 @@ export interface JobDeps {
   readonly config: WorkerConfig;
   /** Bot API через ретранслятор (§13.2); `undefined` — BOT_TOKEN не задан. */
   readonly telegram: WorkerTelegram | undefined;
+  /** Valkey: общий лимитер отправки (§7.3); `undefined` — сообщения бота выключены. */
+  readonly valkey?: Valkey | undefined;
 }
 
 /**
@@ -41,4 +46,6 @@ export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   await registerAvatarsFetch(boss, deps);
   await registerAvatarsCleanup(boss, deps);
   await registerBotProfileSync(boss, deps);
+  await registerOutboxDispatch(boss, deps);
+  await registerBotFaq(boss, deps);
 }

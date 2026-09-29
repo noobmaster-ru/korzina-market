@@ -11,13 +11,16 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@grammyjs/auto-retry": "^2.0.2",
     "@tema/db": "workspace:*",
     "@tema/domain": "workspace:*",
+    "@tema/platform": "workspace:*",
     "@tema/storage": "workspace:*",
     "@tema/telegram": "workspace:*",
     "aws4fetch": "^1.0.20",
     "fast-xml-parser": "^5.11.1",
     "grammy": "catalog:",
+    "iovalkey": "^0.4.0",
     "kysely": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",

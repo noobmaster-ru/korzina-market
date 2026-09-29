@@ -5,6 +5,7 @@ import { startHealthFile } from './health-file.ts';
 import { registerJobs } from './jobs.ts';
 import type { Logger } from './logger.ts';
 import { createWorkerTelegram } from './telegram.ts';
+import { closeValkey, createValkey, type Valkey } from './valkey.ts';
 
 /** Отдельная схема pg-boss: не смешивается с таблицами приложения в `public`. */
 export const PGBOSS_SCHEMA = 'pgboss';
@@ -44,6 +45,9 @@ export async function startWorker({
     connectionString: config.databaseUrl,
     schema,
     application_name: 'tema-worker',
+    // Очереди с `notify` (outbox.dispatch) будят worker сразу после постановки задачи: ответ
+    // бота не ждёт опроса. Держит одно отдельное соединение; без него pg-boss опрашивает.
+    useListenNotify: true,
   });
   // Kysely для обработчиков задач (таблицы приложения). Пул отдельный от pg-boss: у того свой.
   const db = createDb({
@@ -58,15 +62,22 @@ export async function startWorker({
     logger.warn({ data: warning.data }, `pg-boss: ${warning.message}`),
   );
 
+  // Лимитер отправки сообщений бота (§7.3) — только с настройками сообщений.
+  let valkey: Valkey | undefined;
   try {
     await boss.start();
     const telegram =
       config.telegram === undefined ? undefined : createWorkerTelegram(config.telegram, logger);
-    await registerJobs(boss, { logger, db, config, telegram });
+    valkey =
+      config.messaging === undefined
+        ? undefined
+        : createValkey(config.messaging.valkeyUrl, { logger });
+    await registerJobs(boss, { logger, db, config, telegram, valkey });
   } catch (err) {
     // Закрываем пулы, иначе открытые соединения удержат процесс.
     await boss.stop({ graceful: false }).catch(() => {});
     await db.destroy().catch(() => {});
+    if (valkey !== undefined) await closeValkey(valkey);
     throw err;
   }
 
@@ -90,9 +101,10 @@ export async function startWorker({
     stop: async () => {
       running = false;
       await health.stop();
-      // Сначала pg-boss дожидается активных задач, потом закрываем их пул БД.
+      // Сначала pg-boss дожидается активных задач, потом закрываем их пул БД и Valkey.
       await boss.stop({ graceful: true, timeout: SHUTDOWN_TIMEOUT_MS });
       await db.destroy();
+      if (valkey !== undefined) await closeValkey(valkey);
     },
   };
 }

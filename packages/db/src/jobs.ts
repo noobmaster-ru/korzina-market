@@ -1,7 +1,12 @@
+import { CompiledQuery, type Kysely } from 'kysely';
+import type { NotificationKind } from './enums.ts';
+import type { DB } from './generated/db.ts';
+
 // Очереди pg-boss (PLAN §10) и формы их данных. Лежат в @tema/db, потому что его импортируют
-// и тот, кто ставит задачу (apps/api), и тот, кто её выполняет (apps/worker): задача ставится
-// в той же БД, часто в той же транзакции, что и запись (§3, pg-boss).
-// Здесь только имена и TS-формы; валидация данных задачи (zod) — у обработчика в worker.
+// и тот, кто ставит задачу (apps/api, apps/bot), и тот, кто её выполняет (apps/worker): задача
+// ставится в той же БД, часто в той же транзакции, что и запись (§3, §4 принцип 4, pg-boss).
+// Здесь имена, TS-формы и постановка в транзакции Kysely; валидация данных задачи (zod) — у
+// обработчика в worker.
 
 /** Имена очередей pg-boss. Остальные (§10) добавляются вместе со своими этапами. */
 export const JOB_QUEUES = {
@@ -18,6 +23,14 @@ export const JOB_QUEUES = {
    * этап 4.1). Worker ставит задачу при старте и раз в сутки, admin API — после правки профиля.
    */
   botProfileSync: 'bot.profile_sync',
+  /**
+   * Сообщения бота (§7.2, §7.3, этап 4.6): все сообщения — B1–B4, ответы на кнопки и команды,
+   * ссылка в канал — отправляет worker через общий лимитер. Очередь с NOTIFY: worker
+   * просыпается сразу, ответ на апдейт уходит без задержки опроса (решение 29.09.2026).
+   */
+  outboxDispatch: 'outbox.dispatch',
+  /** FAQ бота B3 через ≈11 минут после старта триала, один раз на пользователя (§7.2, §10). */
+  botFaq: 'bot.faq',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -76,3 +89,115 @@ export type AvatarsCleanupJob = Record<string, never>;
  * не множат запросы к Telegram.
  */
 export type BotProfileSyncJob = Record<string, never>;
+
+// ─── Постановка в транзакции ───────────────────────────────────────────────
+
+/** Исполнитель SQL для pg-boss (`IDatabase` из pg-boss 12). */
+export interface PgBossExecutor {
+  executeSql(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+/**
+ * SQL pg-boss через соединение транзакции Kysely — то же, что `fromKysely` из pg-boss 12
+ * (dist/adapters/kysely.js): сырой запрос с параметрами `$1…`. Задача пишется ТЕМ ЖЕ
+ * соединением, что и правка: откат правки откатывает и задачу, worker видит задачу после COMMIT.
+ */
+export function kyselyJobExecutor(trx: Kysely<DB>): PgBossExecutor {
+  return {
+    async executeSql(text, values = []) {
+      const result = await trx.executeQuery(CompiledQuery.raw(text, [...values]));
+      return { rows: [...result.rows] };
+    },
+  };
+}
+
+/** Опции `send` pg-boss 12, которые ставят задачи этого проекта. */
+export interface JobSendOptions {
+  readonly singletonKey?: string;
+  readonly priority?: number;
+  readonly startAfter?: number | string | Date;
+  readonly group?: { readonly id: string };
+}
+
+/** Часть API PgBoss (pg-boss 12) для постановки задач: экземпляр PgBoss подходит без приведения. */
+export interface PgBossSender {
+  send(
+    name: string,
+    data: object,
+    options: JobSendOptions & { readonly db: PgBossExecutor },
+  ): Promise<string | null>;
+}
+
+// ─── Outbox: сообщения бота (§7.2, §7.3) ───────────────────────────────────
+
+/** Сообщения, которые отправляет `outbox.dispatch`; тексты — @tema/telegram (bot-texts.ts). */
+export const OUTBOX_KINDS = [
+  'b1',
+  'b2',
+  'b3',
+  'b4',
+  'invite',
+  'support',
+  'paysupport',
+  'terms',
+] as const;
+export type OutboxKind = (typeof OUTBOX_KINDS)[number];
+
+/**
+ * Приоритет (§7.3): ответ на апдейт уходит сразу и не ждёт лимитера; транзакционные (инвайт,
+ * B6) — раньше отложенных (B3, B4 по окончании доступа). Число — приоритет pg-boss: выше —
+ * раньше из очереди.
+ */
+export const OUTBOX_PRIORITIES = { reply: 30, transactional: 20, background: 10 } as const;
+export type OutboxPriority = keyof typeof OUTBOX_PRIORITIES;
+
+export interface OutboxDispatchJob {
+  /** Кому: `users.id`; чат — telegram-identity пользователя. */
+  readonly user_id: string;
+  readonly kind: OutboxKind;
+  readonly priority: OutboxPriority;
+  /**
+   * Строка `notifications_sent`, поставленная в той же транзакции: «одно B1», «B3 ровно один
+   * раз», «B4 без дублей» (§18 п. 9). Worker отмечает её отправленной (или причину отказа) и
+   * перед отправкой проверяет, что её ещё не отправили: повтор задачи не шлёт сообщение второй раз.
+   */
+  readonly notification?: { readonly kind: NotificationKind; readonly ref: string };
+  /** `invite`: одноразовая ссылка в канал (§7.4). */
+  readonly invite_link?: string;
+}
+
+/**
+ * Ставит сообщение в outbox в транзакции `trx`. С `notification` — только если такого
+ * уведомления ещё не было: `false` — строка уже есть, сообщение не ставится. Группа — пользователь:
+ * его сообщения worker отправляет по одному, в порядке постановки. Порядок pg-boss — по времени
+ * создания задачи, а оно в одной транзакции одно (`now()`): одному пользователю — одно сообщение
+ * на транзакцию, иначе их порядок не определён.
+ */
+export async function enqueueOutbox(
+  boss: PgBossSender,
+  trx: Kysely<DB>,
+  job: OutboxDispatchJob,
+): Promise<boolean> {
+  if (!trx.isTransaction) throw new Error('outbox: сообщение ставится только внутри транзакции');
+  if (job.notification !== undefined) {
+    const inserted = await trx
+      .insertInto('notifications_sent')
+      .values({ user_id: job.user_id, kind: job.notification.kind, ref: job.notification.ref })
+      .onConflict((oc) => oc.columns(['user_id', 'kind', 'ref']).doNothing())
+      .returning('kind')
+      .executeTakeFirst();
+    if (inserted === undefined) return false;
+  }
+  const id = await boss.send(JOB_QUEUES.outboxDispatch, job, {
+    db: kyselyJobExecutor(trx),
+    priority: OUTBOX_PRIORITIES[job.priority],
+    group: { id: job.user_id },
+  });
+  if (id === null) throw new Error('pg-boss не поставил задачу outbox.dispatch');
+  return true;
+}
+
+/** `bot.faq`: чей FAQ отправить; ставится со `startAfter` = `app_settings.faq_delay_s`. */
+export interface BotFaqJob {
+  readonly user_id: string;
+}

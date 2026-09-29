@@ -335,6 +335,12 @@ export function botTextSpec(key: BotTextKey): BotTextSpec {
   return BOT_TEXTS[key];
 }
 
+/**
+ * `{SUPPORT}`, когда контакт поддержки в «Настройках» пуст: текст остаётся связным (наша
+ * заглушка, TEXTS.md).
+ */
+export const SUPPORT_FALLBACK = 'скоро появится';
+
 const PLACEHOLDER = /\{([A-Z][A-Z0-9_]*)\}/g;
 
 /** Значения плейсхолдеров текста: код подставляет только объявленные в спецификации. */

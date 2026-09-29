@@ -3,7 +3,7 @@
  * Please do not edit it manually.
  */
 
-import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, Platform, ProductStatus, TileTargetType } from "../enums.ts";
+import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, NotificationKind, Platform, ProductStatus, TileTargetType } from "../enums.ts";
 import type { FaqAnswerBlock } from "../json.ts";
 import type { ColumnType } from "kysely";
 
@@ -136,6 +136,15 @@ export interface FxRates {
   quote: string;
   rate: Numeric;
   source: FxSource;
+}
+
+export interface NotificationsSent {
+  failure: string | null;
+  kind: NotificationKind;
+  queued_at: Generated<Timestamp>;
+  ref: string;
+  sent_at: Timestamp | null;
+  user_id: string;
 }
 
 export interface Plans {
@@ -277,6 +286,7 @@ export interface DB {
   favorite_products: FavoriteProducts;
   favorite_suppliers: FavoriteSuppliers;
   fx_rates: FxRates;
+  notifications_sent: NotificationsSent;
   plans: Plans;
   product_images: ProductImages;
   products: Products;

@@ -531,12 +531,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@grammyjs/auto-retry':
+        specifier: ^2.0.2
+        version: 2.0.2(grammy@1.46.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@tema/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@tema/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@tema/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@tema/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -552,6 +558,9 @@ importers:
       grammy:
         specifier: 'catalog:'
         version: 1.46.0(supports-color@7.2.0)
+      iovalkey:
+        specifier: ^0.4.0
+        version: 0.4.0(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
         version: 0.29.6
@@ -693,6 +702,9 @@ importers:
 
   packages/telegram:
     dependencies:
+      '@grammyjs/auto-retry':
+        specifier: ^2.0.2
+        version: 2.0.2(grammy@1.46.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@tema/platform':
         specifier: workspace:*
         version: link:../platform

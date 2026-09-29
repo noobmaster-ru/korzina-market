@@ -17,6 +17,8 @@ export {
   type FxSource,
   IMAGE_STATUSES,
   type ImageStatus,
+  NOTIFICATION_KINDS,
+  type NotificationKind,
   PLATFORMS,
   type Platform,
   PRODUCT_STATUSES,
@@ -35,11 +37,22 @@ export type * from './generated/db.ts';
 export {
   type AvatarsCleanupJob,
   type AvatarsFetchJob,
+  type BotFaqJob,
   type BotProfileSyncJob,
+  enqueueOutbox,
   type FxFetchJob,
   type ImagesProcessJob,
   JOB_QUEUES,
   type JobQueue,
+  type JobSendOptions,
+  kyselyJobExecutor,
+  OUTBOX_KINDS,
+  OUTBOX_PRIORITIES,
+  type OutboxDispatchJob,
+  type OutboxKind,
+  type OutboxPriority,
+  type PgBossExecutor,
+  type PgBossSender,
 } from './jobs.ts';
 export type { FaqAnswerBlock } from './json.ts';
 export { createMigrator, MigrationError, migrateToLatest, migrationProvider } from './migrate.ts';

@@ -1,5 +1,14 @@
-import { type DB, type ImagesProcessJob, JOB_QUEUES } from '@tema/db';
-import { CompiledQuery, type Kysely } from 'kysely';
+import {
+  type DB,
+  type ImagesProcessJob,
+  JOB_QUEUES,
+  kyselyJobExecutor,
+  type PgBossExecutor,
+  type PgBossSender,
+} from '@tema/db';
+import type { Kysely } from 'kysely';
+
+export { kyselyJobExecutor, type PgBossExecutor, type PgBossSender };
 
 // Постановка фоновых задач из CatalogWriter (PLAN §3: «задача ставится в той же транзакции»,
 // §10 `images.process`). Задача пишется в таблицы pg-boss ТЕМ ЖЕ соединением и в той же
@@ -8,46 +17,15 @@ import { CompiledQuery, type Kysely } from 'kysely';
 //
 // pg-boss 12 это умеет штатно: `boss.send(name, data, { db })`, где `db` — любой объект с
 // `executeSql(text, values)` (интерфейс `IDatabase`; адаптер `fromKysely(trx)` в pg-boss делает
-// ровно то же, что `kyselyJobExecutor` ниже). Outbox-таблица поэтому не нужна.
+// ровно то же, что `kyselyJobExecutor` из @tema/db). Outbox-таблица поэтому не нужна.
 //
-// Своя копия адаптера и структурный тип `PgBossSender` вместо импорта pg-boss: у apps/api пока
-// нет зависимости pg-boss (её добавит оркестратор — missingDeps этапа 1.2). Экземпляр `PgBoss`
-// подходит под `PgBossSender` без приведения типов.
+// Адаптер и структурный тип `PgBossSender` — из @tema/db (общие с apps/bot и apps/worker):
+// экземпляр `PgBoss` подходит под `PgBossSender` без приведения типов.
 
 /** Куда CatalogWriter ставит задачи. Реализация обязана писать задачу через `trx`. */
 export interface CatalogJobs {
   /** `images.process` в транзакции `trx`: воркер увидит задачу только после COMMIT. */
   enqueueImage(trx: Kysely<DB>, job: ImagesProcessJob): Promise<void>;
-}
-
-/** Исполнитель SQL для pg-boss (`IDatabase` из pg-boss 12). */
-export interface PgBossExecutor {
-  executeSql(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
-}
-
-/** Часть API PgBoss (pg-boss 12), которой пользуется CatalogWriter. */
-export interface PgBossSender {
-  send(
-    name: string,
-    data: object,
-    options: {
-      readonly db: PgBossExecutor;
-      readonly singletonKey?: string;
-    },
-  ): Promise<string | null>;
-}
-
-/**
- * SQL pg-boss через соединение транзакции Kysely — то же, что `fromKysely` из pg-boss 12
- * (dist/adapters/kysely.js): сырой запрос с параметрами `$1…`.
- */
-export function kyselyJobExecutor(trx: Kysely<DB>): PgBossExecutor {
-  return {
-    async executeSql(text, values = []) {
-      const result = await trx.executeQuery(CompiledQuery.raw(text, [...values]));
-      return { rows: [...result.rows] };
-    },
-  };
 }
 
 /**

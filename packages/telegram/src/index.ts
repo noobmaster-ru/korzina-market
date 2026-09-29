@@ -1,5 +1,6 @@
 // Реализация платформы Telegram (PLAN §4.1, §16): initData, транспорт Bot API через ретранслятор,
-// тексты бота и разметка HTML Telegram.
+// тексты бота, разметка HTML Telegram, клавиатуры и лимитер отправки. Отправка с рантаймом grammY —
+// отдельный вход `@tema/telegram/bot-api` (bot-api.ts).
 export {
   type ApiRootPool,
   type ApiRootPoolEvent,
@@ -12,6 +13,12 @@ export {
   parseApiRoots,
   RELAY_KEY_HEADER,
 } from './api-roots.ts';
+export {
+  BOT_CALLBACKS,
+  mainKeyboard,
+  paymentKeyboard,
+  paymentSheetUrl,
+} from './bot-keyboards.ts';
 export {
   BOT_BANNER_KEYS,
   BOT_BANNERS,
@@ -31,6 +38,7 @@ export {
   isBotBannerKey,
   isBotTextKey,
   renderBotText,
+  SUPPORT_FALLBACK,
   validateBotText,
 } from './bot-texts.ts';
 export { checkTelegramHtml, escapeHtml, type HtmlCheck, type HtmlIssue } from './html.ts';
@@ -42,6 +50,16 @@ export {
   type TelegramAuthOptions,
 } from './init-data.ts';
 export { REDACTED, redactBotToken, sanitizeError } from './redact.ts';
+export {
+  createSendLimiter,
+  type LimiterStore,
+  SEND_LIMIT_DEFAULTS,
+  SEND_LIMIT_GLOBAL_KEY,
+  type SendLimiter,
+  type SendLimiterOptions,
+  type SendPriority,
+  sendLimitChatKey,
+} from './send-limiter.ts';
 export {
   type BotApiTransport,
   type BotApiTransportOptions,

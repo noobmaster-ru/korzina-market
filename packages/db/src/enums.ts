@@ -59,3 +59,13 @@ export type DuplicatePolicy = (typeof DUPLICATE_POLICIES)[number];
 /** Источник курса (§8.5): ЦБ РФ, фолбэк — Нацбанк РК. */
 export const FX_SOURCES = ['cbr', 'nbk'] as const;
 export type FxSource = (typeof FX_SOURCES)[number];
+
+// ─── Этап 4: бот (PLAN §7, §9) ─────────────────────────────────────────────
+
+/**
+ * Уведомления с учётом в `notifications_sent` (§7.2, §9): B1 — первый /start, B3 — FAQ через
+ * ≈11 минут, B4 — доступ закончился, invite — ссылка в канал. Ответы на кнопки и команды без
+ * учёта: на каждое нажатие — свой ответ. Этап 5 добавит B6 и B8.
+ */
+export const NOTIFICATION_KINDS = ['b1', 'b3', 'b4', 'invite'] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
