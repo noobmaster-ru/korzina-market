@@ -56,6 +56,12 @@ const envSchema = z
         .string()
         .min(MIN_RELAY_SECRET_LENGTH, { error: `короче ${MIN_RELAY_SECRET_LENGTH} символов` }),
     ),
+    // ─── bot.profile_sync (§5.2, §7.1): профиль бота в Telegram ───
+    // Описание, команды и кнопку меню пишет только worker с BOT_PROFILE_SYNC=true (compose
+    // staging и прод): локальный worker с токеном staging-бота не должен менять его профиль.
+    BOT_PROFILE_SYNC: optional(z.enum(['true', 'false'])),
+    // URL Mini App для кнопки меню, с `?v=<build>` против залипания старой версии (§5.2).
+    MINIAPP_URL: optional(z.url({ protocol: /^https$/, error: 'нужен https:// URL Mini App' })),
   })
   .superRefine((env, ctx) => {
     if (env.S3_BUCKET !== undefined) {
@@ -84,6 +90,17 @@ const envSchema = z
         message: 'обязателен при заданном BOT_TOKEN — корни Bot API через запятую (PLAN §13.2)',
       });
     }
+    if (env.BOT_PROFILE_SYNC === 'true') {
+      for (const name of ['BOT_TOKEN', 'MINIAPP_URL'] as const) {
+        if (env[name] === undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'обязателен при BOT_PROFILE_SYNC=true',
+          });
+        }
+      }
+    }
     if (env.IMGCACHE_URL !== undefined) {
       for (const name of ['IMGPROXY_KEY', 'IMGPROXY_SALT', 'IMG_SOURCE_PREFIX'] as const) {
         if (env[name] === undefined) {
@@ -110,13 +127,18 @@ export interface ImagesConfig {
     | undefined;
 }
 
-/** Bot API для `avatars.fetch`: токен и корни, как у apps/bot (§13.2). */
+/** Bot API для задач worker (фото профиля, профиль бота): токен и корни, как у apps/bot (§13.2). */
 export interface TelegramConfig {
   readonly botToken: string;
   /** Корни по убыванию приоритета: ретранслятор NL, затем запасной. */
   readonly apiRoots: readonly string[];
   /** Секрет заголовка X-Relay-Key; `undefined` — прямой доступ (dev). */
   readonly relaySecret: string | undefined;
+  /**
+   * `bot.profile_sync`: URL Mini App для кнопки меню. `undefined` — синхронизация профиля бота
+   * выключена (BOT_PROFILE_SYNC не `true`): задачи ждут в очереди.
+   */
+  readonly profileSync: { readonly miniAppUrl: string } | undefined;
 }
 
 export interface WorkerConfig {
@@ -190,6 +212,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
           allowLoopbackHttp: data.NODE_ENV !== 'production',
         }),
         relaySecret: data.TG_RELAY_SECRET,
+        profileSync:
+          data.BOT_PROFILE_SYNC === 'true' && data.MINIAPP_URL !== undefined
+            ? { miniAppUrl: data.MINIAPP_URL }
+            : undefined,
       };
     } catch (error) {
       // Текст ошибки parseApiRoots уже без токена.

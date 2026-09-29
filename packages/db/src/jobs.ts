@@ -3,7 +3,7 @@
 // в той же БД, часто в той же транзакции, что и запись (§3, pg-boss).
 // Здесь только имена и TS-формы; валидация данных задачи (zod) — у обработчика в worker.
 
-/** Имена очередей этапа 1. Остальные (§10) добавляются вместе со своими этапами. */
+/** Имена очередей pg-boss. Остальные (§10) добавляются вместе со своими этапами. */
 export const JOB_QUEUES = {
   /** sharp (EXIF, ≤ 2048 px), sha256-ключ, ThumbHash, прогрев пресетов imgproxy (§10, этап 1.2). */
   imagesProcess: 'images.process',
@@ -13,6 +13,11 @@ export const JOB_QUEUES = {
   avatarsFetch: 'avatars.fetch',
   /** Прежние фото пользователей — из S3, если на них больше никто не ссылается (§5.4, §10). */
   avatarsCleanup: 'avatars.cleanup',
+  /**
+   * Профиль бота в Telegram: описание, короткое описание, команды, кнопка меню (§5.2, §7.1,
+   * этап 4.1). Worker ставит задачу при старте и раз в сутки, admin API — после правки профиля.
+   */
+  botProfileSync: 'bot.profile_sync',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -64,3 +69,10 @@ export interface AvatarsFetchJob {
  * (ключи ставит триггер БД, когда строка перестаёт ссылаться на фото; миграция 20260928100000).
  */
 export type AvatarsCleanupJob = Record<string, never>;
+
+/**
+ * `bot.profile_sync` без данных: профиль собирается из текущих текстов бота, каталога и
+ * MINIAPP_URL worker. Одна задача в очереди и одна в работе (политика `stately`): правки подряд
+ * не множат запросы к Telegram.
+ */
+export type BotProfileSyncJob = Record<string, never>;

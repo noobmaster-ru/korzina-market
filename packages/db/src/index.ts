@@ -35,6 +35,7 @@ export type * from './generated/db.ts';
 export {
   type AvatarsCleanupJob,
   type AvatarsFetchJob,
+  type BotProfileSyncJob,
   type FxFetchJob,
   type ImagesProcessJob,
   JOB_QUEUES,
@@ -45,3 +46,4 @@ export { createMigrator, MigrationError, migrateToLatest, migrationProvider } fr
 export { migrations } from './migrations/index.ts';
 export { type CatalogSeedResult, seedCatalog } from './seeds/catalog.ts';
 export type * from './types.ts';
+export { productIsVisible, supplierIsVisible } from './visibility.ts';

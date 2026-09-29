@@ -4,6 +4,7 @@ import type { WorkerConfig } from './config.ts';
 import { startHealthFile } from './health-file.ts';
 import { registerJobs } from './jobs.ts';
 import type { Logger } from './logger.ts';
+import { createWorkerTelegram } from './telegram.ts';
 
 /** Отдельная схема pg-boss: не смешивается с таблицами приложения в `public`. */
 export const PGBOSS_SCHEMA = 'pgboss';
@@ -59,7 +60,9 @@ export async function startWorker({
 
   try {
     await boss.start();
-    await registerJobs(boss, { logger, db, config });
+    const telegram =
+      config.telegram === undefined ? undefined : createWorkerTelegram(config.telegram, logger);
+    await registerJobs(boss, { logger, db, config, telegram });
   } catch (err) {
     // Закрываем пулы, иначе открытые соединения удержат процесс.
     await boss.stop({ graceful: false }).catch(() => {});

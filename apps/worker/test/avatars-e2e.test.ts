@@ -72,6 +72,7 @@ beforeAll(async () => {
         warmup: { imgcacheUrl: imgcache.url, imgproxy: TEST_IMGPROXY },
       },
     },
+    telegram: undefined,
   };
   await registerAvatarsFetch(boss, deps, { telegram });
   await registerAvatarsCleanup(boss, deps);

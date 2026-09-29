@@ -1,12 +1,12 @@
 import type { ProductPage, ProductSort, SupplierPage } from '@tema/contracts';
 import type { Database } from '@tema/db';
+import { productIsVisible, supplierIsVisible } from '@tema/db';
 import type { ImgproxySigner } from '@tema/storage';
 import { type RawBuilder, sql } from 'kysely';
 import { encodeFavoriteCursor, type FavoriteKey, type ProductKey } from './cursor.ts';
 import { listProductCards, microsUtc, toProductCards } from './products.ts';
 import { prefixTsQuery, searchTerms } from './search.ts';
 import { supplierDto } from './suppliers.ts';
-import { productIsVisible, supplierIsVisible } from './visibility.ts';
 
 // Избранное [9295, 9321, 9322] (§6.2): хранится на сервере. Товары — без доступа можно,
 // поставщики — только с доступом (маршруты с `requiresAccess`, §19 п. 17). Ответы

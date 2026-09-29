@@ -130,3 +130,47 @@ describe('loadConfig', () => {
     });
   });
 });
+
+describe('loadConfig: профиль бота (bot.profile_sync)', () => {
+  const TELEGRAM = {
+    BOT_TOKEN: '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ',
+    TG_API_ROOTS: 'https://api.telegram.org',
+  };
+
+  it('по умолчанию выключено: локальный worker с токеном staging-бота профиль не трогает', () => {
+    const config = loadConfig({
+      DATABASE_URL,
+      ...TELEGRAM,
+      MINIAPP_URL: 'https://app.localhost:8443/',
+    });
+    expect(config.telegram?.profileSync).toBeUndefined();
+  });
+
+  it('BOT_PROFILE_SYNC=true — URL кнопки меню из MINIAPP_URL', () => {
+    const config = loadConfig({
+      DATABASE_URL,
+      ...TELEGRAM,
+      BOT_PROFILE_SYNC: 'true',
+      MINIAPP_URL: 'https://app.staging.example.ru/?v=42',
+    });
+    expect(config.telegram?.profileSync).toEqual({
+      miniAppUrl: 'https://app.staging.example.ru/?v=42',
+    });
+  });
+
+  it('BOT_PROFILE_SYNC=true без MINIAPP_URL или BOT_TOKEN — ошибка; MINIAPP_URL только https', () => {
+    expect(() => loadConfig({ DATABASE_URL, ...TELEGRAM, BOT_PROFILE_SYNC: 'true' })).toThrow(
+      /MINIAPP_URL/,
+    );
+    expect(() =>
+      loadConfig({
+        DATABASE_URL,
+        BOT_PROFILE_SYNC: 'true',
+        MINIAPP_URL: 'https://app.example.ru/',
+      }),
+    ).toThrow(/BOT_TOKEN/);
+    expect(() =>
+      loadConfig({ DATABASE_URL, ...TELEGRAM, MINIAPP_URL: 'http://app.example.ru/' }),
+    ).toThrow(/https/);
+  });
+});

@@ -1,15 +1,15 @@
 import type { ProductCardDto, ProductDetailDto, ProductPage, ProductSort } from '@tema/contracts';
 import type { Database } from '@tema/db';
+import { productIsVisible } from '@tema/db';
 import { discountPercent } from '@tema/domain';
 import type { ImgproxyPreset, ImgproxySigner } from '@tema/storage';
 import { type RawBuilder, sql } from 'kysely';
 import { encodeProductCursor, type ProductKey } from './cursor.ts';
 import { loadProductPhotos } from './photos.ts';
-import { productIsVisible } from './visibility.ts';
 
 // Списки товаров Mini App (§6.2): подкатегория и «Все товары», «Акции», «Горячие», ассортимент
 // поставщика, избранное. Все — keyset по сортировке [9320] и только видимые товары
-// (./visibility.ts). Пользовательских полей нет: ответы общие и кэшируются (§6.4).
+// (@tema/db, visibility.ts). Пользовательских полей нет: ответы общие и кэшируются (§6.4).
 
 /** `timestamptz` строкой с микросекундами в UTC — ключ курсора (./cursor.ts), например `p.published_at`. */
 export function microsUtc(column: string): RawBuilder<string> {

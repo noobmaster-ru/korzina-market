@@ -11,7 +11,7 @@ import {
 } from './helpers.ts';
 
 // Данные bootstrap (§6.1 п. 2): доступ, избранное, плитки и дерево категорий с версией,
-// курс KZT, шторка оплаты. Каталог — только видимое в Mini App (src/catalog/visibility.ts).
+// курс KZT, шторка оплаты. Каталог — только видимое в Mini App (@tema/db, visibility.ts).
 
 let ctx: TestContext;
 

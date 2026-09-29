@@ -1,10 +1,10 @@
 import type { ProductPage } from '@tema/contracts';
 import type { Database } from '@tema/db';
+import { productIsVisible } from '@tema/db';
 import type { ImgproxySigner } from '@tema/storage';
 import { type RawBuilder, sql } from 'kysely';
 import { encodeSearchCursor, type SearchKey, type SearchMode } from './cursor.ts';
 import { type ProductCardRow, toProductCards } from './products.ts';
-import { productIsVisible } from './visibility.ts';
 
 // Поиск по товарам (§6.3, скрин 9319): только товары, от 2 символов (§19 п. 38), выдача —
 // сетка карточек (`card`) по релевантности, keyset по (ранг, id).

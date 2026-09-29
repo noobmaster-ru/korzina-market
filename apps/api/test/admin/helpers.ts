@@ -71,6 +71,8 @@ export interface AdminTestContext {
     },
   ): Promise<LightMyRequestResponse>;
   jobs(): Promise<ImagesProcessJob[]>;
+  /** Данные задач, поставленных в очередь `name`, по порядку. */
+  queued(name: string): Promise<unknown[]>;
   catalogVersion(): Promise<number>;
   close(): Promise<void>;
 }
@@ -203,10 +205,17 @@ export async function createAdminTestContext(
       });
     },
 
+    async queued(name) {
+      const { rows } = await sql<{
+        data: unknown;
+      }>`SELECT data FROM test_jobs WHERE name = ${name} ORDER BY id`.execute(testDb.db);
+      return rows.map((row) => row.data);
+    },
+
     async jobs() {
       const { rows } = await sql<{
         data: ImagesProcessJob;
-      }>`SELECT data FROM test_jobs ORDER BY id`.execute(testDb.db);
+      }>`SELECT data FROM test_jobs WHERE name = 'images.process' ORDER BY id`.execute(testDb.db);
       return rows.map((row) => row.data);
     },
 

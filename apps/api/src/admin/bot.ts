@@ -25,7 +25,7 @@ import {
 import type { Kysely } from 'kysely';
 import { writeAudit } from '../catalog/writer-support.ts';
 import { ApiError } from '../errors.ts';
-import type { AdminRouteModule } from './context.ts';
+import type { AdminContext, AdminRouteModule } from './context.ts';
 import { AdminApiError } from './errors.ts';
 import { actorOf } from './guard.ts';
 import { iso } from './list.ts';
@@ -35,6 +35,9 @@ import { iso } from './list.ts';
 // тексту по умолчанию, правкой не хранится, «Сбросить» удаляет правку. Проверка перед записью —
 // та же `validateBotText`, по которой worker собирает сообщения: разметка Telegram, плейсхолдеры,
 // лимит длины с самыми длинными значениями. Каждая правка — в `audit_log`.
+//
+// Правка текста профиля (описание, кнопка меню, подписи команд) ставит `bot.profile_sync` в той же
+// транзакции: worker обновит профиль бота в Telegram (этап 4.1).
 //
 // Баннеры — как картинка плитки: загрузка админки в S3 → `bot_assets.upload_key` и задача
 // images.process в одной транзакции → worker пишет `s3_key` и сбрасывает кэш `file_id`.
@@ -94,6 +97,16 @@ function textKeyOf(key: string): BotTextKey {
 function bannerKeyOf(key: string): BotBannerKey {
   if (!isBotBannerKey(key)) throw new ApiError('not_found', `Баннера ${key} нет`);
   return key;
+}
+
+/** Профиль бота в Telegram меняется только через worker: ставим синхронизацию в транзакции правки. */
+async function syncProfileIfNeeded(
+  jobs: AdminContext['jobs'],
+  trx: Kysely<DB>,
+  key: BotTextKey,
+): Promise<void> {
+  // `null` — задача уже ждёт в очереди (политика `stately`): она прочитает и эту правку.
+  if (botTextSpec(key).group === 'profile') await jobs.send(trx, JOB_QUEUES.botProfileSync, {});
 }
 
 async function lockBanner(trx: Kysely<DB>, key: BotBannerKey): Promise<BotAsset> {
@@ -163,6 +176,7 @@ export const adminBotRoutes: AdminRouteModule = (app, ctx) => {
           entityId: key,
           diff: { body: [current, body] },
         });
+        await syncProfileIfNeeded(jobs, trx, key);
         return textDto(key, after);
       });
     },
@@ -185,6 +199,7 @@ export const adminBotRoutes: AdminRouteModule = (app, ctx) => {
             entityId: key,
             diff: { body: [removed.body, botTextSpec(key).default] },
           });
+          await syncProfileIfNeeded(jobs, trx, key);
         }
         return textDto(key, undefined);
       });

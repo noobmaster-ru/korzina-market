@@ -81,6 +81,7 @@ beforeAll(async () => {
         warmup: { imgcacheUrl: imgcache.url, imgproxy: TEST_IMGPROXY },
       },
     },
+    telegram: undefined,
   });
 }, 60_000);
 

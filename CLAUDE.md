@@ -184,7 +184,11 @@
 - **Закрыт 29.09.2026:** E2E Mini App — 38 из 38 (CI, run 36533653750); сверка `visual:compare -- --all` — 323 истории, 0 FAIL; бюджеты §5.3 (size-limit) и Lighthouse — в CI; заказчик проверил приложение в боте на своём устройстве. Полная матрица §18.2 (Android LOW, Telegram Desktop, Web A и K) — перед пилотом, пункт 7.7.
 
 ### Этап 4. Бот и доступ (PLAN §7, §8.1)
-- [ ] 4.1 BotFather: description, menu button (web_app, `?v=<build>`), команды `/start` и `/paysupport`, плейсхолдер загрузки.
+- [x] 4.1 BotFather: description, menu button (web_app, `?v=<build>`), команды `/start` и `/paysupport`, плейсхолдер загрузки:
+  - описание (с числом поставщиков `{SUPPLIERS}`), короткое описание, команды `/start`, `/paysupport`, `/terms` и кнопку меню «Приложение» → `MINIAPP_URL` выставляет worker — задача `bot.profile_sync` (`apps/worker/src/bot/profile.ts`). Запуски: при старте релиза, раз в сутки, после правки профиля на странице «Бот». Пишет только отличающиеся поля;
+  - включается флагом `BOT_PROFILE_SYNC` (он есть только в `compose.prod.yaml`): локальный worker с токеном staging-бота профиль не трогает;
+  - у worker один клиент Bot API на процесс (`src/telegram.ts`), им пользуется и `avatars.fetch`. Правило видимости каталога перенесено в `@tema/db`, чтобы числа в текстах бота совпадали с Mini App;
+  - руками в BotFather — имя, аватар и экран загрузки, Main Mini App не включаем. Ранбук — `infra/deploy/README.md`, «Бот в BotFather».
 - [x] 4.2 `bot_texts` и `bot_assets` из TEXTS.md, кэш `file_id`, HTML-шаблоны:
   - реестр текстов — `packages/telegram/src/bot-texts.ts`: ключ, формат (HTML Telegram или простой текст), лимит, плейсхолдеры, слот баннера, текст по умолчанию. В `bot_texts` — только правки админки, «Сбросить» их удаляет;
   - проверка HTML Telegram (`html.ts`): теги и атрибуты Bot API, вложенность, сущности, длина без разметки. Admin API проверяет текст до записи с самыми длинными значениями плейсхолдеров;

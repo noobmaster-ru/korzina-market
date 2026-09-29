@@ -6,12 +6,12 @@ import type {
   SupplierPage,
 } from '@tema/contracts';
 import type { Database } from '@tema/db';
+import { supplierIsVisible } from '@tema/db';
 import type { ImgproxyPreset, ImgproxySigner } from '@tema/storage';
 import { sql } from 'kysely';
 import { encodeSupplierCursor, type ProductKey } from './cursor.ts';
 import { photoDto } from './photos.ts';
 import { listProductCards } from './products.ts';
-import { supplierIsVisible } from './visibility.ts';
 
 // Поставщики [9314–9317] и их контакты [9303]. Все выдачи здесь — только с доступом: хук
 // доступа отвечает 402 раньше, чем вызывается обработчик (§6.2, правила paywall 1, 5).

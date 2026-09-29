@@ -1,8 +1,6 @@
 import { type AvatarsFetchJob, JOB_QUEUES } from '@tema/db';
 import { createImgproxySigner } from '@tema/storage';
 import { createS3Client } from '@tema/storage/s3';
-import { createApiRootPool, createBotApiTransport } from '@tema/telegram';
-import { Api } from 'grammy';
 import type { PgBoss, Queue } from 'pg-boss';
 import {
   type AvatarsFetchOutcome,
@@ -31,9 +29,6 @@ export const AVATARS_FETCH_QUEUE_OPTIONS = {
   expireInSeconds: 60,
 } as const satisfies Omit<Queue, 'name'>;
 
-/** Таймаут запроса к Bot API, с: grammY по умолчанию ждёт 500 с. */
-const API_TIMEOUT_S = 20;
-
 /** Одно фото за раз: декодер sharp делит бюджет памяти с `images.process` (pipeline.ts). */
 const WORK_OPTIONS = { batchSize: 1, localConcurrency: 1 } as const;
 
@@ -53,8 +48,8 @@ export async function registerAvatarsFetch(
   await boss.createQueue(queue, AVATARS_FETCH_QUEUE_OPTIONS);
   await boss.updateQueue(queue, AVATARS_FETCH_QUEUE_OPTIONS);
 
-  const { images, telegram: telegramConfig } = deps.config;
-  if (images === undefined || (telegramConfig === undefined && options.telegram === undefined)) {
+  const { images } = deps.config;
+  if (images === undefined || (deps.telegram === undefined && options.telegram === undefined)) {
     // Задачи не теряются: ждут в очереди, пока worker не запустят с S3 и BOT_TOKEN.
     logger.warn(
       {
@@ -67,22 +62,8 @@ export async function registerAvatarsFetch(
   configureSharp();
 
   let telegram = options.telegram;
-  if (telegram === undefined && telegramConfig !== undefined) {
-    // Пул корней без фоновых проверок: задачи редкие (раз в неделю на пользователя). Сетевая
-    // ошибка запроса сама запускает проверку (`triggerCheck`), повтор задачи идёт через живой корень.
-    const pool = createApiRootPool({
-      roots: telegramConfig.apiRoots,
-      token: telegramConfig.botToken,
-      relaySecret: telegramConfig.relaySecret,
-      onEvent: (event) => logger.info({ event }, 'avatars.fetch: корни Bot API'),
-    });
-    const transport = createBotApiTransport({
-      token: telegramConfig.botToken,
-      pool,
-      relaySecret: telegramConfig.relaySecret,
-      timeoutSeconds: API_TIMEOUT_S,
-    });
-    const api = new Api(telegramConfig.botToken, transport.clientOptions);
+  if (telegram === undefined && deps.telegram !== undefined) {
+    const { api, transport } = deps.telegram;
     telegram = {
       getUserProfilePhotos: (userId, other) => api.getUserProfilePhotos(userId, other),
       getFile: (fileId) => api.getFile(fileId),

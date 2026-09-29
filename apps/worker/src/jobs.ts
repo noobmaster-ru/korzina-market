@@ -3,15 +3,19 @@ import type { PgBoss } from 'pg-boss';
 import type { WorkerConfig } from './config.ts';
 import { registerAvatarsCleanup } from './jobs/avatars-cleanup.ts';
 import { registerAvatarsFetch } from './jobs/avatars-fetch.ts';
+import { registerBotProfileSync } from './jobs/bot-profile-sync.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
 import type { Logger } from './logger.ts';
+import type { WorkerTelegram } from './telegram.ts';
 
 /** Всё, что нужно обработчикам задач. Конфиг — окружение worker (ключи imgproxy, S3 и т. п.). */
 export interface JobDeps {
   readonly logger: Logger;
   readonly db: Database;
   readonly config: WorkerConfig;
+  /** Bot API через ретранслятор (§13.2); `undefined` — BOT_TOKEN не задан. */
+  readonly telegram: WorkerTelegram | undefined;
 }
 
 /**
@@ -21,8 +25,8 @@ export interface JobDeps {
  * (их же использует API, когда ставит задачу).
  * - этап 1: `images.process` (1.2) с очередью недоставленных `images.process.dead`,
  *   `fx.fetch` (1.5);
- * - этап 4: `access.recompute` (4.3), `channel.invite` и `channel.kick` (4.5),
- *   `outbox.dispatch` и `bot.faq` (4.6);
+ * - этап 4: `bot.profile_sync` (4.1), `access.recompute` (4.3), `channel.invite` и
+ *   `channel.kick` (4.5), `outbox.dispatch` и `bot.faq` (4.6);
  * - этап 5: `yookassa.process_event`, `yookassa.reconcile_pending`, `yookassa.reconcile_daily` (5.2),
  *   `billing.charge_due`, `billing.dunning` (5.3), `stars.reconcile` (5.4);
  * - этап 3.7: `avatars.fetch` — фото профиля Telegram в S3, `avatars.cleanup` — прежние фото
@@ -36,4 +40,5 @@ export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   await registerFxFetch(boss, deps);
   await registerAvatarsFetch(boss, deps);
   await registerAvatarsCleanup(boss, deps);
+  await registerBotProfileSync(boss, deps);
 }

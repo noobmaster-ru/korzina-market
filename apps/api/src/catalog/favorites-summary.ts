@@ -1,6 +1,6 @@
 import type { FavoriteCounts, FavoritesSummary } from '@tema/contracts';
 import type { Database } from '@tema/db';
-import { productIsVisible, supplierIsVisible } from './visibility.ts';
+import { productIsVisible, supplierIsVisible } from '@tema/db';
 
 /**
  * Наборы id и счётчики избранного для bootstrap (§6.1 п. 2): клиент сам ставит сердца в общих

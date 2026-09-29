@@ -188,6 +188,10 @@ services:
     image: ${REGISTRY:?}/worker:${TAG:?}
     environment:
       <<: [*env-core, *env-telegram, *env-images, *env-s3]
+      # Профиль бота в Telegram (описание, команды, кнопка меню с ?v=<build>) выставляет worker
+      # при старте каждого релиза (§5.2, §7.1, bot.profile_sync). Только здесь: у локального
+      # worker с токеном staging-бота флага нет.
+      BOT_PROFILE_SYNC: 'true'
     depends_on:
       postgres:
         condition: service_healthy

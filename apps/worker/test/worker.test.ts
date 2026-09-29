@@ -55,6 +55,7 @@ describe('startWorker', () => {
     expect(queues.map((queue) => queue.name).sort()).toEqual([
       'avatars.cleanup',
       'avatars.fetch',
+      'bot.profile_sync',
       'fx.fetch',
       'images.process',
     ]);

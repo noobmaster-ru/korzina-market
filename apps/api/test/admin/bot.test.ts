@@ -101,6 +101,18 @@ describe('тексты бота', () => {
     expect(await t.db.selectFrom('bot_texts').selectAll().execute()).toEqual([]);
   });
 
+  it('правка и сброс профиля бота ставят bot.profile_sync, сообщения — нет', async () => {
+    const count = async () => (await t.queued('bot.profile_sync')).length;
+    const before = await count();
+    await call('PUT', 'bot/texts/profile.menu_button', { body: 'Каталог' });
+    expect(await count()).toBe(before + 1);
+    await call('DELETE', 'bot/texts/profile.menu_button');
+    expect(await count()).toBe(before + 2);
+    await call('PUT', 'bot/texts/b3', { body: 'FAQ' });
+    await call('DELETE', 'bot/texts/b3');
+    expect(await count()).toBe(before + 2);
+  });
+
   it('«Сбросить» удаляет правку и пишет журнал; без правки — только ответ', async () => {
     await call('PUT', 'bot/texts/button.profile', { body: '👤 Мой профиль' });
     const reset = await call<AdminBotText>('DELETE', 'bot/texts/button.profile');
