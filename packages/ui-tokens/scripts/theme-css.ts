@@ -154,21 +154,7 @@ function themeBlock(): string {
     lines.push(decl(i, `--gradient-${name}`, gradientLayers(token).join(', ')));
   }
 
-  section('§12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel');
-  for (const [name, value] of Object.entries(shadows)) {
-    lines.push(decl(i, `--shadow-${name}`, value));
-  }
-  lines.push(
-    decl(
-      i,
-      '--inset-shadow-bevel',
-      `inset 0 ${px(bevel.insetLine.offsetY)} 0 var(--color-${bevel.insetLine.color})`,
-    ),
-  );
-  for (const [name, value] of Object.entries(insetShadows)) {
-    const layers = splitTopLevel(value).map((layer) => `inset ${layer}`);
-    lines.push(decl(i, `--inset-shadow-${name}`, layers.join(', ')));
-  }
+  section('§12.2: тени глифов → drop-shadow-* (тени и свечения — в @theme inline ниже)');
   for (const [name, value] of Object.entries(dropShadows)) {
     lines.push(decl(i, `--drop-shadow-${name}`, value));
   }
@@ -211,6 +197,31 @@ function themeBlock(): string {
   );
 
   return block('@theme static', lines);
+}
+
+/**
+ * Тени и inset-ободки — `@theme inline`, а не `static`: утилиты `shadow-*` и `inset-shadow-*`
+ * Tailwind собирает из значения (подставляет цвет тени), переменные `--shadow-*` в `:root` никто
+ * не читает. Без них CSS меньше на ≈ 0,4 КБ gz (PLAN §5.3, этап 3.9), утилиты — те же.
+ */
+function shadowThemeBlock(): string {
+  const i = '  ';
+  const lines = [comment(i, '§12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel')];
+  for (const [name, value] of Object.entries(shadows)) {
+    lines.push(decl(i, `--shadow-${name}`, value));
+  }
+  lines.push(
+    decl(
+      i,
+      '--inset-shadow-bevel',
+      `inset 0 ${px(bevel.insetLine.offsetY)} 0 var(--color-${bevel.insetLine.color})`,
+    ),
+  );
+  for (const [name, value] of Object.entries(insetShadows)) {
+    const layers = splitTopLevel(value).map((layer) => `inset ${layer}`);
+    lines.push(decl(i, `--inset-shadow-${name}`, layers.join(', ')));
+  }
+  return block('@theme inline', lines);
 }
 
 function baseLayer(): string {
@@ -360,6 +371,40 @@ function skeletonUtility(): string {
   ]);
 }
 
+/**
+ * §5.3: на слабых Android (`Telegram-Android/… LOW` в UA; приложение ставит `data-perf="low"` на
+ * <html>) — без свечений и размытия подложки шторки. Правила вне слоёв: сильнее утилит Tailwind.
+ * Свечение снимается слотом `--tw-shadow`, inset-ободки и фаска остаются.
+ */
+function lowEndRules(): string {
+  const glows = [
+    ...Object.keys(shadows)
+      .filter((name) => name.startsWith('glow-'))
+      .map((name) => `.shadow-${name}`),
+    ...(Object.entries(recipes) as [string, Recipe][])
+      .filter(([, recipe]) => recipe.shadow?.startsWith('glow-'))
+      .map(([name]) => `.recipe-${name}`),
+  ];
+  const blurred = Object.keys(blurs).map((name) => `.backdrop-blur-${name}`);
+  return [
+    block(lowEnd(glows), ['  --tw-shadow: 0 0 #0000;']),
+    block(lowEnd(blurred), ['  -webkit-backdrop-filter: none;', '  backdrop-filter: none;']),
+  ].join('\n\n');
+}
+
+/** Селектор `:root[data-perf="low"] :is(…)`; длинный список — по строке на класс, как у Biome. */
+function lowEnd(classes: readonly string[]): string {
+  const root = ':root[data-perf="low"]';
+  const line = `${root} :is(${classes.join(', ')})`;
+  if (line.length + 2 <= LINE_WIDTH) return line;
+  return [
+    root,
+    ':is(',
+    ...classes.map((name, i) => `  ${name}${i < classes.length - 1 ? ',' : ''}`),
+    ')',
+  ].join('\n');
+}
+
 const HEADER = `/*
  * Сгенерировано из packages/ui-tokens/src — не править руками: pnpm --filter @tema/ui-tokens gen.
  * Токены PLAN §12 (слои — §5.1) для Tailwind 4. Приложение подключает их через вход пакета ui
@@ -374,6 +419,7 @@ export function renderThemeCss(): string {
   const parts: string[] = [
     HEADER,
     themeBlock(),
+    shadowThemeBlock(),
     baseLayer(),
     '/* §12.1: градиенты — только фон, все слои */',
     ...gradientUtilities(),
@@ -393,6 +439,8 @@ export function renderThemeCss(): string {
     pressableUtility(),
     '/* §12.1, §12.7: скелетон с шиммером; при reduced motion — статичный */',
     skeletonUtility(),
+    '/* §5.3: слабые Android (data-perf="low") — без свечений и размытия шторки */',
+    lowEndRules(),
   ];
   return `${parts.join('\n\n')}\n`;
 }

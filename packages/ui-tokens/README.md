@@ -27,10 +27,12 @@
   @import "@tema/ui/tailwind.css";
   ```
   Стенд packages/ui (`src/styles.css`) подключает `@tema/ui-tokens/theme.css` напрямую и сканирует `src` вместе с историями.
-  В `theme.css` три части:
+  В `theme.css` пять частей:
   - `@theme static` — все переменные попадают в `:root`, даже неиспользуемые;
+  - `@theme inline` — тени и inset-ободки (`--shadow-*`, `--inset-shadow-*`): утилиты Tailwind собирает из значения, переменных в `:root` нет — их никто не читал, а CSS они добавляли ≈ 0,4 КБ gz (PLAN §5.3). Читать тень через `var(--shadow-…)` нельзя — только утилитой;
   - `@utility` — рецепты;
-  - `@layer base` — `-webkit-font-smoothing: antialiased`.
+  - `@layer base` — `-webkit-font-smoothing: antialiased`;
+  - правила для слабых Android (PLAN §5.3): под `:root[data-perf="low"]` (атрибут ставит приложение по `Telegram-Android/… LOW` в UA) свечения — `shadow-glow-*` и рецепты с glow-тенью — и размытия `backdrop-blur-*` сняты. Списки собираются из токенов: новое свечение или размытие попадает в правило само.
 - **Калибровка рендера стенда.** Эталоны сняты в WebKit на iOS, стенд — Chrome на macOS: текст эталонов шире и плотнее. В токенах — значения продукта (вес и трекинг §12.3, размер — PLAN или замер cap). Компенсацию задаёт только стенд: `packages/ui/src/styles.css` объявляет `--type-<стиль>-size | -weight | -tracking` (у `list-lg` ещё `-accent-weight`) под `[data-render-calibration="chrome-mac"]`, утилиты `type-*` читают их с фолбэком на токен. В `theme.css` и в приложении этих переменных нет (проверяет `test/theme-css.test.ts`). Калибровка задаётся по стилю, а не по компоненту (PLAN §12.3, «Замеры этапа 2»).
 - **Палитры Tailwind сброшены.** Это `--color-*`, `--shadow-*`, `--inset-shadow-*`, `--drop-shadow-*`, `--text-shadow-*`, `--radius-*`, `--text-*`, `--font-*`, `--leading-*`, `--tracking-*`, `--ease-*`, `--animate-*`, `--blur-*`. Классы вроде `text-red-500` или `shadow-lg` не генерируются. Веса `font-bold` / `font-black` остались.
 - **`--spacing: 1px`.** Число в утилите — это CSS px из замера: `w-358 h-60 px-16 gap-8 top-65 leading-24`. Дробные значения пишутся произвольными: `h-[51.33px]`.

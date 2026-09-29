@@ -12,6 +12,7 @@ import {
   gradients,
   insetShadows,
   masks,
+  type Recipe,
   radii,
   recipes,
   shadows,
@@ -20,9 +21,9 @@ import {
 
 const themeCss = readFileSync(resolve(import.meta.dirname, '../src/theme.css'), 'utf8');
 
-/** Тело блока `@theme static { … }` (до первой закрывающей скобки на нулевом отступе). */
-function themeBody(): string {
-  const start = themeCss.indexOf('@theme static {');
+/** Тело блока `@theme static { … }` или `@theme inline { … }` (до скобки на нулевом отступе). */
+function themeBody(kind: 'static' | 'inline' = 'static'): string {
+  const start = themeCss.indexOf(`@theme ${kind} {`);
   const end = themeCss.indexOf('\n}\n', start);
   return themeCss.slice(start, end);
 }
@@ -37,8 +38,8 @@ describe('src/theme.css', () => {
     expect(themeCss).toContain('pnpm --filter @tema/ui-tokens gen');
   });
 
-  it('один @theme static со сбросом палитр Tailwind и --spacing: 1px', () => {
-    expect(themeCss.match(/@theme\b/g)).toHaveLength(1);
+  it('@theme static со сбросом палитр Tailwind и --spacing: 1px, тени — в @theme inline', () => {
+    expect(themeCss.match(/@theme\b.*\{/g)).toEqual(['@theme static {', '@theme inline {']);
     const body = themeBody();
     for (const namespace of ['color', 'shadow', 'inset-shadow', 'radius', 'text', 'font']) {
       expect(body).toContain(`--${namespace}-*: initial;`);
@@ -54,9 +55,6 @@ describe('src/theme.css', () => {
     const names = [
       ...Object.keys(colors).map((name) => `--color-${name}`),
       ...Object.keys(gradients).map((name) => `--gradient-${name}`),
-      ...Object.keys(shadows).map((name) => `--shadow-${name}`),
-      '--inset-shadow-bevel',
-      ...Object.keys(insetShadows).map((name) => `--inset-shadow-${name}`),
       ...Object.keys(dropShadows).map((name) => `--drop-shadow-${name}`),
       ...Object.keys(durations).map((name) => `--transition-duration-${name}`),
       ...Object.keys(blurs).map((name) => `--blur-${name}`),
@@ -71,6 +69,40 @@ describe('src/theme.css', () => {
     ];
     for (const name of names) {
       expect(body, name).toMatch(new RegExp(`^  ${name.replace(/[*]/g, '\\*')}:`, 'm'));
+    }
+  });
+
+  it('тени и inset-ободки — в @theme inline: утилиты из значений, в :root их нет', () => {
+    const body = themeBody('inline');
+    const names = [
+      ...Object.keys(shadows).map((name) => `--shadow-${name}`),
+      '--inset-shadow-bevel',
+      ...Object.keys(insetShadows).map((name) => `--inset-shadow-${name}`),
+    ];
+    for (const name of names) {
+      expect(body, name).toMatch(new RegExp(`^  ${name}:`, 'm'));
+      expect(themeBody(), name).not.toMatch(new RegExp(`^  ${name}:`, 'm'));
+    }
+  });
+
+  it('слабые Android (data-perf="low"): свечения и размытия сняты, остальные тени — нет', () => {
+    const rule = (property: string) => {
+      const match = themeCss.match(
+        new RegExp(`:root\\[data-perf="low"\\]\\s*:is\\(([^)]*)\\)\\s*\\{\\n\\s*${property}`),
+      );
+      return new Set((match?.[1] ?? '').split(',').map((name) => name.trim()));
+    };
+    const glows = rule('--tw-shadow: 0 0 #0000;');
+    for (const name of Object.keys(shadows)) {
+      expect(glows.has(`.shadow-${name}`), name).toBe(name.startsWith('glow-'));
+    }
+    for (const [name, recipe] of Object.entries(recipes) as [string, Recipe][]) {
+      const glowing = recipe.shadow?.startsWith('glow-') ?? false;
+      expect(glows.has(`.recipe-${name}`), name).toBe(glowing);
+    }
+    const blurred = rule('-webkit-backdrop-filter: none;');
+    for (const name of Object.keys(blurs)) {
+      expect(blurred.has(`.backdrop-blur-${name}`), name).toBe(true);
     }
   });
 

@@ -187,46 +187,7 @@
   --gradient-info-plaque: linear-gradient(90deg, #e8eef6, #e3ebf5);
   --gradient-shimmer: linear-gradient(90deg, #dce1e8, #e6eaf0 50%, #dce1e8);
 
-  /* §12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel */
-  --shadow-card: 0 15px 30px rgba(20, 40, 80, 0.08);
-  --shadow-input: 0 15px 36px -2px rgba(20, 40, 80, 0.12);
-  --shadow-tab-inactive: 0 15px 30px -6px rgba(20, 40, 80, 0.09);
-  --shadow-control: 0 10px 16px rgba(20, 40, 80, 0.07);
-  --shadow-nav: 0 20px 50px rgba(20, 40, 80, 0.08);
-  --shadow-photo: 0 18px 36px rgba(20, 40, 80, 0.1);
-  --shadow-glow-tab: 0 17px 29px rgba(10, 128, 251, 0.3);
-  --shadow-glow-button-primary: 0 15px 27px rgba(10, 128, 251, 0.2);
-  --shadow-glow-nav: 0 11px 22px rgba(10, 128, 251, 0.3);
-  --shadow-glow-badge: 0 8.5px 16px rgba(10, 128, 251, 0.3);
-  --shadow-glow-cta: 0 12px 22px rgba(23, 128, 250, 0.24);
-  --shadow-glow-counter-tab: 0 5px 10px rgba(22, 132, 254, 0.12);
-  --shadow-glow-avatar: 0 12px 24px rgba(22, 132, 254, 0.27);
-  --shadow-glow-favorite: 0 10px 24px rgba(254, 79, 120, 0.2);
-  --shadow-notice: 0 15px 30px rgba(94, 87, 43, 0.12);
-  --shadow-tile: 0 10px 20px rgba(20, 40, 80, 0.085);
-  --shadow-hot-card: 0 15px 30px rgba(20, 40, 80, 0.14);
-  --shadow-photo-hot: 0 24px 44px rgba(20, 40, 80, 0.12);
-  --shadow-gallery: 0 20px 50px rgba(20, 40, 80, 0.16);
-  --shadow-product-card: 0 30px 70px rgba(20, 40, 80, 0.16);
-  --shadow-supplier-action: 0 4px 10px rgba(20, 40, 80, 0.06);
-  --shadow-segment-thumb: 0 3px 8px rgba(20, 40, 80, 0.09);
-  --shadow-choice-chip: 0 8px 14px rgba(20, 40, 80, 0.06);
-  --shadow-favorite-list: 0 12px 16px rgba(20, 40, 80, 0.07), 0 0 8px rgba(20, 40, 80, 0.05);
-  --shadow-supplier-header: 0 20px 48px 2px rgba(20, 40, 80, 0.17);
-  --shadow-supplier-avatar: 0 8px 20px rgba(20, 40, 80, 0.075);
-  --shadow-supplier-list: 0 36px 44px 5px rgba(20, 40, 80, 0.1);
-  --inset-shadow-bevel: inset 0 -1px 0 var(--color-bevel-line);
-  --inset-shadow-card-highlight: inset 0 1px 0 var(--color-white);
-  --inset-shadow-notice: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  --inset-shadow-filter-card: inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  --inset-shadow-avatar-placeholder: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  --inset-shadow-sheet: inset 0 1px 0 var(--color-sheet-highlight);
-  --inset-shadow-price-card-bevel: inset 0 -1px 0 var(--color-price-card-bevel-line);
-  --inset-shadow-section-bevel: inset 0 -1px 0 var(--color-section-bevel-line);
-  --inset-shadow-supplier-header-bevel: inset 0 -1px 0 var(--color-supplier-header-bevel-line);
-  --inset-shadow-tab-inactive:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 var(--color-tab-inactive-bevel-line);
-  --inset-shadow-dots-pill: inset 0 1px 0 var(--color-dots-pill-border);
+  /* §12.2: тени глифов → drop-shadow-* (тени и свечения — в @theme inline ниже) */
   --drop-shadow-heart-highlight: 0 1px 0 rgba(255, 255, 255, 0.7);
 
   /* §12.1: размытия → backdrop-blur-* */
@@ -277,6 +238,49 @@
       background-position: -50% 0;
     }
   }
+}
+
+@theme inline {
+  /* §12.2: тени и свечения → shadow-*; фаска → inset-shadow-bevel */
+  --shadow-card: 0 15px 30px rgba(20, 40, 80, 0.08);
+  --shadow-input: 0 15px 36px -2px rgba(20, 40, 80, 0.12);
+  --shadow-tab-inactive: 0 15px 30px -6px rgba(20, 40, 80, 0.09);
+  --shadow-control: 0 10px 16px rgba(20, 40, 80, 0.07);
+  --shadow-nav: 0 20px 50px rgba(20, 40, 80, 0.08);
+  --shadow-photo: 0 18px 36px rgba(20, 40, 80, 0.1);
+  --shadow-glow-tab: 0 17px 29px rgba(10, 128, 251, 0.3);
+  --shadow-glow-button-primary: 0 15px 27px rgba(10, 128, 251, 0.2);
+  --shadow-glow-nav: 0 11px 22px rgba(10, 128, 251, 0.3);
+  --shadow-glow-badge: 0 8.5px 16px rgba(10, 128, 251, 0.3);
+  --shadow-glow-cta: 0 12px 22px rgba(23, 128, 250, 0.24);
+  --shadow-glow-counter-tab: 0 5px 10px rgba(22, 132, 254, 0.12);
+  --shadow-glow-avatar: 0 12px 24px rgba(22, 132, 254, 0.27);
+  --shadow-glow-favorite: 0 10px 24px rgba(254, 79, 120, 0.2);
+  --shadow-notice: 0 15px 30px rgba(94, 87, 43, 0.12);
+  --shadow-tile: 0 10px 20px rgba(20, 40, 80, 0.085);
+  --shadow-hot-card: 0 15px 30px rgba(20, 40, 80, 0.14);
+  --shadow-photo-hot: 0 24px 44px rgba(20, 40, 80, 0.12);
+  --shadow-gallery: 0 20px 50px rgba(20, 40, 80, 0.16);
+  --shadow-product-card: 0 30px 70px rgba(20, 40, 80, 0.16);
+  --shadow-supplier-action: 0 4px 10px rgba(20, 40, 80, 0.06);
+  --shadow-segment-thumb: 0 3px 8px rgba(20, 40, 80, 0.09);
+  --shadow-choice-chip: 0 8px 14px rgba(20, 40, 80, 0.06);
+  --shadow-favorite-list: 0 12px 16px rgba(20, 40, 80, 0.07), 0 0 8px rgba(20, 40, 80, 0.05);
+  --shadow-supplier-header: 0 20px 48px 2px rgba(20, 40, 80, 0.17);
+  --shadow-supplier-avatar: 0 8px 20px rgba(20, 40, 80, 0.075);
+  --shadow-supplier-list: 0 36px 44px 5px rgba(20, 40, 80, 0.1);
+  --inset-shadow-bevel: inset 0 -1px 0 var(--color-bevel-line);
+  --inset-shadow-card-highlight: inset 0 1px 0 var(--color-white);
+  --inset-shadow-notice: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --inset-shadow-filter-card: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --inset-shadow-avatar-placeholder: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --inset-shadow-sheet: inset 0 1px 0 var(--color-sheet-highlight);
+  --inset-shadow-price-card-bevel: inset 0 -1px 0 var(--color-price-card-bevel-line);
+  --inset-shadow-section-bevel: inset 0 -1px 0 var(--color-section-bevel-line);
+  --inset-shadow-supplier-header-bevel: inset 0 -1px 0 var(--color-supplier-header-bevel-line);
+  --inset-shadow-tab-inactive:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 var(--color-tab-inactive-bevel-line);
+  --inset-shadow-dots-pill: inset 0 1px 0 var(--color-dots-pill-border);
 }
 
 @layer base {
@@ -1101,4 +1105,32 @@
     animation: none;
     background-image: none;
   }
+}
+
+/* §5.3: слабые Android (data-perf="low") — без свечений и размытия шторки */
+
+:root[data-perf="low"]
+:is(
+  .shadow-glow-tab,
+  .shadow-glow-button-primary,
+  .shadow-glow-nav,
+  .shadow-glow-badge,
+  .shadow-glow-cta,
+  .shadow-glow-counter-tab,
+  .shadow-glow-avatar,
+  .shadow-glow-favorite,
+  .recipe-primary,
+  .recipe-nav-active,
+  .recipe-badge,
+  .recipe-button-primary,
+  .recipe-cta,
+  .recipe-favorite-btn-active,
+  .recipe-counter-tab-inactive
+) {
+  --tw-shadow: 0 0 #0000;
+}
+
+:root[data-perf="low"] :is(.backdrop-blur-backdrop) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
