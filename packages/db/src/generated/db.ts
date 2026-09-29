@@ -3,7 +3,7 @@
  * Please do not edit it manually.
  */
 
-import type { AccessState, AdminRole, CatalogSource, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, NotificationKind, PaymentCurrency, PaymentKind, PaymentMethodStatus, PaymentProvider, PaymentStatus, Platform, ProductStatus, RefundReason, RefundStatus, SubscriptionStatus, TileTargetType } from "../enums.ts";
+import type { AccessState, AdminRole, CatalogSource, ConsentChannel, ConsentType, ContactType, Currency, DuplicatePolicy, FxSource, ImageStatus, LegalDocumentType, NotificationKind, PaymentCurrency, PaymentKind, PaymentMethodStatus, PaymentProvider, PaymentStatus, Platform, ProductStatus, RefundReason, RefundStatus, RevocationChannel, RevocationReason, SubscriptionStatus, TileTargetType } from "../enums.ts";
 import type { FaqAnswerBlock } from "../json.ts";
 import type { ColumnType } from "kysely";
 
@@ -110,6 +110,30 @@ export interface ChannelInvites {
   user_id: string;
 }
 
+export interface ConsentRevocations {
+  channel: RevocationChannel;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  ip: string | null;
+  payment_method_id: string;
+  reason: RevocationReason;
+  ua: string | null;
+  user_id: string;
+}
+
+export interface Consents {
+  channel: ConsentChannel;
+  created_at: Generated<Timestamp>;
+  document_id: string;
+  id: Generated<string>;
+  ip: string | null;
+  launch_data_hash: string | null;
+  text_sha256: string;
+  type: ConsentType;
+  ua: string | null;
+  user_id: string;
+}
+
 export interface ContactReveals {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -146,6 +170,17 @@ export interface FxRates {
   quote: string;
   rate: Numeric;
   source: FxSource;
+}
+
+export interface LegalDocuments {
+  body: string;
+  created_at: Generated<Timestamp>;
+  effective_from: Timestamp;
+  id: Generated<string>;
+  sha256: Generated<string>;
+  title: string;
+  type: LegalDocumentType;
+  version: string;
 }
 
 export interface NotificationsSent {
@@ -365,6 +400,17 @@ export interface Users {
   trial_started_at: Timestamp | null;
 }
 
+export interface WebhookEvents {
+  event: string;
+  id: Generated<string>;
+  object_id: string;
+  payload: Json;
+  processed_at: Timestamp | null;
+  provider: PaymentProvider;
+  received_at: Generated<Timestamp>;
+  source_ip: string | null;
+}
+
 export interface DB {
   admin_users: AdminUsers;
   app_settings: AppSettings;
@@ -374,11 +420,14 @@ export interface DB {
   bot_texts: BotTexts;
   categories: Categories;
   channel_invites: ChannelInvites;
+  consent_revocations: ConsentRevocations;
+  consents: Consents;
   contact_reveals: ContactReveals;
   faq_items: FaqItems;
   favorite_products: FavoriteProducts;
   favorite_suppliers: FavoriteSuppliers;
   fx_rates: FxRates;
+  legal_documents: LegalDocuments;
   notifications_sent: NotificationsSent;
   payment_methods: PaymentMethods;
   payments: Payments;
@@ -393,4 +442,5 @@ export interface DB {
   tiles: Tiles;
   user_identities: UserIdentities;
   users: Users;
+  webhook_events: WebhookEvents;
 }

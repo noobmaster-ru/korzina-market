@@ -128,3 +128,25 @@ export type RefundStatus = (typeof REFUND_STATUSES)[number];
  */
 export const REFUND_REASONS = ['duplicate', 'admin', 'external'] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
+
+/** Юридические документы (§9 `legal_documents`): оферта, условия автоплатежа, политика, согласие на ПД. */
+export const LEGAL_DOCUMENT_TYPES = ['offer', 'autopay_terms', 'privacy', 'pd_consent'] as const;
+export type LegalDocumentType = (typeof LEGAL_DOCUMENT_TYPES)[number];
+
+/**
+ * Согласия перед первой оплатой (§8.3 п. 1): акцепт оферты и согласие на автоплатёж — одно
+ * явное действие, две строки; согласие на обработку ПД — отдельное (ст. 9 152-ФЗ).
+ */
+export const CONSENT_TYPES = ['offer', 'autopay', 'pd_processing'] as const;
+export type ConsentType = (typeof CONSENT_TYPES)[number];
+
+/** Где дано согласие: форма в Mini App (§8.3 п. 1) или бот. */
+export const CONSENT_CHANNELS = ['miniapp', 'bot'] as const;
+export type ConsentChannel = (typeof CONSENT_CHANNELS)[number];
+
+/** Отказ от автосписаний (376-ФЗ): «Отменить подписку» пользователем или админом по обращению. */
+export const REVOCATION_REASONS = ['user_request', 'admin'] as const;
+export type RevocationReason = (typeof REVOCATION_REASONS)[number];
+
+export const REVOCATION_CHANNELS = ['miniapp', 'bot', 'admin'] as const;
+export type RevocationChannel = (typeof REVOCATION_CHANNELS)[number];

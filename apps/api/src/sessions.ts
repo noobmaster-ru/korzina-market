@@ -20,13 +20,26 @@ const storedSessionSchema = z.object({
   uid: z.uuid(),
   p: z.enum(PLATFORMS),
   iat: z.number().int(),
+  // sha256 launch-данных (initData) — в согласиях перед оплатой (§8.3 п. 1). У сессий, открытых
+  // до этапа 5.2, его нет.
+  ld: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
+
+/** sha256 launch-данных платформы (initData) в hex — для записи согласий (§8.3 п. 1). */
+export function launchDataHash(launchData: string): string {
+  return createHash('sha256').update(launchData).digest('hex');
+}
 
 export interface SessionData {
   readonly userId: string;
   /** Через какую платформу вошёл пользователь (§4.1). */
   readonly platform: Platform;
   readonly createdAt: Date;
+  /** sha256 launch-данных, с которыми открыта сессия; `null` — сессия старше этапа 5.2. */
+  readonly launchDataHash: string | null;
 }
 
 export interface CreatedSession {
@@ -36,7 +49,12 @@ export interface CreatedSession {
 
 export interface SessionStore {
   /** Новая сессия после проверки initData (§6.1 п. 2). */
-  create(data: { readonly userId: string; readonly platform: Platform }): Promise<CreatedSession>;
+  create(data: {
+    readonly userId: string;
+    readonly platform: Platform;
+    /** sha256 launch-данных (`launchDataHash`). */
+    readonly launchDataHash: string;
+  }): Promise<CreatedSession>;
   /**
    * Сессия по Bearer-токену с продлением TTL (скользящее окно, §6.1). `null` — сессии нет
    * или она истекла: API отвечает 401, клиент молча повторяет bootstrap (§6.1 п. 3).
@@ -55,10 +73,10 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
   const now = options.now ?? (() => new Date());
 
   return {
-    async create({ userId, platform }) {
+    async create({ userId, platform, launchDataHash: ld }) {
       const token = randomBytes(TOKEN_BYTES).toString('base64url');
       const issuedAt = now();
-      const value = JSON.stringify({ uid: userId, p: platform, iat: issuedAt.getTime() });
+      const value = JSON.stringify({ uid: userId, p: platform, iat: issuedAt.getTime(), ld });
       await valkey.set(sessionKey(token), value, 'EX', ttlSeconds);
       return { token, expiresAt: new Date(issuedAt.getTime() + ttlSeconds * 1000) };
     },
@@ -79,6 +97,7 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
         userId: result.data.uid,
         platform: result.data.p,
         createdAt: new Date(result.data.iat),
+        launchDataHash: result.data.ld ?? null,
       };
     },
   };

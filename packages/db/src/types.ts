@@ -6,9 +6,11 @@ import type {
   BotAssets,
   BotTexts,
   Categories,
+  Consents,
   ContactReveals,
   FaqItems,
   FxRates,
+  LegalDocuments,
   PaymentMethods,
   Payments,
   Plans,
@@ -21,6 +23,7 @@ import type {
   Tiles,
   UserIdentities,
   Users,
+  WebhookEvents,
 } from './generated/db.ts';
 
 // Строки таблиц для кода приложений; сами интерфейсы таблиц — в src/generated/db.ts.
@@ -97,3 +100,9 @@ export type NewPaymentMethod = Insertable<PaymentMethods>;
 
 export type Refund = Selectable<Refunds>;
 export type NewRefund = Insertable<Refunds>;
+
+export type LegalDocument = Selectable<LegalDocuments>;
+export type Consent = Selectable<Consents>;
+export type NewConsent = Insertable<Consents>;
+export type WebhookEvent = Selectable<WebhookEvents>;
+export type NewWebhookEvent = Insertable<WebhookEvents>;

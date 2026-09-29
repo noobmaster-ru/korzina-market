@@ -8,6 +8,7 @@ import * as adminSettings from './admin/settings.ts';
 import * as adminSuppliers from './admin/suppliers.ts';
 import * as adminUploads from './admin/uploads.ts';
 import * as adminUsers from './admin/users.ts';
+import { checkoutDataRoute } from './billing.ts';
 import { bootstrapRoute } from './bootstrap.ts';
 import {
   categoryProductsRoute,
@@ -202,6 +203,12 @@ export {
   sessionTokenSchema,
   tmaAuthorization,
 } from './auth.ts';
+export {
+  CHECKOUT_CONSENT_TEXTS,
+  type CheckoutDataBody,
+  checkoutDataBodySchema,
+  checkoutDataRoute,
+} from './billing.ts';
 export {
   type AccessDto,
   accessSchema,
@@ -403,6 +410,7 @@ export const routes = {
   addFavoriteSupplier: addFavoriteSupplierRoute,
   removeFavoriteSupplier: removeFavoriteSupplierRoute,
   rum: rumRoute,
+  checkoutData: checkoutDataRoute,
 } as const;
 
 function routesOf(module: Record<string, unknown>): Record<string, RouteContract> {

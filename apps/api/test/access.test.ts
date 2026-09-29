@@ -160,7 +160,7 @@ describe('маршрут с requiresAccess', () => {
     expect(errorResponseSchema.parse(response.json()).error.code).toBe('unauthorized');
   });
 
-  it('способы оплаты — по флагам §8.2, форма email — пока нет email (§8.3)', async () => {
+  it('способы оплаты — по флагам §8.2, форма — пока нет email или согласий (§8.3 п. 1)', async () => {
     const { token, userId } = await signIn();
     await ctx.db
       .updateTable('app_settings')
@@ -174,7 +174,17 @@ describe('маршрут с requiresAccess', () => {
 
     const body = paymentRequiredResponseSchema.parse((await paid(token)).json());
     expect(body.paywall.methods).toEqual(['stars']);
-    expect(body.paywall.email_form_required).toBe(false);
+    // Email есть, согласий нет — форма нужна.
+    expect(body.paywall.email_form_required).toBe(true);
+    const form = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/billing/checkout-data',
+      headers: { authorization: bearerAuthorization(token) },
+      payload: { email: 'buyer@example.ru', accept_offer_autopay: true, accept_pd_processing: true },
+    });
+    expect(form.statusCode).toBe(200);
+    const after = paymentRequiredResponseSchema.parse((await paid(token)).json());
+    expect(after.paywall.email_form_required).toBe(false);
 
     await ctx.db.updateTable('app_settings').set({ stars_enabled: false }).execute();
     const none = paymentRequiredResponseSchema.parse((await paid(token)).json());

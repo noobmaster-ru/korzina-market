@@ -72,7 +72,7 @@ describe('миграции на одноразовой БД', () => {
             'set_updated_at', 'categories_check_tree', 'supplier_categories_check_root',
             'products_before_write', 'suppliers_sync_product_tsv', 'audit_log_append_only',
             'bump_catalog_version', 'tiles_check_target_root',
-            'user_identities_queue_avatar_cleanup'
+            'user_identities_queue_avatar_cleanup', 'append_only', 'legal_documents_hash'
           )
       UNION ALL
       SELECT 'extension:' || extname FROM pg_extension WHERE extname IN ('unaccent', 'pg_trgm')
@@ -94,11 +94,14 @@ describe('миграции на одноразовой БД', () => {
     'bot_texts',
     'categories',
     'channel_invites',
+    'consent_revocations',
+    'consents',
     'contact_reveals',
     'faq_items',
     'favorite_products',
     'favorite_suppliers',
     'fx_rates',
+    'legal_documents',
     'notifications_sent',
     'payment_methods',
     'payments',
@@ -113,13 +116,16 @@ describe('миграции на одноразовой БД', () => {
     'tiles',
     'user_identities',
     'users',
+    'webhook_events',
   ];
   const ALL_OBJECTS = [
     'extension:pg_trgm',
     'extension:unaccent',
+    'function:append_only',
     'function:audit_log_append_only',
     'function:bump_catalog_version',
     'function:categories_check_tree',
+    'function:legal_documents_hash',
     'function:products_before_write',
     'function:set_updated_at',
     'function:supplier_categories_check_root',

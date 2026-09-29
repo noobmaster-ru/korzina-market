@@ -1,5 +1,5 @@
 import type { PaymentMethod, PaymentRequiredResponse, Paywall } from '@tema/contracts';
-import type { Database } from '@tema/db';
+import { type Database, missingConsents } from '@tema/db';
 
 // Данные шторки оплаты [решение 11]: в bootstrap (кнопка «Оформить подписку», 9326) и в ответе
 // 402 маршрутов с `requiresAccess` (§6.2, правило paywall 5). Тариф — `plans` (§8.1), способы
@@ -45,8 +45,8 @@ export async function loadPaywall(db: Database, userId: string): Promise<Paywall
       trial_days: row.trial_days,
     },
     methods,
-    // Этап 5 добавит сюда проверку действующих согласий (`consents`, §8.3 п. 1).
-    email_form_required: row.email === null,
+    // Нет email для чека или согласия на действующую версию документа (§8.3 п. 1).
+    email_form_required: row.email === null || (await missingConsents(db, userId)).length > 0,
   };
 }
 

@@ -3,6 +3,7 @@ import {
   bootstrapResponseSchema,
   favoriteCountsSchema,
   paymentRequiredResponseSchema,
+  paywallSchema,
   productDetailSchema,
   productPageSchema,
   routes,
@@ -235,6 +236,15 @@ beforeAll(async () => {
       withAccess: (body) => expect(favoriteCountsSchema.parse(body).suppliers).toBe(0),
     },
     rum: { body: { platform: 'ios', metrics: [{ name: 'LCP', value: 1200 }] } },
+    // Форма шторки оплаты (§8.3 п. 1): доступ не нужен — она перед оплатой.
+    checkoutData: {
+      body: {
+        email: ' Buyer@Example.com ',
+        accept_offer_autopay: true,
+        accept_pd_processing: true,
+      },
+      withoutAccess: (body) => expect(paywallSchema.parse(body).email_form_required).toBe(false),
+    },
   } satisfies Record<RouteName, Probe>;
 });
 

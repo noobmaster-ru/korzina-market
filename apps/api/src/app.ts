@@ -19,6 +19,7 @@ import type { AdminDeps } from './admin/context.ts';
 import { adminRoutes } from './admin/routes.ts';
 import { createSessionHook, routeFromContract } from './auth.ts';
 import type { AvatarJobs } from './avatars.ts';
+import { billingRoutes } from './billing/routes.ts';
 import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
 import { installErrorHandlers } from './errors.ts';
@@ -122,6 +123,7 @@ const ROUTES: readonly RouteModule[] = [
   bootstrapRoutes,
   catalogRoutes,
   rumRoutes,
+  billingRoutes,
   adminRoutes,
   metricsRoutes,
 ];

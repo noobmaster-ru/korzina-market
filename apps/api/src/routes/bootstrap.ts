@@ -11,6 +11,7 @@ import { cachedCatalogSnapshot } from '../catalog/snapshot.ts';
 import { ApiError } from '../errors.ts';
 import { loadFx } from '../fx.ts';
 import { loadPaywall } from '../paywall.ts';
+import { launchDataHash } from '../sessions.ts';
 import { upsertUserByIdentity } from '../users.ts';
 
 /**
@@ -70,7 +71,11 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
             })
           : undefined;
       const [session, access, catalog, fx, payments] = await Promise.all([
-        ctx.sessions.create({ userId: user.id, platform: user.identity.platform }),
+        ctx.sessions.create({
+          userId: user.id,
+          platform: user.identity.platform,
+          launchDataHash: launchDataHash(authorization.initDataRaw),
+        }),
         loadAccess(ctx.db, user.id, ctx.now()),
         requestSettings(ctx.db, request).then((settings) =>
           cachedCatalogSnapshot(cache, ctx.db, ctx.imgproxy, settings.catalogVersion),

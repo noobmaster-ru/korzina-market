@@ -8,6 +8,8 @@ import type { SessionStore } from './sessions.ts';
 export interface AuthUser {
   readonly id: string;
   readonly platform: Platform;
+  /** sha256 launch-данных сессии (§8.3 п. 1: согласия); `null` — сессия старше этапа 5.2. */
+  readonly launchDataHash: string | null;
 }
 
 declare module 'fastify' {
@@ -41,7 +43,11 @@ export function createSessionHook(sessions: SessionStore): RouteHook {
     if (session === null) {
       throw new ApiError('unauthorized', 'Сессия не найдена или истекла');
     }
-    request.user = { id: session.userId, platform: session.platform };
+    request.user = {
+      id: session.userId,
+      platform: session.platform,
+      launchDataHash: session.launchDataHash,
+    };
   };
 }
 
