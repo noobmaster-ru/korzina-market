@@ -37,10 +37,15 @@ const envSchema = z.object({
     (value) => value === undefined || value.length >= MIN_RELAY_SECRET_LENGTH,
     { error: `короче ${MIN_RELAY_SECRET_LENGTH} символов` },
   ),
-  // Кнопки web_app появятся на этапах 4.1 (menu button) и 4.4 (B1–B4); сейчас только валидируем.
-  MINIAPP_URL: z.preprocess(
+  // Пользователи, триал и задачи outbox (§7.2, §7.3): сообщения отправляет worker.
+  DATABASE_URL: z.preprocess(
     emptyAsUndefined,
-    z.url({ protocol: /^https$/, error: 'нужен https:// URL Mini App' }).optional(),
+    z.url({ protocol: /^postgres(ql)?$/, error: 'нужен postgres:// URL (DATABASE_URL)' }),
+  ),
+  // Дедупликация апдейтов по update_id (§7.1).
+  VALKEY_URL: z.preprocess(
+    emptyAsUndefined,
+    z.url({ protocol: /^rediss?$/, error: 'нужен redis:// URL (VALKEY_URL)' }),
   ),
   // Файл-пульс для Docker HEALTHCHECK (в образе /tmp/tema-health); в dev не задан.
   HEALTH_FILE: optionalString,
@@ -54,14 +59,15 @@ export interface BotConfig {
   readonly apiRoots: readonly string[];
   /** Секрет заголовка X-Relay-Key; `undefined` — заголовок не шлём (прямой доступ в dev). */
   readonly relaySecret: string | undefined;
-  readonly miniAppUrl: string | undefined;
+  readonly databaseUrl: string;
+  readonly valkeyUrl: string;
   /** Куда писать пульс healthcheck (см. health-file.ts); `undefined` — не писать. */
   readonly healthFile: string | undefined;
 }
 
 /**
  * Читает и валидирует окружение бота. В тексте ошибки только имена переменных и причины,
- * без значений: `BOT_TOKEN` и `TG_RELAY_SECRET` — секреты (§13.4).
+ * без значений: `BOT_TOKEN`, `TG_RELAY_SECRET` и пароли в URL БД и Valkey — секреты (§13.4).
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
   const parsed = envSchema.safeParse(env);
@@ -95,7 +101,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     botToken: data.BOT_TOKEN,
     apiRoots,
     relaySecret: data.TG_RELAY_SECRET,
-    miniAppUrl: data.MINIAPP_URL,
+    databaseUrl: data.DATABASE_URL,
+    valkeyUrl: data.VALKEY_URL,
     healthFile: data.HEALTH_FILE,
   };
 }

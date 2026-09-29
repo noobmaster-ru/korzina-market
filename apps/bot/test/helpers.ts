@@ -2,7 +2,9 @@ import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Update, UserFromGetMe } from 'grammy/types';
+import type { BotActions, BotReply } from '../src/actions.ts';
 import { createLogger, type Logger } from '../src/logger.ts';
+import type { BotUserProfile } from '../src/users.ts';
 
 // Формат настоящий, значения выдуманные.
 export const BOT_TOKEN = '7012345678:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ';
@@ -50,8 +52,11 @@ export function memoryLogger(level: 'debug' | 'info' = 'debug'): MemoryLog {
 let nextUpdateId = 1000;
 let nextMessageId = 1;
 
-/** Апдейт с текстовым сообщением. `chatId > 0` — личный чат, `< 0` — группа. */
-export function textUpdate(text: string, chatId = 42, fromId = 42): Update {
+/**
+ * Апдейт с текстовым сообщением. `chatId > 0` — личный чат (его id — id пользователя), `< 0` —
+ * группа.
+ */
+export function textUpdate(text: string, chatId = 42, fromId = chatId > 0 ? chatId : 42): Update {
   const isCommand = text.startsWith('/');
   const commandLength = text.split(' ')[0]?.length ?? 0;
   return {
@@ -70,6 +75,43 @@ export function textUpdate(text: string, chatId = 42, fromId = 42): Update {
         : {}),
     },
   } as Update;
+}
+
+/** Нажатие inline-кнопки в личном чате. */
+export function callbackUpdate(data: string, chatId = 42): Update {
+  return {
+    update_id: nextUpdateId++,
+    callback_query: {
+      id: `cb-${nextUpdateId}`,
+      from: { id: chatId, is_bot: false, first_name: 'Тест' },
+      chat_instance: 'ci',
+      data,
+      message: {
+        message_id: nextMessageId++,
+        date: Math.floor(Date.now() / 1000),
+        chat: { id: chatId, type: 'private', first_name: 'Тест' },
+        text: 'сообщение бота',
+      },
+    },
+  } as Update;
+}
+
+/** Смена статуса бота в чате: kicked — пользователь заблокировал бота, member — запустил снова. */
+export function myChatMemberUpdate(status: 'kicked' | 'member', chatId = 42): Update {
+  const chat =
+    chatId > 0
+      ? { id: chatId, type: 'private', first_name: 'Тест' }
+      : { id: chatId, type: 'channel', title: 'Канал' };
+  return {
+    update_id: nextUpdateId++,
+    my_chat_member: {
+      chat,
+      from: { id: Math.abs(chatId), is_bot: false, first_name: 'Тест' },
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: { status: status === 'kicked' ? 'member' : 'kicked', user: BOT_INFO },
+      new_chat_member: { status, user: BOT_INFO },
+    },
+  } as unknown as Update;
 }
 
 export interface SeenCall {
@@ -242,4 +284,49 @@ export async function startFakeBotApi(token = BOT_TOKEN, port = 0): Promise<Fake
     },
   };
   return api;
+}
+
+export interface RecordingActions extends BotActions {
+  readonly starts: BotUserProfile[];
+  readonly replies: { readonly profile: BotUserProfile; readonly reply: BotReply }[];
+  readonly blocked: { readonly externalId: number; readonly blocked: boolean }[];
+  /** Следующий вызов `start` бросит эту ошибку (проверка bot.catch). */
+  failNextStart(error: Error): void;
+}
+
+/**
+ * Действия бота без БД и Valkey: записывают вызовы. Для тестов polling и обработчиков; сами
+ * действия проверяет test/actions.test.ts на настоящей БД.
+ */
+export function recordingActions(): RecordingActions {
+  const seenIds = new Set<number>();
+  let failure: Error | undefined;
+  const actions: RecordingActions = {
+    starts: [],
+    replies: [],
+    blocked: [],
+    failNextStart(error) {
+      failure = error;
+    },
+    async start(profile) {
+      if (failure !== undefined) {
+        const error = failure;
+        failure = undefined;
+        throw error;
+      }
+      actions.starts.push(profile);
+    },
+    async reply(profile, reply) {
+      actions.replies.push({ profile, reply });
+    },
+    async setBlocked(externalId, blocked) {
+      actions.blocked.push({ externalId, blocked });
+    },
+    async seen(updateId) {
+      if (seenIds.has(updateId)) return true;
+      seenIds.add(updateId);
+      return false;
+    },
+  };
+  return actions;
 }

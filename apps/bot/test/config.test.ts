@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { BOT_TOKEN, RELAY_SECRET } from './helpers.ts';
 
+// Пароли выдуманные: проверяем, что они не попадают в текст ошибки.
+const DATABASE_URL = 'postgres://tema:db-password-for-tests@localhost:5432/tema';
+const VALKEY_URL = 'redis://:valkey-password-for-tests@localhost:6379/0';
+
 const base = {
   BOT_TOKEN,
   TG_API_ROOTS: 'https://tg-relay.example.ru, https://tg-relay-kz.example.kz/',
   TG_RELAY_SECRET: RELAY_SECRET,
+  DATABASE_URL,
+  VALKEY_URL,
 };
 
 function errorOf(env: NodeJS.ProcessEnv): string {
@@ -23,7 +29,6 @@ describe('loadConfig', () => {
       ...base,
       NODE_ENV: 'production',
       LOG_LEVEL: 'warn',
-      MINIAPP_URL: 'https://app.example.ru/?v=1',
       HEALTH_FILE: '/tmp/tema-health',
     });
     expect(config).toEqual({
@@ -32,7 +37,8 @@ describe('loadConfig', () => {
       botToken: BOT_TOKEN,
       apiRoots: ['https://tg-relay.example.ru', 'https://tg-relay-kz.example.kz'],
       relaySecret: RELAY_SECRET,
-      miniAppUrl: 'https://app.example.ru/?v=1',
+      databaseUrl: DATABASE_URL,
+      valkeyUrl: VALKEY_URL,
       healthFile: '/tmp/tema-health',
     });
   });
@@ -42,7 +48,8 @@ describe('loadConfig', () => {
       BOT_TOKEN,
       TG_API_ROOTS: 'https://api.telegram.org',
       TG_RELAY_SECRET: '',
-      MINIAPP_URL: '',
+      DATABASE_URL,
+      VALKEY_URL,
       LOG_LEVEL: '',
       HEALTH_FILE: '',
     });
@@ -50,16 +57,16 @@ describe('loadConfig', () => {
       nodeEnv: 'development',
       logLevel: 'info',
       relaySecret: undefined,
-      miniAppUrl: undefined,
       healthFile: undefined,
     });
   });
 
-  it('без BOT_TOKEN и TG_API_ROOTS — понятная ошибка с именами переменных', () => {
-    const message = errorOf({ BOT_TOKEN: '' });
+  it('без BOT_TOKEN, TG_API_ROOTS, DATABASE_URL и VALKEY_URL — понятная ошибка с именами переменных', () => {
+    const message = errorOf({ BOT_TOKEN: '', DATABASE_URL: '' });
     expect(message).toContain('Некорректное окружение apps/bot');
-    expect(message).toContain('BOT_TOKEN');
-    expect(message).toContain('TG_API_ROOTS');
+    for (const name of ['BOT_TOKEN', 'TG_API_ROOTS', 'DATABASE_URL', 'VALKEY_URL']) {
+      expect(message).toContain(name);
+    }
   });
 
   it('значения секретов не попадают в текст ошибки', () => {
@@ -99,11 +106,27 @@ describe('loadConfig', () => {
       BOT_TOKEN,
       NODE_ENV: 'production',
       TG_API_ROOTS: 'https://api.telegram.org',
+      DATABASE_URL,
+      VALKEY_URL,
     });
     expect(direct.relaySecret).toBeUndefined();
   });
 
-  it('MINIAPP_URL — только https', () => {
-    expect(errorOf({ ...base, MINIAPP_URL: 'http://app.example.ru/' })).toContain('MINIAPP_URL');
+  it('DATABASE_URL — postgres://, VALKEY_URL — redis://; пароли не попадают в текст ошибки', () => {
+    expect(loadConfig({ ...base, DATABASE_URL: 'postgresql://localhost/tema' }).databaseUrl).toBe(
+      'postgresql://localhost/tema',
+    );
+    expect(loadConfig({ ...base, VALKEY_URL: 'rediss://valkey.internal:6380' }).valkeyUrl).toBe(
+      'rediss://valkey.internal:6380',
+    );
+    const message = errorOf({
+      ...base,
+      DATABASE_URL: 'mysql://tema:db-password-for-tests@localhost/tema',
+      VALKEY_URL: 'http://:valkey-password-for-tests@localhost:6379',
+    });
+    expect(message).toContain('DATABASE_URL');
+    expect(message).toContain('VALKEY_URL');
+    expect(message).not.toContain('db-password-for-tests');
+    expect(message).not.toContain('valkey-password-for-tests');
   });
 });

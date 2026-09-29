@@ -201,7 +201,12 @@
   - `access.recompute` (worker, `src/access/recompute.ts`): по событию и раз в 5 минут; доступ по `resolveAccess` (@tema/domain), при потере — B4 один раз на окончание доступа;
   - миграция `20260929130000_access_state_backfill`: триалам, выданным на staging SQL-запросом, — `access_state = 'trial'`, иначе их окончание не заметили бы;
   - `notifications_sent` — в 4.6.
-- [ ] 4.4 Сценарии B1–B4, callback-кнопки «Профиль» и «Тех поддержка», `my_chat_member`.
+- [x] 4.4 Сценарии B1–B4, callback-кнопки «Профиль» и «Тех поддержка», `my_chat_member`:
+  - обработчики — `apps/bot/src/bot.ts`, данные — `actions.ts`: только в личке, бот меняет данные и ставит сообщение в outbox, сам отвечает только `answerCallbackQuery`. `/start` — upsert и триал (B1), иначе B2 с доступом или B4 без него; `/paysupport`, `/terms`; «Профиль» → B2, «Тех поддержка» → контакт, незнакомая кнопка — только ответ на callback;
+  - ответы на `/start`, кнопки и команды — без учёта в `notifications_sent`: на каждое нажатие свой ответ. B4 на `/start` — обычный ответ, учёт — у B4 по окончании доступа (4.3);
+  - дедупликация апдейтов — первой, до `sequentialize`: `tg:update:<id>` в Valkey (`SET NX EX`, сутки); Valkey недоступен — обрабатываем;
+  - `my_chat_member` в личке: kicked → `bot_blocked_at`, member → сброс;
+  - боту теперь нужны `DATABASE_URL` и `VALKEY_URL` (`src/deps.ts`: пул БД, pg-boss только для постановки, iovalkey), `MINIAPP_URL` бот не читает — кнопки строит worker.
 - [ ] 4.5 Закрытый канал: инвайт с `member_limit=1`, revoke после входа, кик через unban.
 - [x] 4.6 Общий лимитер отправки в Valkey, `outbox.dispatch`, `bot.faq` через 660 с:
   - все сообщения бота отправляет worker (решение 29.09.2026): бот и worker ставят задачу `outbox.dispatch` через `enqueueOutbox` (`packages/db`) в той же транзакции, что и изменение. Уведомления с учётом — строкой `notifications_sent` (B1 `trial`, B3 `faq`, B4 — конец доступа, инвайт — ссылка): второй раз не ставятся;

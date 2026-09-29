@@ -1,64 +1,130 @@
 import { type Bot, Context, HttpError } from 'grammy';
 import type { Update } from 'grammy/types';
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_UPDATES, createBot, START_STUB_TEXT, sequentializeKey } from '../src/bot.ts';
+import type { BotActions } from '../src/actions.ts';
+import { ALLOWED_UPDATES, createBot, sequentializeKey } from '../src/bot.ts';
 import { createRetryTransformer } from '../src/transformers.ts';
-import { BOT_INFO, BOT_TOKEN, memoryLogger, textUpdate } from './helpers.ts';
+import {
+  BOT_INFO,
+  BOT_TOKEN,
+  callbackUpdate,
+  memoryLogger,
+  myChatMemberUpdate,
+  recordingActions,
+  textUpdate,
+} from './helpers.ts';
 
 interface Call {
   readonly method: string;
   readonly payload: Record<string, unknown>;
 }
 
-/** Бот без сети: все вызовы Bot API перехватывает transformer. */
-function offlineBot(respond?: (call: Call) => Promise<unknown> | unknown) {
+/** Бот без сети: вызовы Bot API перехватывает transformer, действия — записывают вызовы. */
+function offlineBot(actions: BotActions = recordingActions()) {
   const log = memoryLogger();
-  const bot = createBot({ token: BOT_TOKEN, logger: log.logger, botInfo: BOT_INFO });
+  const bot = createBot({ token: BOT_TOKEN, logger: log.logger, actions, botInfo: BOT_INFO });
   const calls: Call[] = [];
   bot.api.config.use(async (_prev, method, payload) => {
-    const call = { method, payload: payload as Record<string, unknown> };
-    calls.push(call);
-    const result = respond === undefined ? true : await respond(call);
-    return { ok: true, result } as never;
+    calls.push({ method, payload: payload as Record<string, unknown> });
+    return { ok: true, result: true } as never;
   });
-  return { bot, calls, log };
+  return { bot, calls, log, actions };
 }
 
 function contextOf(bot: Bot, update: Update): Context {
   return new Context(update, bot.api, BOT_INFO);
 }
 
-describe('/start (заглушка этапа 0)', () => {
-  it('в личном чате отвечает технической заглушкой без кнопок', async () => {
-    const { bot, calls } = offlineBot();
+const PROFILE_42 = {
+  platform: 'telegram',
+  externalId: 42,
+  username: null,
+  firstName: 'Тест',
+  lastName: null,
+  languageCode: null,
+};
 
+describe('сценарии (§7.2): бот меняет данные и ставит ответ в outbox, сам не пишет', () => {
+  it('/start в личном чате — действие start с профилем; deep link — так же', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
     await bot.handleUpdate(textUpdate('/start', 42));
-
-    expect(calls).toEqual([
-      { method: 'sendMessage', payload: { chat_id: 42, text: START_STUB_TEXT } },
-    ]);
-  });
-
-  it('deep link /start <payload> обрабатывается так же', async () => {
-    const { bot, calls } = offlineBot();
     await bot.handleUpdate(textUpdate('/start ref_123', 42));
-    expect(calls.map((call) => call.payload.text)).toEqual([START_STUB_TEXT]);
-  });
-
-  it('в группе и на прочие сообщения не отвечает', async () => {
-    const { bot, calls } = offlineBot();
-    await bot.handleUpdate(textUpdate('/start', -100_123));
-    await bot.handleUpdate(textUpdate('привет', 42));
+    expect(actions.starts).toEqual([PROFILE_42, PROFILE_42]);
     expect(calls).toEqual([]);
   });
 
-  it('ошибка Bot API уходит в bot.catch и логируется без токена', async () => {
-    const { bot, log } = offlineBot(() => {
-      throw new HttpError(
+  it('в группе и на прочие сообщения — ничего', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
+    await bot.handleUpdate(textUpdate('/start', -100_123));
+    await bot.handleUpdate(textUpdate('привет', 42));
+    expect(actions.starts).toEqual([]);
+    expect(actions.replies).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('/paysupport и /terms — ответы через outbox', async () => {
+    const actions = recordingActions();
+    const { bot } = offlineBot(actions);
+    await bot.handleUpdate(textUpdate('/paysupport', 42));
+    await bot.handleUpdate(textUpdate('/terms', 42));
+    expect(actions.replies.map((item) => item.reply)).toEqual(['paysupport', 'terms']);
+  });
+
+  it('кнопки: «часики» снимаются сразу; «Профиль» — B2, «Тех поддержка» — поддержка; незнакомая — только ответ', async () => {
+    const actions = recordingActions();
+    const { bot, calls } = offlineBot(actions);
+    await bot.handleUpdate(callbackUpdate('profile'));
+    await bot.handleUpdate(callbackUpdate('support'));
+    await bot.handleUpdate(callbackUpdate('old-button'));
+    expect(calls.map((call) => call.method)).toEqual([
+      'answerCallbackQuery',
+      'answerCallbackQuery',
+      'answerCallbackQuery',
+    ]);
+    expect(actions.replies).toEqual([
+      { profile: PROFILE_42, reply: 'b2' },
+      { profile: PROFILE_42, reply: 'support' },
+    ]);
+  });
+
+  it('my_chat_member в личном чате: kicked — блокировка, member — снята; канал — не про это', async () => {
+    const actions = recordingActions();
+    const { bot } = offlineBot(actions);
+    await bot.handleUpdate(myChatMemberUpdate('kicked', 42));
+    await bot.handleUpdate(myChatMemberUpdate('member', 42));
+    await bot.handleUpdate(myChatMemberUpdate('kicked', -1_003_772_043_383));
+    expect(actions.blocked).toEqual([
+      { externalId: 42, blocked: true },
+      { externalId: 42, blocked: false },
+    ]);
+  });
+
+  it('повтор апдейта (тот же update_id) не обрабатывается второй раз (§7.1)', async () => {
+    const actions = recordingActions();
+    const { bot, log } = offlineBot(actions);
+    const update = textUpdate('/start', 42);
+    await bot.handleUpdate(update);
+    await bot.handleUpdate(update);
+    expect(actions.starts).toHaveLength(1);
+    expect(log.records()).toContainEqual(
+      expect.objectContaining({
+        msg: 'bot: апдейт уже обработан — пропуск',
+        update_id: update.update_id,
+      }),
+    );
+  });
+
+  it('ошибка действия уходит в bot.catch и логируется без токена', async () => {
+    const actions = recordingActions();
+    actions.failNextStart(
+      new HttpError(
         "Network request for 'sendMessage' failed!",
         new Error(`connect ECONNRESET https://relay/bot${BOT_TOKEN}/sendMessage`),
-      );
-    });
+      ),
+    );
+    const { bot, log } = offlineBot(actions);
 
     // handleUpdate бросает BotError, а в errorHandler его передаёт runner — повторяем это.
     await bot.handleUpdate(textUpdate('/start', 42)).catch((error) => bot.errorHandler(error));
@@ -103,12 +169,16 @@ describe('sequentialize (§7.1)', () => {
 
   it('двойной /start в одном чате обрабатывается строго по очереди, разные чаты — параллельно', async () => {
     const events: string[] = [];
-    const { bot } = offlineBot(async (call) => {
-      const chat = String(call.payload.chat_id);
-      events.push(`begin:${chat}`);
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      events.push(`end:${chat}`);
-      return { message_id: 1, date: 0, chat: { id: call.payload.chat_id, type: 'private' } };
+    const slow = recordingActions();
+    const { bot } = offlineBot({
+      ...slow,
+      async start(profile) {
+        events.push(`begin:${profile.externalId}`);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        events.push(`end:${profile.externalId}`);
+      },
+      // Каждый апдейт — новый: повторы здесь не проверяем.
+      seen: async () => false,
     });
 
     await Promise.all([
@@ -120,7 +190,7 @@ describe('sequentialize (§7.1)', () => {
     events.length = 0;
     await Promise.all([
       bot.handleUpdate(textUpdate('/start', 42)),
-      bot.handleUpdate(textUpdate('/start', 43)),
+      bot.handleUpdate(textUpdate('/start', 43, 43)),
     ]);
     expect(events.slice(0, 2).sort()).toEqual(['begin:42', 'begin:43']);
   });

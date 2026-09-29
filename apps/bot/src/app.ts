@@ -8,6 +8,7 @@ import {
 } from '@tema/telegram';
 import type { Bot, BotError, Context } from 'grammy';
 import type { Update } from 'grammy/types';
+import type { BotActions } from './actions.ts';
 import { ALLOWED_UPDATES, createBot } from './bot.ts';
 import type { BotConfig } from './config.ts';
 import { type HealthFile, startHealthFile } from './health-file.ts';
@@ -38,6 +39,8 @@ export const SHUTDOWN_TIMEOUT_MS = 8_000;
 export interface StartBotOptions {
   readonly config: BotConfig;
   readonly logger: Logger;
+  /** Что бот делает по апдейтам (actions.ts): в проде — над БД, pg-boss и Valkey. */
+  readonly actions: BotActions;
   /** Для тестов: короче паузы и таймауты. */
   readonly tuning?: {
     readonly pollRetryIntervalMs?: number;
@@ -107,7 +110,12 @@ export async function startBot(options: StartBotOptions): Promise<RunningBot> {
       relaySecret: config.relaySecret,
       timeoutSeconds: API_TIMEOUT_S,
     });
-    const bot = createBot({ token, logger, client: transport.clientOptions });
+    const bot = createBot({
+      token,
+      logger,
+      actions: options.actions,
+      client: transport.clientOptions,
+    });
     const monitor = createPollingMonitor(logger);
     bot.api.config.use(monitor.transformer);
     const prepare = createPreparation(bot, pool, logger);

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { RELAY_KEY_HEADER } from '@tema/telegram';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type RunningBot, StartupError, startBot } from '../src/app.ts';
-import { ALLOWED_UPDATES, START_STUB_TEXT } from '../src/bot.ts';
+import { ALLOWED_UPDATES } from '../src/bot.ts';
 import type { BotConfig } from '../src/config.ts';
 import {
   BOT_TOKEN,
@@ -15,6 +15,8 @@ import {
   type FakeBotApi,
   memoryLogger,
   RELAY_SECRET,
+  type RecordingActions,
+  recordingActions,
   startFakeBotApi,
   textUpdate,
 } from './helpers.ts';
@@ -33,7 +35,8 @@ function configFor(roots: string[], token = BOT_TOKEN, healthFile?: string): Bot
     botToken: token,
     apiRoots: roots,
     relaySecret: RELAY_SECRET,
-    miniAppUrl: undefined,
+    databaseUrl: 'postgres://unused@127.0.0.1/tema',
+    valkeyUrl: 'redis://127.0.0.1:6379/0',
     healthFile,
   };
 }
@@ -49,12 +52,14 @@ const tuning = {
 async function start(
   api: FakeBotApi | string[],
   log = memoryLogger(),
-  extra: { healthFile?: string; shutdownTimeoutMs?: number } = {},
+  extra: { healthFile?: string; shutdownTimeoutMs?: number; actions?: RecordingActions } = {},
 ) {
   const roots = Array.isArray(api) ? api : [api.root];
+  const actions = extra.actions ?? recordingActions();
   const bot = await startBot({
     config: configFor(roots, BOT_TOKEN, extra.healthFile),
     logger: log.logger,
+    actions,
     tuning: {
       ...tuning,
       ...(extra.shutdownTimeoutMs === undefined
@@ -63,7 +68,7 @@ async function start(
     },
   });
   running.push(bot);
-  return { bot, log };
+  return { bot, log, actions };
 }
 
 const mtime = (path: string): Promise<number | null> =>
@@ -89,21 +94,20 @@ async function deadRoot(): Promise<string> {
 }
 
 describe('startBot: long polling через пул корней (фейковый Bot API на 127.0.0.1)', () => {
-  it('отвечает на /start, шлёт allowed_updates и секрет ретранслятора, подтверждает offset при остановке', async () => {
+  it('обрабатывает /start, шлёт allowed_updates и секрет ретранслятора, подтверждает offset при остановке', async () => {
     const api = await startFakeBotApi();
     const first = textUpdate('/start', 42);
     api.push(first);
-    const { bot, log } = await start(api);
+    const { bot, log, actions } = await start(api);
 
-    await expect.poll(() => api.callsOf('sendMessage').length).toBe(1);
+    await expect.poll(() => actions.starts.length).toBe(1);
     const second = textUpdate('/start', 43);
     api.push(second);
-    await expect.poll(() => api.callsOf('sendMessage').length).toBe(2);
+    await expect.poll(() => actions.starts.length).toBe(2);
 
-    expect(api.callsOf('sendMessage').map((call) => call.body)).toEqual([
-      { chat_id: 42, text: START_STUB_TEXT },
-      { chat_id: 43, text: START_STUB_TEXT },
-    ]);
+    // Сообщения бот не шлёт сам — ставит их в outbox (§7.3): Bot API видит только polling.
+    expect(actions.starts.map((profile) => profile.externalId)).toEqual([42, 43]);
+    expect(api.callsOf('sendMessage')).toEqual([]);
     const poll = api.callsOf('getUpdates')[0];
     expect(poll?.body).toMatchObject({ timeout: 1, allowed_updates: [...ALLOWED_UPDATES] });
     // Все запросы, включая health-check (GET getMe), несут X-Relay-Key.
@@ -143,10 +147,11 @@ describe('startBot: long polling через пул корней (фейковы�
     const primary = await deadRoot();
     const backup = await startFakeBotApi();
     backup.push(textUpdate('/start', 42));
-    const { bot } = await start([primary, backup.root]);
+    const { bot, actions } = await start([primary, backup.root]);
 
     expect(bot.pool.current()).toBe(backup.root);
-    await expect.poll(() => backup.callsOf('sendMessage').length).toBe(1);
+    await expect.poll(() => actions.starts.length).toBe(1);
+    expect(backup.callsOf('getUpdates').length).toBeGreaterThan(0);
   });
 
   it('ни один корень не жив на старте — бот не падает: runner и пульс работают, корень ожил — отвечает', async () => {
@@ -156,9 +161,11 @@ describe('startBot: long polling через пул корней (фейковы�
       const port = await freePort();
       const root = `http://127.0.0.1:${port}`;
       const log = memoryLogger();
+      const actions = recordingActions();
       const bot = await startBot({
         config: configFor([root], BOT_TOKEN, path),
         logger: log.logger,
+        actions,
         tuning,
       });
       running.push(bot);
@@ -180,7 +187,7 @@ describe('startBot: long polling через пул корней (фейковы�
       const api = await startFakeBotApi(BOT_TOKEN, port);
       api.webhookUrl = 'https://old.example.ru/hook';
       api.push(textUpdate('/start', 42));
-      await expect.poll(() => api.callsOf('sendMessage').length, { timeout: 5_000 }).toBe(1);
+      await expect.poll(() => actions.starts.length, { timeout: 5_000 }).toBe(1);
       expect(api.callsOf('deleteWebhook')).toHaveLength(1);
       expect(log.records()).toContainEqual(
         expect.objectContaining({ msg: 'bot: getMe ok', username: 'tema_test_bot', root }),
@@ -218,6 +225,7 @@ describe('startBot: long polling через пул корней (фейковы�
     const error = await startBot({
       config: configFor([api.root]),
       logger: memoryLogger().logger,
+      actions: recordingActions(),
       tuning,
     }).catch((e: unknown) => e);
 
@@ -245,20 +253,17 @@ describe('startBot: long polling через пул корней (фейковы�
 
   it('ошибка обработчика не роняет polling: bot.catch логирует её без токена', async () => {
     const api = await startFakeBotApi();
-    api.override('sendMessage', {
-      status: 403,
-      body: { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' },
-    });
+    const actions = recordingActions();
+    actions.failNextStart(new Error(`БД недоступна: postgres://…/bot${BOT_TOKEN}`));
     api.push(textUpdate('/start', 42));
-    const { log } = await start(api);
+    const { log } = await start(api, memoryLogger(), { actions });
 
     await expect
       .poll(() => log.records().find((r) => r.msg === 'bot: ошибка при обработке апдейта'))
-      .toMatchObject({ err: { type: 'GrammyError', method: 'sendMessage', error_code: 403 } });
+      .toMatchObject({ err: { message: expect.stringContaining('БД недоступна') } });
 
-    api.override('sendMessage', null);
     api.push(textUpdate('/start', 43));
-    await expect.poll(() => api.callsOf('sendMessage').length).toBe(2);
+    await expect.poll(() => actions.starts.length).toBe(1);
     expect(log.text()).not.toContain(BOT_TOKEN);
   });
 

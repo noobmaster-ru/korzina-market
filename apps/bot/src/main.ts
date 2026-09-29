@@ -1,5 +1,6 @@
 import { type RunningBot, StartupError, startBot } from './app.ts';
 import { type BotConfig, loadConfig } from './config.ts';
+import { type BotDeps, createBotDeps } from './deps.ts';
 import { createLogger } from './logger.ts';
 
 let config: BotConfig;
@@ -23,15 +24,24 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
+let deps: BotDeps;
+try {
+  deps = await createBotDeps(config, logger);
+} catch (error) {
+  logger.fatal({ err: error }, 'bot: нет связи с БД — сценарии бота не запустить');
+  process.exit(1);
+}
+
 let running: RunningBot;
 try {
-  running = await startBot({ config, logger });
+  running = await startBot({ config, logger, actions: deps.actions });
 } catch (error) {
   if (error instanceof StartupError) {
     logger.fatal(error.message);
   } else {
     logger.fatal({ err: error }, 'bot: не удалось запустить');
   }
+  await deps.close();
   process.exit(1);
 }
 
@@ -44,6 +54,7 @@ running.done.catch(async (error: unknown) => {
   // 401 — токен отозван, 409 — запущен второй экземпляр. Повторять бессмысленно.
   logger.fatal({ err: error }, 'bot: long polling остановлен с ошибкой');
   await running.stop().catch(() => {});
+  await deps.close();
   process.exit(1);
 });
 
@@ -56,6 +67,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   logger.info({ signal }, 'bot: остановка');
   try {
     await running.stop();
+    await deps.close();
     logger.info('bot: остановлен');
     process.exit(0);
   } catch (error) {
