@@ -848,6 +848,9 @@ importers:
       '@tema/platform':
         specifier: workspace:*
         version: link:../platform
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
     devDependencies:
       '@tema/config':
         specifier: workspace:*

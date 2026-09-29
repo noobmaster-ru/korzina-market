@@ -180,7 +180,11 @@ describe('маршрут с requiresAccess', () => {
       method: 'POST',
       url: '/api/v1/billing/checkout-data',
       headers: { authorization: bearerAuthorization(token) },
-      payload: { email: 'buyer@example.ru', accept_offer_autopay: true, accept_pd_processing: true },
+      payload: {
+        email: 'buyer@example.ru',
+        accept_offer_autopay: true,
+        accept_pd_processing: true,
+      },
     });
     expect(form.statusCode).toBe(200);
     const after = paymentRequiredResponseSchema.parse((await paid(token)).json());

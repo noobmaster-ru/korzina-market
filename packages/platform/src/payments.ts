@@ -50,11 +50,10 @@ export interface CreatePaymentInput {
 export type RemotePaymentStatus = 'pending' | 'succeeded' | 'canceled';
 
 export interface CreatedPayment {
-  /** У Stars id появляется только в `successful_payment`. */
-  readonly providerPaymentId: string | null;
-  /** ЮKassa — `confirmation_url`; Stars — ссылка `createInvoiceLink`. */
+  /** Платёж у провайдера сразу после создания — его передают в `applyPayment`. */
+  readonly payment: RemotePayment;
+  /** ЮKassa — `confirmation_url` (redirect); автосписание — `null`. */
   readonly confirmationUrl: string | null;
-  readonly status: RemotePaymentStatus;
 }
 
 /** Способ оплаты, сохранённый для автосписаний (ЮKassa `payment_method.saved = true`). */
@@ -92,6 +91,9 @@ export interface RefundInput {
   readonly providerPaymentId: string;
   readonly amount: Money;
   readonly idempotenceKey: string;
+  /** ЮKassa: чек возврата уходит на email покупателя (54-ФЗ). */
+  readonly receiptEmail?: string;
+  readonly description?: string;
   /** Stars: `refundStarPayment` требует id пользователя. */
   readonly payerExternalId?: ExternalId;
 }
