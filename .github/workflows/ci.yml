@@ -101,8 +101,8 @@ jobs:
       - run: pnpm --filter @tema/miniapp test:e2e
 
       # Lighthouse по прод-сборке (§5.3, §18 п. 4): 4G + VPN, CPU — телефон среднего класса
-      # (множитель калибруется по индексу машины), медиана трёх прогонов
-      # (apps/miniapp/tooling/lighthouse.ts).
+      # (множитель калибруется по индексу машины), bootstrap отвечает за 50 мс, медиана пяти
+      # прогонов (apps/miniapp/tooling/lighthouse.ts).
       - run: pnpm lighthouse
 
       - name: Отчёты Lighthouse и Playwright

@@ -9,7 +9,8 @@
 // (+250 мс LCP вместо −880). Задержка запроса — RTT × 3,75, полоса — × 0,9: так Lighthouse
 // переводит профиль в применённый (рукопожатия TCP и TLS на каждый запрос — с запасом). Холодный
 // старт — с пустым кэшем, повторный — с HTTP-кэшем прошлого захода (ассеты immutable,
-// index.html — 304). Значение метрики — медиана трёх прогонов; отчёты медианных прогонов —
+// index.html — 304). Значение метрики — медиана пяти прогонов (решение заказчика 29.09.2026: по
+// трём повторный LCP на раннере CI вышел 1493 мс при бюджете 1500); отчёты медианных прогонов —
 // в .lighthouse/ (в git не идут).
 // lighthouse и chrome-launcher — в devDependencies корня: установка для сборки образов
 // (--filter @tema/miniapp...) их не тянет. Chrome — установленный (на раннере CI он есть).
@@ -20,7 +21,7 @@ import lighthouse, { type Config, generateReport, type Result } from 'lighthouse
 import { startMeasureServer } from './measure-server.ts';
 
 const appDir = join(import.meta.dirname, '..');
-const RUNS = 3;
+const RUNS = 5;
 /** 4G + VPN (§5.3): RTT 70 мс + 100 мс, 9 Мбит/с. */
 const RTT_MS = Number(process.env.LH_RTT_MS ?? 70 + 100);
 const THROUGHPUT_KBPS = Number(process.env.LH_THROUGHPUT_KBPS ?? 9000);

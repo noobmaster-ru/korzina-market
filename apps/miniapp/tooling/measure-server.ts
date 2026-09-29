@@ -30,7 +30,10 @@ const TELEGRAM_TRANSPORT = '<script>window.TelegramWebviewProxy={postEvent:funct
 export interface MeasureServerOptions {
   /** Каталог сборки (apps/miniapp/dist). */
   dist: string;
-  /** Время ответа bootstrap на сервере: p95 из §5.3. */
+  /**
+   * Время ответа bootstrap на сервере: типичное, 50 мс (решение заказчика 29.09.2026). p95 < 150 мс —
+   * отдельный бюджет сервера (§5.3): с ним повторный LCP на раннере CI упирался в бюджет 1,5 с.
+   */
   bootstrapDelayMs?: number;
   /** Доступ пользователя: с доступом — InfoCard [9294], без — SubscribeCard и «Горячие» [9326]. */
   access?: 'trial' | 'inactive';
@@ -50,7 +53,7 @@ interface StaticFile {
 
 export async function startMeasureServer({
   dist,
-  bootstrapDelayMs = 150,
+  bootstrapDelayMs = 50,
   access = 'trial',
 }: MeasureServerOptions): Promise<MeasureServer> {
   const root = normalize(dist);
