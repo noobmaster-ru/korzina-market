@@ -42,44 +42,55 @@ export async function recomputeUserAccess(
   userId: string,
 ): Promise<AccessTransition | null> {
   const now = ctx.now();
-  return ctx.db.transaction().execute(async (trx) => {
-    const locked = await lockUserAccess(trx, userId, now);
-    if (locked === undefined) return null;
-    await expireLapsedSubscriptions(trx, locked.sources.subscriptions, now);
-    const { access, accessState, sources } = locked;
-    if (access.state === accessState) return null;
-    await trx
-      .updateTable('users')
-      .set({ access_state: access.state, access_state_changed_at: now })
-      .where('id', '=', userId)
-      .execute();
+  return ctx.db.transaction().execute((trx) => recomputeInTransaction(ctx, trx, userId, now));
+}
 
-    const hadAccess = accessState !== 'inactive';
-    if (hadAccess && !access.hasAccess) {
-      // Конец доступа — ключ уведомления: доступ, закончившийся позже (после оплаты), — новое B4.
-      const ended = accessUntil(sources) ?? now;
-      await enqueueOutbox(ctx.boss, trx, {
-        user_id: userId,
-        kind: 'b4',
-        priority: 'background',
-        notification: { kind: 'b4', ref: ended.toISOString() },
-      });
-      await ctx.boss.send(
-        JOB_QUEUES.channelKick,
-        { user_id: userId },
-        { db: kyselyJobExecutor(trx) },
-      );
-    } else if (!hadAccess && access.hasAccess) {
-      await ctx.boss.send(
-        JOB_QUEUES.channelInvite,
-        { user_id: userId },
-        { db: kyselyJobExecutor(trx) },
-      );
-    }
-    const transition = { userId, from: accessState, to: access.state };
-    ctx.logger.info(transition, 'access.recompute: состояние доступа изменилось');
-    return transition;
-  });
+/**
+ * То же в уже открытой транзакции `trx` — для тех, кто сам меняет источники доступа под
+ * блокировкой строки `users` (возврат платежа, src/billing/refunds.ts).
+ */
+export async function recomputeInTransaction(
+  ctx: RecomputeContext,
+  trx: Database,
+  userId: string,
+  now: Date,
+): Promise<AccessTransition | null> {
+  const locked = await lockUserAccess(trx, userId, now);
+  if (locked === undefined) return null;
+  await expireLapsedSubscriptions(trx, locked.sources.subscriptions, now);
+  const { access, accessState, sources } = locked;
+  if (access.state === accessState) return null;
+  await trx
+    .updateTable('users')
+    .set({ access_state: access.state, access_state_changed_at: now })
+    .where('id', '=', userId)
+    .execute();
+
+  const hadAccess = accessState !== 'inactive';
+  if (hadAccess && !access.hasAccess) {
+    // Конец доступа — ключ уведомления: доступ, закончившийся позже (после оплаты), — новое B4.
+    const ended = accessUntil(sources) ?? now;
+    await enqueueOutbox(ctx.boss, trx, {
+      user_id: userId,
+      kind: 'b4',
+      priority: 'background',
+      notification: { kind: 'b4', ref: ended.toISOString() },
+    });
+    await ctx.boss.send(
+      JOB_QUEUES.channelKick,
+      { user_id: userId },
+      { db: kyselyJobExecutor(trx) },
+    );
+  } else if (!hadAccess && access.hasAccess) {
+    await ctx.boss.send(
+      JOB_QUEUES.channelInvite,
+      { user_id: userId },
+      { db: kyselyJobExecutor(trx) },
+    );
+  }
+  const transition = { userId, from: accessState, to: access.state };
+  ctx.logger.info(transition, 'access.recompute: состояние доступа изменилось');
+  return transition;
 }
 
 /** Сколько пользователей пересчитывает один запуск по расписанию. */

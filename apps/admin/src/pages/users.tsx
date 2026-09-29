@@ -2,12 +2,13 @@ import { List, Show, ShowButton, useTable } from '@refinedev/antd';
 import { type CrudFilter, type HttpError, useShow } from '@refinedev/core';
 import type { AdminAuditEntry, AdminUser } from '@tema/contracts';
 import { Col, Descriptions, Form, Input, Row, Space, Table, Tag, Typography } from 'antd';
-import { StagePlaceholder } from '../components/StagePlaceholder.tsx';
 import { ACCESS_STATE_COLOR, ACCESS_STATE_LABEL, formatDateTime } from '../lib/labels.ts';
 import { AUDIT_FILTER_MAX_LENGTH, SEARCH_MAX_LENGTH } from '../lib/limits.ts';
+import { UserBilling } from './user-billing.tsx';
 
 // Пользователи (§11): поиск по Telegram id или username, статус доступа — только чтение.
-// Платежи и согласия — этап 5; ручные действия (продлить, вернуть платёж) — там же.
+// Оплата — подписки, платежи с возвратом, согласия (этап 5.2, user-billing.tsx); «продлить» —
+// [уточнить].
 // Журнал действий админки (§11, аудит) — только чтение. Оба раздела — только роль admin.
 
 function userName(user: AdminUser): string {
@@ -134,10 +135,7 @@ export function UserShow() {
             </Descriptions>
           </Col>
           <Col xs={24} xl={12}>
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
-              <StagePlaceholder title="Платежи" stage={5} />
-              <StagePlaceholder title="Согласия" stage={5} />
-            </Space>
+            <UserBilling userId={user.id} />
           </Col>
         </Row>
       ) : null}

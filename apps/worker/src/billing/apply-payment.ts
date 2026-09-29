@@ -28,8 +28,8 @@ import type { Logger } from '../logger.ts';
 // 2. `provider_payment_id` заполняется, если пуст; окончательный исход уже обработан
 //    (`processed_at`) — выходим, повтор ничего не меняет;
 // 3. `succeeded` — способ оплаты (маска карты), подписка (новая, продление, повторное
-//    оформление, +период при конфликте), платёж; дубль — `duplicate` и строка возврата
-//    (запрос в ЮKassa отправит этап 5.2); `access_state` — в той же транзакции;
+//    оформление, +период при конфликте), платёж; дубль — `duplicate`, строка возврата и задача
+//    `billing.refund`; `access_state` — в той же транзакции;
 // 4. B6 «оплата произведена успешно» [9290] — на первую и ручную оплату, не на автопродление.
 //    Канал задан — через `channel.invite` (ссылка внутри B6, если человека нет в канале), иначе
 //    B6 без ссылки. Доступ появился, а B6 не нужно (продление после отказа) — обычная ссылка.
@@ -273,8 +273,8 @@ export async function applyPayment(
         processed_at: now,
         payment_method_id: method?.id ?? null,
       });
-      // Дубль период не продлевает (§8.3 п. 8): возврат с ключом `refund-<payment_id>`. Запрос
-      // в ЮKassa отправит задача возвратов (этап 5.2) по этой строке.
+      // Дубль период не продлевает (§8.3 п. 8): возврат с ключом `refund-<payment_id>` — строка
+      // и задача `billing.refund` в этой же транзакции.
       const refund = await trx
         .insertInto('refunds')
         .values({
@@ -286,6 +286,13 @@ export async function applyPayment(
         .onConflict((oc) => oc.column('idempotence_key').doNothing())
         .returning('id')
         .executeTakeFirst();
+      if (refund !== undefined) {
+        await ctx.boss.send(
+          JOB_QUEUES.billingRefund,
+          { refund_id: refund.id },
+          { db: kyselyJobExecutor(trx) },
+        );
+      }
       log.warn('applyPayment: дубль оплаты — период не продлён, возврат поставлен');
       return { status: 'duplicate', paymentId: row.id, refundQueued: refund !== undefined };
     }

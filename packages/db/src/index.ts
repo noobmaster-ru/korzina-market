@@ -78,6 +78,7 @@ export {
   type AccessRecomputeJob,
   type AvatarsCleanupJob,
   type AvatarsFetchJob,
+  type BillingRefundJob,
   type BotFaqJob,
   type BotProfileSyncJob,
   type ChannelInviteJob,

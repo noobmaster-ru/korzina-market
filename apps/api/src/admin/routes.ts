@@ -1,5 +1,6 @@
 import type { App, RouteContext, RouteModule } from '../app.ts';
 import { adminAuthRoutes } from './auth.ts';
+import { adminBillingRoutes } from './billing.ts';
 import { adminBotRoutes } from './bot.ts';
 import { adminCatalogRoutes } from './catalog.ts';
 import type { AdminContext, AdminDeps, AdminRouteModule } from './context.ts';
@@ -34,6 +35,7 @@ const MODULES: readonly AdminRouteModule[] = [
   adminUploadRoutes,
   adminSettingsRoutes,
   adminUserRoutes,
+  adminBillingRoutes,
   adminBotRoutes,
 ];
 

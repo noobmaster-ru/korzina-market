@@ -23,7 +23,7 @@ export interface YooKassaWorkerContext {
   /** Закрытый канал задан (TG_CHANNEL_ID): B6 со ссылкой (applyPayment). */
   readonly channelEnabled: boolean;
   readonly provider: PaymentProvider;
-  readonly client: Pick<YooKassaClient, 'listPayments'>;
+  readonly client: Pick<YooKassaClient, 'listPayments' | 'getRefund'>;
   /** `confirmation.return_url` — чат с ботом (§8.3 п. 2). */
   readonly returnUrl: string;
 }

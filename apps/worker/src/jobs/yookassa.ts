@@ -2,6 +2,7 @@ import { JOB_QUEUES } from '@tema/db';
 import type { PaymentProvider } from '@tema/platform';
 import { createYooKassaClient, type YooKassaClient, yookassaProvider } from '@tema/yookassa';
 import type { PgBoss, Queue, SendOptions } from 'pg-boss';
+import { handleRefundEvent, type RefundJobOutcome, runRefund } from '../billing/refunds.ts';
 import {
   type CreateLinkOutcome,
   type ProcessEventOutcome,
@@ -44,6 +45,15 @@ export const YOOKASSA_QUEUE_OPTIONS = {
     notify: true,
   },
   [JOB_QUEUES.yookassaReconcilePending]: { retryLimit: 1, expireInSeconds: 110 },
+  // Возврат: повторы — сбой ЮKassa, ключ идемпотентности тот же.
+  [JOB_QUEUES.billingRefund]: {
+    retryLimit: 20,
+    retryDelay: 30,
+    retryBackoff: true,
+    retryDelayMax: 3600,
+    expireInSeconds: 120,
+    notify: true,
+  },
   [JOB_QUEUES.yookassaReconcileDaily]: {
     retryLimit: 3,
     retryDelay: 600,
@@ -56,7 +66,7 @@ const SCHEDULE_OPTIONS = { retryLimit: 1 } as const satisfies SendOptions;
 export interface YooKassaRegistrationOptions {
   /** Для тестов: подменный сервер ЮKassa (клиент и провайдер), адрес возврата, часы. */
   readonly provider?: PaymentProvider;
-  readonly client?: Pick<YooKassaClient, 'listPayments'>;
+  readonly client?: Pick<YooKassaClient, 'listPayments' | 'getRefund'>;
   readonly returnUrl?: string;
   readonly now?: () => Date;
 }
@@ -102,9 +112,13 @@ export async function registerYooKassa(
   await boss.work<object, CreateLinkOutcome | null>(JOB_QUEUES.yookassaCreateLink, async ([job]) =>
     job === undefined ? null : runCreateLink(ctx, job.data),
   );
+  const onRefund = (refundId: string) => handleRefundEvent(ctx, refundId);
   await boss.work<object, ProcessEventOutcome | null>(
     JOB_QUEUES.yookassaProcessEvent,
-    async ([job]) => (job === undefined ? null : runProcessEvent(ctx, job.data)),
+    async ([job]) => (job === undefined ? null : runProcessEvent(ctx, job.data, onRefund)),
+  );
+  await boss.work<object, RefundJobOutcome | null>(JOB_QUEUES.billingRefund, async ([job]) =>
+    job === undefined ? null : runRefund(ctx, job.data),
   );
   await boss.work<object, ReconcileResult>(JOB_QUEUES.yookassaReconcilePending, () =>
     reconcilePending(ctx),

@@ -1,6 +1,7 @@
 // Контракты API на zod 4 (PLAN §6, §11, §16). На проводе snake_case, как в §6.1/§6.2.
 // Mini App: bootstrap, каталог, поставщики, избранное. Админка: модуль admin/* (пути /api/admin/v1).
 import * as adminAuth from './admin/auth.ts';
+import * as adminBilling from './admin/billing.ts';
 import * as adminBot from './admin/bot.ts';
 import * as adminCatalog from './admin/catalog.ts';
 import * as adminProducts from './admin/products.ts';
@@ -50,6 +51,21 @@ export {
   adminMeSchema,
   adminSessionResponseSchema,
 } from './admin/auth.ts';
+export {
+  type AdminConsent,
+  type AdminPayment,
+  type AdminRefund,
+  type AdminSubscription,
+  type AdminUserBilling,
+  adminConsentSchema,
+  adminPaymentRefundBodySchema,
+  adminPaymentRefundRoute,
+  adminPaymentSchema,
+  adminRefundSchema,
+  adminSubscriptionSchema,
+  adminUserBillingRoute,
+  adminUserBillingSchema,
+} from './admin/billing.ts';
 export {
   type AdminBotBanner,
   type AdminBotText,
@@ -432,5 +448,6 @@ export const adminRoutes: Readonly<Record<string, RouteContract>> = Object.freez
   ...routesOf(adminUploads),
   ...routesOf(adminSettings),
   ...routesOf(adminUsers),
+  ...routesOf(adminBilling),
   ...routesOf(adminBot),
 });

@@ -365,7 +365,13 @@ describe('дубли (§8.3 п. 8)', () => {
       },
     ]);
     expect(await subscriptionsOf(user.userId)).toEqual([before]);
-    expect(sent).toEqual([]);
+    // Возврат — задачей в той же транзакции (src/billing/refunds.ts).
+    const refundRow = await testDb.db
+      .selectFrom('refunds')
+      .select('id')
+      .where('payment_id', '=', older)
+      .executeTakeFirstOrThrow();
+    expect(sent).toEqual([{ name: JOB_QUEUES.billingRefund, data: { refund_id: refundRow.id } }]);
   });
 
   it('первая оплата при подписке с автопродлением — дубль; политика extend — +период без автопродления', async () => {

@@ -80,6 +80,9 @@ export const adminPaths = {
   botBannerImage: (key: string) => `bot/banners/${encodeURIComponent(key)}/image`,
   /** `POST` — подпись запроса Uppy к S3 (`uploadSignBodySchema`). */
   uploadSign: 'uploads/sign',
+  /** Оплата пользователя: `GET` — подписки, платежи, согласия; `POST` — вернуть платёж (202). */
+  userBilling: (id: string) => `users/${encodeURIComponent(id)}/billing`,
+  paymentRefund: (id: string) => `payments/${encodeURIComponent(id)}/refund`,
   login: 'auth/login',
   logout: 'auth/logout',
   me: 'auth/me',

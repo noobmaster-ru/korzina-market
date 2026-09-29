@@ -57,6 +57,11 @@ export const JOB_QUEUES = {
   yookassaReconcilePending: 'yookassa.reconcile_pending',
   /** Сверка раз в сутки: список платежей ЮKassa ↔ `metadata.payment_row_id` (§8.3 п. 7). */
   yookassaReconcileDaily: 'yookassa.reconcile_daily',
+  /**
+   * Возврат (§8.3 п. 8–9): строка `refunds` (`pending`) — дубль оплаты (applyPayment) или
+   * админка; worker отправляет его провайдеру и, когда он прошёл, откатывает период.
+   */
+  billingRefund: 'billing.refund',
 } as const;
 
 export type JobQueue = (typeof JOB_QUEUES)[keyof typeof JOB_QUEUES];
@@ -282,6 +287,11 @@ export interface ChannelKickJob {
 export interface YookassaCreateLinkJob {
   readonly payment_id: string;
   readonly supersedes?: string;
+}
+
+/** `billing.refund`: строка `refunds` в статусе `pending`. */
+export interface BillingRefundJob {
+  readonly refund_id: string;
 }
 
 /** `yookassa.process_event`: строка `webhook_events`. */
