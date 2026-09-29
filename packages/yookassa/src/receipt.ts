@@ -2,11 +2,12 @@ import type { YooReceipt } from './client.ts';
 import { kopecksToValue } from './money.ts';
 
 // Чек 54-ФЗ для «Чеков от ЮKassa» (PLAN §8.3 п. 2, §19 п. 2): покупатель — email, одна позиция —
-// услуга «подписка». Параметры зависят от реквизитов юрлица и налогового режима, их задаёт
-// конфиг [уточнить, этап 7.5]; до этого — «без НДС», услуга, полный расчёт.
+// услуга «подписка». Параметры зависят от продавца и налогового режима, их задаёт конфиг:
+// staging и прод — `YOOKASSA_VAT_CODE=8` в infra/deploy/<env>.env (ИП на УСН с НДС 7 %). Без
+// конфига — «без НДС», услуга, полный расчёт; `payment_mode` [уточнить, этап 7.5].
 
 export interface ReceiptSettings {
-  /** `vat_code`: 1 — без НДС (по умолчанию до реквизитов юрлица) [уточнить]. */
+  /** `vat_code`: 1 — без НДС (по умолчанию), 8 — НДС 7 % (staging и прод). */
   readonly vatCode: number;
   /** `payment_subject`: `service` — услуга. */
   readonly paymentSubject: string;

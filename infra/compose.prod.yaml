@@ -74,7 +74,8 @@ x-env-yookassa: &env-yookassa
   YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
   # Куда ЮKassa вернёт после оплаты — чат с ботом этого окружения (https://t.me/<бот>).
   YOOKASSA_RETURN_URL: ${YOOKASSA_RETURN_URL:-}
-  # Параметры чека 54-ФЗ до реквизитов юрлица (§19 п. 2, этап 7.5): без НДС, услуга, полный расчёт.
+  # Параметры чека 54-ФЗ (§19 п. 2): НДС — из infra/deploy/<env>.env (ИП на УСН с НДС 7 % → 8),
+  # без значения — без НДС; услуга, полный расчёт.
   YOOKASSA_VAT_CODE: ${YOOKASSA_VAT_CODE:-1}
   YOOKASSA_PAYMENT_SUBJECT: ${YOOKASSA_PAYMENT_SUBJECT:-service}
   YOOKASSA_PAYMENT_MODE: ${YOOKASSA_PAYMENT_MODE:-full_payment}
