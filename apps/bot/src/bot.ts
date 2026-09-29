@@ -28,6 +28,10 @@ export const ALLOWED_UPDATES = [
  * очереди, поэтому двойной `/start` не запустит два триала параллельно. Апдейты без чата
  * (например, `pre_checkout_query`) не упорядочиваем: от них защищает advisory lock (§8.4).
  */
+export function sequentializeKey(ctx: Context): string | undefined {
+  return ctx.chat === undefined ? undefined : String(ctx.chat.id);
+}
+
 /**
  * Подсказка на кнопке оплаты (всплывает над чатом): оплата выключена флагом или ссылку уже
  * готовят (двойное нажатие). Наши заглушки (TEXTS.md, «Наши тексты бота»).
@@ -39,10 +43,6 @@ export const PAY_ANSWERS = {
 
 function payAnswer(outcome: PayOutcome): { text?: string } {
   return outcome === 'disabled' || outcome === 'busy' ? { text: PAY_ANSWERS[outcome] } : {};
-}
-
-export function sequentializeKey(ctx: Context): string | undefined {
-  return ctx.chat === undefined ? undefined : String(ctx.chat.id);
 }
 
 export interface CreateBotOptions {
