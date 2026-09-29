@@ -234,6 +234,7 @@ beforeAll(async () => {
       params: { id: supplier },
       withAccess: (body) => expect(favoriteCountsSchema.parse(body).suppliers).toBe(0),
     },
+    rum: { body: { platform: 'ios', metrics: [{ name: 'LCP', value: 1200 }] } },
   } satisfies Record<RouteName, Probe>;
 });
 
@@ -275,11 +276,13 @@ describe('реестр маршрутов', () => {
     // Маршрут с контрактом вне `routes` (или вовсе без контракта) не попал бы в пробы ниже, и
     // платные данные могли бы уйти мимо теста (§18 п. 8: «ни в одном ответе»). Исключения:
     // HEAD (Fastify добавляет его к GET сам), admin API (свой реестр adminRoutes, проверка —
-    // test/admin/auth.test.ts) и маршруты только для тестов (test/helpers.ts).
+    // test/admin/auth.test.ts), маршруты только для тестов (test/helpers.ts) и всё вне /api:
+    // Caddy наружу отдаёт только /api и /pay, а GET /metrics — внутренний (src/metrics.ts).
     const known = new Set(Object.values(routes).map((route) => `${route.method} ${route.path}`));
     const miniApp = registeredRoutes(ctx.app).filter(
       (route) =>
         route.method !== 'HEAD' &&
+        route.url.startsWith('/api/') &&
         !route.url.startsWith('/api/admin/') &&
         !route.url.startsWith('/api/v1/__test/'),
     );

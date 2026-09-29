@@ -31,7 +31,9 @@ import {
   productCardSchema,
   productDetailSchema,
   productListQuerySchema,
+  RUM_METRICS,
   routes,
+  rumBodySchema,
   searchQuerySchema,
   supplierContactsResponseSchema,
   supplierListQuerySchema,
@@ -624,5 +626,34 @@ describe('админка: схемы', () => {
         key,
       ).toBe(false);
     }
+  });
+});
+
+describe('RUM (§5.3)', () => {
+  const body = {
+    platform: 'ios',
+    metrics: [
+      { name: 'LCP', value: 1234.5 },
+      { name: 'CLS', value: 0.02 },
+    ],
+  };
+
+  it('метрики web-vitals по клиенту Telegram', () => {
+    expect(rumBodySchema.parse(body)).toEqual(body);
+    expect(routes.rum).toMatchObject({ method: 'POST', path: '/api/v1/rum', auth: 'session' });
+  });
+
+  it.each([
+    ['неизвестный клиент — метка Prometheus не из списка', { ...body, platform: 'tvos' }],
+    ['неизвестная метрика', { ...body, metrics: [{ name: 'FID', value: 10 }] }],
+    ['отрицательное значение', { ...body, metrics: [{ name: 'LCP', value: -1 }] }],
+    ['значение больше 10 минут', { ...body, metrics: [{ name: 'LCP', value: 600_001 }] }],
+    ['пустой пакет', { ...body, metrics: [] }],
+    [
+      'пакет длиннее списка метрик',
+      { ...body, metrics: [...RUM_METRICS, 'LCP'].map((name) => ({ name, value: 1 })) },
+    ],
+  ])('отказ: %s', (_, invalid) => {
+    expect(rumBodySchema.safeParse(invalid).success).toBe(false);
   });
 });

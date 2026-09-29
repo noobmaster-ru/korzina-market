@@ -40,6 +40,8 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
+  /** Запрос переживает уход со страницы (RUM при закрытии Mini App, §5.3). */
+  keepalive?: boolean;
 }
 
 export interface ApiClient {
@@ -116,6 +118,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
     if (request.signal) {
       init.signal = request.signal;
+    }
+    if (request.keepalive) {
+      init.keepalive = true;
     }
     return doFetch(path, init);
   }

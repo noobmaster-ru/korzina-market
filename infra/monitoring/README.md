@@ -72,6 +72,7 @@ sops exec-env <sops-файл секретов VM> \
 1. **На VPS приложения** задать `EXPORTERS_BIND=<внутренний IP VPS>` и `LOKI_PUSH_URL=http://<внутренний IP VM>:3100/loki/api/v1/push`.
 2. **На VM мониторинга** задать:
    - `SCRAPE_NODE`, `SCRAPE_CADVISOR`, `SCRAPE_POSTGRES`, `SCRAPE_VALKEY`, `SCRAPE_ALLOY` — внутренний адрес VPS с портами 9100, `CADVISOR_PORT` (по умолчанию 9338), 9187, 9121 и 12345;
+   - `SCRAPE_API` — оба процесса API через запятую, порт 3000 (в `compose.prod.yaml` он не публикуется — как у Caddy, [уточнить при переходе на VM]);
    - `SCRAPE_CADDY` — адрес метрик Caddy. Порт 9180 в `compose.prod.yaml` не публикуется, поэтому для VM его нужно опубликовать на внутреннем IP VPS [уточнить при переходе на VM]. До этого — `SCRAPE_CADDY=` (цель выключена);
    - `LOKI_BIND=<внутренний IP VM>`;
    - `GLITCHTIP_BIND=<внутренний IP VM>` — туда приложения шлют ошибки;
@@ -93,6 +94,7 @@ sops exec-env <sops-файл секретов VM> \
   GRANT pg_monitor TO monitoring;
   ```
 
+- **Метрики API.** `GET /metrics` на порту API (`apps/api/src/metrics.ts`); Caddy отдаёт наружу только `/api` и `/pay`, поэтому путь внутренний. Цели по умолчанию — `api-1:3000,api-2:3000` через сеть приложения, dev (API на хосте) — `SCRAPE_API=host.docker.internal:3000`, `SCRAPE_API=` отключает. Пока там RUM Mini App (PLAN §5.3): `tema_rum_seconds{metric="fcp|lcp|inp|ttfb",platform}` и `tema_rum_cls{platform}`, `platform` — клиент Telegram (`tgWebAppPlatform`: android, ios, tdesktop, macos, weba, webk, unigram, other). p75 LCP по клиентам: `histogram_quantile(0.75, sum by (le, platform) (rate(tema_rum_seconds_bucket{metric="lcp"}[1h])))`. Счётчики — в памяти процесса: после перезапуска API начинаются с нуля, `rate()` это учитывает.
 - **Метрики Caddy.** Уже настроены, в Caddyfile ничего добавлять не нужно. И в [`infra/caddy/Caddyfile.prod`](../caddy/Caddyfile.prod), и в [`infra/caddy/Caddyfile.dev`](../caddy/Caddyfile.dev) есть глобальная опция `metrics` и отдельный внутренний сайт `:9180`. Цель по умолчанию — `caddy:9180` через сеть приложения, одинаково для dev (`tema_default`) и staging/прода (`tema-<env>_default`). Порт 9180 не публикуется ни в `compose.prod.yaml`, ни в `infra/compose.yaml`. Admin API Caddy наружу не открываем: через него можно менять конфигурацию. `SCRAPE_CADDY=` (пусто) отключает цель.
 - **Каталог textfile для метрик бэкапов** — `NODE_EXPORTER_TEXTFILE_DIR`, по умолчанию `/var/lib/node_exporter/textfile`. Его создаёт `infra/backup/install.sh`.
 - **Версия Docker Compose ≥ 2.24.4:** нужны `configs.content`, `secrets.environment` и, для `check.sh`, теги `!override` и `!reset`.

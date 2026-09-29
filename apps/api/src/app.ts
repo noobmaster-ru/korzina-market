@@ -23,8 +23,10 @@ import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
 import { installErrorHandlers } from './errors.ts';
 import type { Logger } from './logger.ts';
+import { type AppMetrics, createMetrics, metricsRoutes } from './metrics.ts';
 import { bootstrapRoutes } from './routes/bootstrap.ts';
 import { healthRoutes } from './routes/health.ts';
+import { rumRoutes } from './routes/rum.ts';
 import { createSessionStore, type SessionStore } from './sessions.ts';
 import type { Valkey } from './valkey.ts';
 
@@ -72,6 +74,8 @@ export interface AppDeps {
    * не запрашивает (тесты без pg-boss).
    */
   readonly avatars?: AvatarJobs;
+  /** Метрики Prometheus (src/metrics.ts); нет — свой реестр у приложения. */
+  readonly metrics?: AppMetrics;
 }
 
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
@@ -86,6 +90,8 @@ export interface RouteContext {
   readonly admin: AdminDeps | null;
   /** `avatars.fetch` (src/avatars.ts); `null` — не ставится. */
   readonly avatars: AvatarJobs | null;
+  /** Метрики Prometheus: RUM (§5.3) и то, что отдаёт `GET /metrics`. */
+  readonly metrics: AppMetrics;
   readonly healthTimeoutMs: number;
   /** Лимит bootstrap в минуту на личность платформы (src/routes/bootstrap.ts). */
   readonly bootstrapRateLimitPerMin: number;
@@ -111,7 +117,14 @@ export interface BuildAppOptions {
  * Точки регистрации маршрутов. Каталог Mini App (этап 1.4) и админка (этап 1.6) — отдельные
  * модули, чтобы их можно было наполнять независимо, не трогая этот файл.
  */
-const ROUTES: readonly RouteModule[] = [healthRoutes, bootstrapRoutes, catalogRoutes, adminRoutes];
+const ROUTES: readonly RouteModule[] = [
+  healthRoutes,
+  bootstrapRoutes,
+  catalogRoutes,
+  rumRoutes,
+  adminRoutes,
+  metricsRoutes,
+];
 
 /** Маршрут, который зарегистрировало приложение. */
 export interface RegisteredRoute {
@@ -175,6 +188,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
     imgproxy: deps.imgproxy,
     admin: deps.admin ?? null,
     avatars: deps.avatars ?? null,
+    metrics: deps.metrics ?? createMetrics(),
     healthTimeoutMs: deps.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
     bootstrapRateLimitPerMin: deps.bootstrapRateLimitPerMin ?? BOOTSTRAP_RATE_LIMIT_PER_MIN,
     now,

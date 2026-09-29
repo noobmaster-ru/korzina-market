@@ -12,6 +12,7 @@ import {
   mountPlatform,
 } from './platform/index.ts';
 import { createAppRouter } from './router.ts';
+import { startRum } from './rum.ts';
 import { loadAppStyles, takeEarlyBootstrap } from './shell/boot.ts';
 import './styles.css';
 
@@ -36,9 +37,13 @@ async function start(): Promise<void> {
   // Шаг 1 §5.2 — синхронно и до роутера: init() кэширует launch params из фрагмента URL.
   const platform = launchPlatform();
   // bootstrap стартует сразу, параллельно монтированию SDK и первому рендеру (§5.3); обычно его
-  // запрос уже отправил инлайн-скрипт index.html.
+  // запрос уже отправил инлайн-скрипт index.html. После него — RUM: отчётам нужна сессия.
   if (platform.rawInitData !== undefined) {
-    void queryClient.prefetchQuery(bootstrapQueryOptions(api));
+    void queryClient.prefetchQuery(bootstrapQueryOptions(api)).then(() => {
+      if (queryClient.getQueryState(bootstrapQueryKey)?.status === 'success') {
+        void startRum({ api, client: platform.client });
+      }
+    });
   }
 
   const router = createAppRouter({ queryClient, api, platform });

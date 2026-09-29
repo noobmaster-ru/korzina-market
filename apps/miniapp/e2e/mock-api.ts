@@ -354,6 +354,9 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       }
       case '/api/v1/hot/products':
         return json(page(HOT));
+      // RUM (§5.3): отчёты web-vitals, ответ — как у API.
+      case '/api/v1/rum':
+        return json({ ok: true });
       case '/api/v1/search':
         return json(page(FOUND));
       case `/api/v1/categories/${WOMEN}`:

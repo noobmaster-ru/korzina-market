@@ -24,7 +24,8 @@
     "@tema/ui-tokens": "workspace:*",
     "@tma.js/sdk-react": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "web-vitals": "^6.2.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

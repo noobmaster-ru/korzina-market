@@ -64,11 +64,11 @@ scrape_configs:
       - files: [/etc/prometheus/targets/caddy.yml]
 
   # ─── Приложения ─────────────────────────────────────────────────────────────
-  # apps/api отдаст /metrics позже: 5xx, p95, 429/403 от Telegram, отставание pg-boss (§13.4).
-  # api запущен в двух экземплярах, поэтому цели берём из DNS compose, а не одной статической.
-  # - job_name: api
-  #   metrics_path: /metrics
-  #   dns_sd_configs:
-  #     - names: [api]
-  #       type: A
-  #       port: 3000
+  # apps/api: GET /metrics на порту API (src/metrics.ts), наружу Caddy его не отдаёт. Пока там RUM
+  # Mini App (§5.3): tema_rum_seconds{metric,platform} и tema_rum_cls{platform}; 5xx, p95, 429/403
+  # от Telegram и отставание pg-boss (§13.4) — позже. Процессов API два (api-1, api-2), цели —
+  # SCRAPE_API; счётчики у каждого свои, в запросах их суммируют (sum by … (rate(…))).
+  - job_name: api
+    metrics_path: /metrics
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/api.yml]

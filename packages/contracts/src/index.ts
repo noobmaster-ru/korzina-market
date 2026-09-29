@@ -29,6 +29,7 @@ import {
 } from './favorites.ts';
 import { healthRoute } from './health.ts';
 import type { RouteContract } from './route.ts';
+import { rumRoute } from './rum.ts';
 import {
   supplierContactsRoute,
   supplierProductsRoute,
@@ -327,6 +328,17 @@ export {
   type RouteSchema,
 } from './route.ts';
 export {
+  RUM_METRICS,
+  RUM_PLATFORMS,
+  type RumBody,
+  type RumMetricName,
+  type RumPlatform,
+  rumBodySchema,
+  rumMetricNameSchema,
+  rumPlatformSchema,
+  rumRoute,
+} from './rum.ts';
+export {
   type ContactDto,
   type ContactTypeName,
   contactSchema,
@@ -372,6 +384,7 @@ export const routes = {
   favoriteSuppliers: favoriteSuppliersRoute,
   addFavoriteSupplier: addFavoriteSupplierRoute,
   removeFavoriteSupplier: removeFavoriteSupplierRoute,
+  rum: rumRoute,
 } as const;
 
 function routesOf(module: Record<string, unknown>): Record<string, RouteContract> {

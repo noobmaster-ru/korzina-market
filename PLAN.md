@@ -278,7 +278,7 @@ MAX не реализуем, но код устроен так, чтобы по�
 - Виртуализация списков длиннее ~60 элементов.
 - Слабые Android (`Telegram-Android/… LOW` в UA): отключаем glow-тени и blur шторки. Приложение ставит `data-perf="low"` на `<html>`, правила — в `@tema/ui-tokens` (`theme.css`), списки свечений и размытий — из токенов (этап 3.9).
 - **iOS WKWebView не поддерживает Service Worker.** Опираемся на HTTP-кэш и persist публичных ответов Query.
-- RUM: `web-vitals` → `POST /api/v1/rum` → Prometheus, разрез по `tgWebAppPlatform`.
+- RUM: `web-vitals` → `POST /api/v1/rum` → Prometheus, разрез по `tgWebAppPlatform` (этап 3.9). `web-vitals` — ленивым чанком после bootstrap; отчёт с TTFB, FCP и LCP — после первого касания, INP и CLS — при уходе со страницы. Метрики — `tema_rum_seconds{metric,platform}` и `tema_rum_cls{platform}` на внутреннем `GET /metrics` API (`infra/monitoring/README.md`).
 
 ### 5.4 Пресеты изображений (imgproxy)
 | Пресет | Место | CSS px | @2x / @3x |

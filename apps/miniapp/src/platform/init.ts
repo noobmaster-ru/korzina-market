@@ -2,6 +2,7 @@ import { telegramColors } from '@tema/ui-tokens';
 import {
   init,
   miniApp,
+  retrieveLaunchParams,
   retrieveRawInitData,
   swipeBehavior,
   themeParams,
@@ -14,6 +15,8 @@ export interface PlatformInfo {
   readonly inTelegram: boolean;
   /** Сырой initData для bootstrap (§6.1). Нет вне Telegram и при запуске без initData. */
   readonly rawInitData: string | undefined;
+  /** Клиент Telegram — `tgWebAppPlatform` (android, ios, tdesktop…): разрез RUM (§5.3). */
+  readonly client?: string | undefined;
 }
 
 export interface MountPlatformOptions {
@@ -61,7 +64,11 @@ export function launchPlatform(): PlatformInfo {
   attempt('retrieveRawInitData', () => {
     rawInitData = retrieveRawInitData();
   });
-  return { inTelegram: true, rawInitData };
+  let client: string | undefined;
+  attempt('retrieveLaunchParams', () => {
+    client = retrieveLaunchParams().tgWebAppPlatform;
+  });
+  return { inTelegram: true, rawInitData, client };
 }
 
 /**
