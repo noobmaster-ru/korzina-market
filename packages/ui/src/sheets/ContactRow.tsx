@@ -9,9 +9,8 @@ import { EmptyState } from '../misc/EmptyState.tsx';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 
 /**
- * Тип контакта — как в API (§19 п. 37). На скриншотах есть только Telegram [9303]; остальные
- * строки выглядят так же: подпись — тип, иконка `message-circle` — [ждём скрин] (этап 6
- * «Контакты не из Telegram»).
+ * Тип контакта — как в API (§19 п. 37). Строки всех типов одинаковые: подпись — тип, иконка
+ * `message-circle` [9303 — telegram; 9468 — telegram и max].
  */
 export type ContactType = 'telegram' | 'website' | 'vk' | 'whatsapp' | 'max' | 'other';
 
@@ -128,7 +127,7 @@ export function SupplierContactsSheet({
     <BottomSheet {...props} subtitle={supplierName} subtitleVariant="body">
       {/* Низ: от строки (низ 632) до края вьюпорта — 86,67 (§12.5 «87,7 до края» — от 631).
           У шторки сортировки — 63,33, поэтому отступ задаёт содержимое — [уточнить].
-          [уточнить] Зазор между строками: на скриншоте один контакт, берём 10.
+          Зазор между строками — 10 [9468: 478–550 и 560–632].
           role="list": у `ul` без маркеров (preflight Tailwind) WebKit снимает роль списка для
           VoiceOver — в Telegram на iOS это WKWebView. */}
       {/* biome-ignore lint/a11y/noRedundantRoles: WebKit без role не объявляет список без маркеров */}

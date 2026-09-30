@@ -1,5 +1,5 @@
-// Истории ContactRow и SupplierContactsSheet (§12.7): шторка «Контакты поставщика» [9303] — со
-// сверкой; строка отдельно (на фоне шторки), нажатие и несколько контактов — без тега.
+// Истории ContactRow и SupplierContactsSheet (§12.7): шторка «Контакты поставщика» [9303] и с двумя
+// контактами [9468] — со сверкой; строка отдельно (на фоне шторки); нажатие — без тега.
 //
 // Остаток (p95 0,75–0,94): шторка от низа вьюпорта 719 стоит на 0,33 ниже эталона (кадр 718,67),
 // текст в пределах 0,33–0,67; верхний край строки (белая рамка на светлой шторке) у эталона
@@ -100,20 +100,38 @@ export const Disabled: Story = {
 };
 
 /**
- * [уточнить] Несколько контактов: на скриншоте один, зазор 10 — выбор по умолчанию. Другие типы
- * (телефон, WhatsApp, сайт) — [ждём скрин].
+ * Несколько контактов [9468]: «telegram» и «max», у обоих — облачко; значение — адрес как у
+ * поставщика, длинный обрезается многоточием. Строки 478–550 и 560–632 — зазор 10, низ тот
+ * же, что с одним контактом: шторка на 82 выше (с 362,33). Область и маска — как у 9303.
  */
-export const SeveralContacts: Story = {
-  name: 'Несколько контактов',
+export const Several9468: Story = {
+  name: 'Несколько контактов (9468)',
+  tags: ['visual'],
   render: () => (
     <SupplierContactsSheet
       defaultOpen
       title="Контакты поставщика"
-      supplierName="Женская и мужская одежда"
+      supplierName="Somoniyon| Женская одежда"
       contacts={[
-        { type: 'telegram', label: 'telegram', value: 'https://t.me/saladin113' },
-        { type: 'telegram', label: 'telegram', value: 'https://t.me/saladin_opt' },
+        { type: 'telegram', label: 'telegram', value: 'https://t.me/+79775965599' },
+        { type: 'max', label: 'max', value: 'https://max.ru/u/f9LHodD0cOJ4sQk2mX8tVbN7wZrAe' },
       ]}
     />
   ),
+  parameters: {
+    visual: {
+      ref: '9468',
+      region: { x: 0, y: 356.33, width: 390, height: 662 - 356.33 },
+      masks: [
+        {
+          x: 0,
+          y: 356.33,
+          width: 390,
+          height: 3,
+          reason:
+            'Подложка над шторкой: на эталоне под ней размытый экран поставщика, в истории — фон кадра',
+        },
+      ],
+    } satisfies VisualParams,
+  },
 };

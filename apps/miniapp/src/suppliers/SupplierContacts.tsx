@@ -66,7 +66,7 @@ export function SupplierContacts({
         supplierName={supplierName}
         contacts={list.map((contact) => ({
           type: contact.type,
-          // Подпись — тип контакта, как «telegram» на 9303 (TEXTS.md «Тип контакта»).
+          // Подпись — тип контакта: «telegram» [9303], «max» [9468] (TEXTS.md «Тип контакта»).
           label: contact.type,
           value: contact.value,
         }))}
