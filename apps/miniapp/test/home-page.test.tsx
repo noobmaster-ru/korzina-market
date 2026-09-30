@@ -88,9 +88,10 @@ describe('главная: поиск на месте [9319]', () => {
     expect(searchRequests(app.requests)).toEqual(['Штаны']);
     expect(app.text()).not.toContain(HOME_TEXTS.info.title);
     expect(app.text()).not.toContain(TILES[0]?.title);
-    // Старая цена и скидка — везде, где есть old_price (§19 п. 32).
-    expect(app.text()).toMatch(/3\s000\s₽/);
-    expect(app.text()).toContain('-40%');
+    // Старая цена и скидка — только в «Акциях» (решение заказчика 30.09.2026, §19 п. 32).
+    expect(app.text()).toMatch(/1\s800\s₽/);
+    expect(app.text()).not.toMatch(/3\s000\s₽/);
+    expect(app.text()).not.toContain('-40%');
   });
 
   it('пустая выдача — заглушка «Ничего не нашлось»', async () => {

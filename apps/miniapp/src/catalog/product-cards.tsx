@@ -32,8 +32,9 @@ const FIRST_SCREEN_CARDS = 4;
 
 export interface ProductCards {
   /**
-   * Карточка сетки [9300, 9318, 9319, 9321]: карусель фото, цена, старая цена, скидка, Hot.
-   * `index` — место в сетке (`items.map(card)`): первые карточки грузят фото с приоритетом.
+   * Карточка сетки [9300, 9318, 9319, 9321]: карусель фото, цена, Hot; в «Акциях» — ещё старая
+   * цена и скидка. `index` — место в сетке (`items.map(card)`): первые карточки грузят фото
+   * с приоритетом.
    */
   card: (item: ProductCardDto, index?: number) => ReactNode;
   /** Карточка карусели «Горячие предложения» [9326]: одно фото пресета `hot`. */
@@ -46,13 +47,18 @@ export interface ProductCardsOptions {
    * зависит у конкурента, по скриншотам не понять [уточнить].
    */
   dots?: 'sm' | 'xs';
+  /**
+   * Старая цена и бейдж скидки — только в «Акциях» [9318]: в остальных списках у конкурента скидок
+   * нет (решение заказчика 30.09.2026, §19 п. 32), там — только текущая цена.
+   */
+  discounts?: boolean;
   /** Нажатие на сердце карточки — до переключения избранного (экран «Избранное»). */
   onFavoriteToggle?: (id: string) => void;
 }
 
 export function useProductCards(
   tab: Tab,
-  { dots, onFavoriteToggle }: ProductCardsOptions = {},
+  { dots, discounts = false, onFavoriteToggle }: ProductCardsOptions = {},
 ): ProductCards {
   const navigate = useNavigate();
   const router = useRouter();
@@ -87,9 +93,8 @@ export function useProductCards(
         dots={dots}
         name={item.title}
         price={price(item.price)}
-        // Старая цена и скидка — везде, где есть `old_price` (§19 п. 32) [ждём скрин].
-        oldPrice={item.old_price === null ? undefined : price(item.old_price)}
-        discount={item.discount_percent ? item.discount_percent : undefined}
+        oldPrice={discounts && item.old_price !== null ? price(item.old_price) : undefined}
+        discount={discounts && item.discount_percent ? item.discount_percent : undefined}
         hot={item.is_hot ? PRODUCT_TEXTS.hot : undefined}
         favorite={favorites.isFavorite(item.id)}
         favoriteLabel={PRODUCT_TEXTS.favorite}

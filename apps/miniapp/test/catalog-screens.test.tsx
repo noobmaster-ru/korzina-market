@@ -240,6 +240,20 @@ describe('список товаров [9300] и «Акции» [9318]', () => {
     expect(app.pane('catalog')?.querySelector('h1')?.textContent).toBe('Блузки и рубашки');
   });
 
+  it('товар со старой ценой вне «Акций» — только текущая цена (§19 п. 32)', async () => {
+    const app = await renderApp(`/catalog/c/${WOMEN}/${BLOUSES}`, {
+      boot: boot(),
+      api: (path, options) =>
+        path.includes('/products')
+          ? { items: PROMO, next_cursor: null }
+          : catalogApi(path, options),
+    });
+    await vi.waitFor(() => expect(app.pane('catalog')?.textContent).toContain(PROMO[0]?.title));
+    expect(app.pane('catalog')?.textContent).toMatch(/999\s₽/);
+    expect(app.pane('catalog')?.textContent).not.toContain('-33%');
+    expect(app.pane('catalog')?.querySelector('s')).toBeNull();
+  });
+
   it('пустая подкатегория — заглушка', async () => {
     const app = await renderApp(`/catalog/c/${WOMEN}/${DRESSES}`, {
       boot: boot(),
@@ -255,6 +269,7 @@ describe('список товаров [9300] и «Акции» [9318]', () => {
     expect(app.pane('home')?.querySelector('h1')?.textContent).toBe(CATALOG_TEXTS.promo);
     expect(requestsTo(app.requests, '/api/v1/promo/products')).toEqual([{ sort: 'new' }]);
     expect(app.pane('home')?.textContent).toContain('-33%');
+    expect(app.pane('home')?.querySelector('s')?.textContent).toMatch(/1\s500\s₽/);
     expect(app.pane('home')?.textContent).toContain(PRODUCT_TEXTS.hot);
     // Пилюля точек фото — вариант xs (§12.6), у кнопок шапки свой data-size.
     expect(app.pane('home')?.querySelector('[data-size="xs"]')).not.toBeNull();

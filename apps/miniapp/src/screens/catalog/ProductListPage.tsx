@@ -55,6 +55,8 @@ interface ProductListPageProps {
   texts: ProductGridTexts;
   /** Точки на фото: `xs` — «Акции» [9318]. */
   dots?: 'sm' | 'xs';
+  /** Старая цена и скидка на карточках — только «Акции» (§19 п. 32). */
+  discounts?: boolean;
   /** Правка search экрана заменой записи истории (навигация на свой маршрут). */
   replaceSearch: (update: (prev: ListSearch) => ListSearch) => void;
 }
@@ -65,10 +67,11 @@ function ProductListPage({
   query,
   texts,
   dots,
+  discounts,
   replaceSearch,
 }: ProductListPageProps) {
   const { back } = useShell();
-  const cards = useProductCards(screen.tab, { dots });
+  const cards = useProductCards(screen.tab, { dots, discounts });
   const sort: ProductSort = screen.search.sort ?? 'new';
   const products = useInfiniteQuery(query(sort));
   const grid = productGridContent(products, cards.card, texts);
@@ -201,6 +204,7 @@ export function PromoPage() {
       query={(sort) => promoProductsQuery(api, sort)}
       texts={{ empty: STATE_TEXTS.promoEmpty }}
       dots="xs"
+      discounts
       replaceSearch={(update) => {
         void navigate({ to: '/$tab/promo', params: { tab }, search: update, replace: true });
       }}

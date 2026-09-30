@@ -3,20 +3,16 @@
 // её верх (§12.1), поэтому галерея — `z-gallery`, а у карточки своего z-index нет.
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
-import { OldPrice } from '../misc/OldPrice.tsx';
 
 export interface PriceCardProps extends Omit<ComponentProps<'div'>, 'children'> {
-  /** Отформатированная цена: «1 700 ₽» (валюту и формат задаёт приложение). */
-  children: ReactNode;
   /**
-   * Старая цена — зачёркнута справа от цены, на той же базовой линии: показываем везде, где есть
-   * `old_price` (§19 п. 32). [ждём скрин] Товара со старой ценой на скриншотах нет: вид — как
-   * в карточке «Акций» [9318] (OldPrice), зазор 10.
+   * Отформатированная цена: «1 700 ₽» (валюту и формат задаёт приложение). Старой цены на
+   * странице товара нет: она — только в «Акциях» (решение заказчика 30.09.2026, §19 п. 32).
    */
-  oldPrice?: ReactNode;
+  children: ReactNode;
 }
 
-export function PriceCard({ className, children, oldPrice, ...props }: PriceCardProps) {
+export function PriceCard({ className, children, ...props }: PriceCardProps) {
   return (
     <div
       className={cx(
@@ -42,12 +38,7 @@ export function PriceCard({ className, children, oldPrice, ...props }: PriceCard
     >
       {/* У эталона строка шире на 2 % при той же высоте цифр (37,67–146 против 38–144,33 в Chrome) —
           трекинг 0,25 только на стенде (компенсация рендера, src/styles.css). */}
-      <p className="whitespace-nowrap trim-cap type-price-lg text-text-primary">
-        {children}
-        {oldPrice !== undefined && oldPrice !== null && (
-          <OldPrice className="ml-10">{oldPrice}</OldPrice>
-        )}
-      </p>
+      <p className="whitespace-nowrap trim-cap type-price-lg text-text-primary">{children}</p>
     </div>
   );
 }

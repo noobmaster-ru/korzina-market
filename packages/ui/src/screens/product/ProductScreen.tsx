@@ -31,10 +31,11 @@ export interface ProductScreenProps extends Omit<TabScreenProps, 'children' | 't
   favorite: { pressed: boolean; 'aria-label': string; onClick?: () => void };
   /** Галерея: ProductGallery (при загрузке — ProductGallerySkeleton). */
   gallery: ReactNode;
-  /** Цена «1 700 ₽»; нет — загрузка: скелетон на месте карточки цены. */
+  /**
+   * Цена «1 700 ₽»; нет — загрузка: скелетон на месте карточки цены. Старой цены здесь нет — она
+   * только в «Акциях» (решение заказчика 30.09.2026, §19 п. 32).
+   */
   price?: ReactNode;
-  /** Старая цена — рядом с ценой (§19 п. 32) [ждём скрин]. */
-  oldPrice?: ReactNode;
   /** «ОПИСАНИЕ» и текст [9302]; нет описания — карточки нет [уточнить]. */
   description?: { label: ReactNode; text: ReactNode } | undefined;
   /** «ПОСТАВЩИК»: имя и кнопки «Контакты поставщика» / «Ассортимент поставщика» [9302]. */
@@ -56,7 +57,6 @@ export function ProductScreen({
   favorite,
   gallery,
   price,
-  oldPrice,
   description,
   supplier,
   stateText,
@@ -98,9 +98,7 @@ export function ProductScreen({
           {price === undefined ? (
             <Skeleton className="mt-10 h-60 w-354 rounded-22" />
           ) : (
-            <PriceCard className="mt-10" oldPrice={oldPrice}>
-              {price}
-            </PriceCard>
+            <PriceCard className="mt-10">{price}</PriceCard>
           )}
           {description !== undefined && (
             <SectionCard label={description.label} className={CARD}>

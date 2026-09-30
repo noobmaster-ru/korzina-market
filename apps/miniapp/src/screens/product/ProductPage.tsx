@@ -65,9 +65,8 @@ export function ProductPage() {
             <ProductGallerySkeleton />
           )
         }
+        // Только текущая цена: старая — лишь в «Акциях» (решение заказчика 30.09.2026, §19 п. 32).
         price={data ? price(data.price) : undefined}
-        // Старая цена — везде, где есть `old_price` (§19 п. 32) [ждём скрин].
-        oldPrice={data?.old_price == null ? undefined : price(data.old_price)}
         description={
           data?.description
             ? { label: PRODUCT_TEXTS.description, text: data.description }

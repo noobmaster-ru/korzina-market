@@ -54,17 +54,15 @@ describe('ProductScreen', () => {
     expect(ref.current?.hasAttribute(TAB_SCREEN_ATTR)).toBe(true);
   });
 
-  it('в избранном — сердце нажато; старая цена зачёркнута рядом с ценой', () => {
+  it('в избранном — сердце нажато', () => {
     render(
       <ProductScreen
         {...base}
         favorite={{ pressed: true, 'aria-label': 'В избранное' }}
         price="999 ₽"
-        oldPrice="1 500 ₽"
       />,
     );
     expect(screen.getByRole('button', { name: 'В избранное', pressed: true })).toBeTruthy();
-    expect(screen.getByText('1 500 ₽').tagName).toBe('S');
   });
 
   it('загрузка — скелетоны вместо цены, без описания и поставщика', () => {

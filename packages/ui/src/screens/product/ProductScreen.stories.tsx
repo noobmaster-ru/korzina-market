@@ -142,12 +142,6 @@ export const Favorite: Story = {
   args: { favorite: { pressed: true, 'aria-label': 'В избранное' } },
 };
 
-/** Старая цена рядом с ценой (§19 п. 32). [ждём скрин] */
-export const OldPriceShown: Story = {
-  name: 'Со старой ценой',
-  args: { price: '999 ₽', oldPrice: '1 500 ₽' },
-};
-
 /** Загрузка (§12.7): скелетоны галереи и цены, заголовка ещё нет. [уточнить] Скриншота нет. */
 export const Loading: Story = {
   name: 'Загрузка',

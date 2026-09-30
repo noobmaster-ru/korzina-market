@@ -107,7 +107,7 @@ describe('товар [9301, 9302]', () => {
     );
   });
 
-  it('старая цена — рядом с ценой (§19 п. 32)', async () => {
+  it('старой цены нет — она только в «Акциях» (решение заказчика 30.09.2026, §19 п. 32)', async () => {
     const app = await renderApp(`/catalog/p/${PRODUCT_ID}`, {
       boot: boot(),
       api: (path, options) =>
@@ -115,8 +115,9 @@ describe('товар [9301, 9302]', () => {
           ? { ...DETAIL, price: 99_900, old_price: 150_000, discount_percent: 33 }
           : productApi(path, options),
     });
-    await vi.waitFor(() => expect(app.pane('catalog')?.querySelector('s')).not.toBeNull());
-    expect(app.pane('catalog')?.querySelector('s')?.textContent).toMatch(/1\s500\s₽/);
+    await vi.waitFor(() => expect(app.pane('catalog')?.textContent).toMatch(/999\s₽/));
+    expect(app.pane('catalog')?.querySelector('s')).toBeNull();
+    expect(app.pane('catalog')?.textContent).not.toMatch(/1\s500\s₽/);
   });
 
   it('товара нет (404) — заглушка вместо страницы', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BLOUSES, FOUND, LIST, mockApi, WOMEN } from './mock-api.ts';
+import { BLOUSES, FOUND, LIST, mockApi, PROMO, WOMEN } from './mock-api.ts';
 
 // Каталог (этап 3.3, PLAN §2.2): плитки [9297], категория [9299], список [9300] со шторкой
 // сортировки [9320], «Акции» [9318], поиск на месте и «назад» в стеке таба.
@@ -57,6 +57,16 @@ test('«Акции» с главной [9318]: скидки и старая це
   await expect(page.getByRole('heading', { name: 'Акции' })).toBeVisible();
   await expect(page.getByText('-33%').first()).toBeVisible();
   await expect(page.getByText('1 500 ₽').first()).toBeVisible();
+
+  // На странице товара — только текущая цена: старая — лишь в «Акциях» (§19 п. 32).
+  await page.getByText(PROMO[0]?.title ?? '', { exact: true }).click();
+  await expect(page).toHaveURL(/\/home\/p\//);
+  await expect(page.locator('[data-tab-pane="home"] [data-tab-screen]').last()).toContainText(
+    '999 ₽',
+  );
+  await expect(page.getByText('1 500 ₽')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(page).toHaveURL(/\/home\/promo$/);
 
   await page.getByRole('button', { name: 'Назад' }).click();
   await expect(page).toHaveURL(/\/home$/);
