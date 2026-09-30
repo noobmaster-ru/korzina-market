@@ -133,13 +133,13 @@ describe('категория [9299]', () => {
     );
   });
 
-  it('«Все товары» — список самой категории, подкатегория — её список', async () => {
+  it('«Все товары» — список самой категории с её названием в заголовке [9464]', async () => {
     const app = await renderApp(`/catalog/c/${WOMEN}`, { boot: boot(), api: catalogApi });
     await vi.waitFor(() => expect(button(app, CATALOG_TEXTS.allProducts)).not.toBeNull());
     await app.click(button(app, CATALOG_TEXTS.allProducts));
     expect(app.router.state.location.pathname).toBe(`/catalog/c/${WOMEN}/${WOMEN}`);
     await vi.waitFor(() =>
-      expect(app.pane('catalog')?.querySelector('h1')?.textContent).toBe(CATALOG_TEXTS.allProducts),
+      expect(app.pane('catalog')?.querySelector('h1')?.textContent).toBe('Женщинам'),
     );
     expect(requestsTo(app.requests, `/api/v1/categories/${WOMEN}/products`)).toEqual([
       { sort: 'new' },

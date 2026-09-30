@@ -15,6 +15,14 @@ test('каталог → категория → подкатегория → с�
   await expect(page.getByRole('heading', { name: 'Женщинам' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Все товары' })).toBeVisible();
 
+  // «Все товары» — заголовок списка — название категории [9464].
+  await page.getByRole('button', { name: 'Все товары' }).click();
+  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}/${WOMEN}$`));
+  await expect(page.locator(`${catalogScreen} h1`)).toHaveText('Женщинам');
+  await expect(page.getByText(LIST[0]?.title ?? '', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}$`));
+
   await page.getByRole('button', { name: 'Блузки и рубашки' }).click();
   await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}/${BLOUSES}$`));
   await expect(page.getByRole('heading', { name: 'Блузки и рубашки' })).toBeVisible();

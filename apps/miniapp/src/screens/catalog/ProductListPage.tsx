@@ -41,7 +41,7 @@ type ListScreen = Pick<Screen<'/$tab/promo'>, 'tab' | 'active' | 'scrollRef'> & 
 
 interface ProductListPageProps {
   screen: ListScreen;
-  /** Заголовок: подкатегория, «Все товары», «Акции». */
+  /** Заголовок: подкатегория, категория («Все товары» её), «Акции» [9448, 9464]. */
   title: string;
   query: (
     sort: ProductSort,
@@ -137,8 +137,8 @@ function ProductListPage({
 
 /**
  * Товары подкатегории или «Все товары» категории [9300]: `/$tab/c/$categoryId/$subId`. Заголовок —
- * подпись строки, по которой пришли: подкатегория из дерева bootstrap или «Все товары», когда
- * `$subId` — сама категория [ждём скрин].
+ * название подкатегории [9448, 9460], у «Все товары» (`$subId` — сама категория) — название
+ * категории [9464] (решение заказчика 30.09.2026).
  */
 export function CategoryProductsPage() {
   const screen = useScreen('/$tab/c/$categoryId/$subId');
@@ -149,12 +149,12 @@ export function CategoryProductsPage() {
   const boot = useBootstrap().data;
   const all = subId === categoryId;
   const node = boot ? findCategory(boot.catalog.categories, subId) : undefined;
-  // Подкатегории нет в дереве bootstrap — название с сервера.
+  // Категории нет в дереве bootstrap — название с сервера.
   const fetched = useQuery({
     ...categoryQuery(api, subId),
-    enabled: !all && boot !== undefined && node === undefined,
+    enabled: boot !== undefined && node === undefined,
   });
-  const title = all ? CATALOG_TEXTS.allProducts : (node?.title ?? fetched.data?.title ?? '');
+  const title = node?.title ?? fetched.data?.title ?? '';
 
   // Ссылка со старой категорией в пути (подкатегорию перенесли в админке): заменяем адрес на её
   // нынешнюю категорию — иначе «назад» без истории (родитель по пути) открыл бы чужую.
