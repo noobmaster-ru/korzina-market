@@ -6,19 +6,15 @@
 // (supply_photos/…). Сначала --dry-run: отчёт без записи. Запись — поставщики выключены, товары
 // черновиками; после выборочной проверки в админке — --publish. На сервере — одноразовый
 // контейнер api с папкой только на чтение (infra/deploy/README.md, «Импорт каталога»).
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createDb, describeDbError } from '@tema/db';
 import { createS3Client } from '@tema/storage/s3';
 import { PgBoss } from 'pg-boss';
 import { loadAdminConfig } from './admin/config.ts';
-import {
-  type ImportPhotos,
-  type ImportResult,
-  loadImportPlan,
-  publishImport,
-} from './catalog/import/load.ts';
+import { type ImportResult, loadImportPlan, publishImport } from './catalog/import/load.ts';
+import { folderPhotos } from './catalog/import/photos.ts';
 import {
   type ImportPlan,
   planSadovodImport,
@@ -46,27 +42,6 @@ function positiveInt(value: string | undefined, name: string): number | undefine
   const number = Number(value);
   if (!Number.isInteger(number) || number < 1) fail(`--${name}: ожидается целое число ≥ 1`);
   return number;
-}
-
-/** Фото из папки импорта; путь из книги не выходит за её пределы. */
-function folderPhotos(root: string): ImportPhotos {
-  const full = (path: string): string => {
-    const target = resolve(root, path);
-    if (!target.startsWith(root + sep)) throw new Error(`путь вне папки импорта: ${path}`);
-    return target;
-  };
-  return {
-    async size(path) {
-      try {
-        const info = await stat(full(path));
-        return info.isFile() ? info.size : null;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw error;
-      }
-    },
-    read: (path) => readFile(full(path)),
-  };
 }
 
 async function workbookPath(dir: string, file: string | undefined): Promise<string> {
