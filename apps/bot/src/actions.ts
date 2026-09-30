@@ -82,8 +82,11 @@ export interface BotActions {
   reply(profile: BotUserProfile, reply: BotReply): Promise<void>;
   /** «Оплата РФ картой» под B4 (§7.2): B5 (через worker), B4a или B2. */
   payCard(profile: BotUserProfile): Promise<PayOutcome>;
-  /** «🔁 Обновить ссылку» под B5 (§8.3 п. 4): новый платёж вместо прежнего. */
-  payRefresh(profile: BotUserProfile, paymentId: string): Promise<PayOutcome>;
+  /**
+   * «🔁 Обновить ссылку» под B5 (§8.3 п. 4): новый платёж вместо прежнего. `messageId` — само
+   * сообщение B5: новая ссылка встанет в него (решение заказчика 30.09.2026).
+   */
+  payRefresh(profile: BotUserProfile, paymentId: string, messageId?: string): Promise<PayOutcome>;
   /** `pre_checkout_query` Stars: ответ не позже 10 с, без очереди (§8.4 п. 2). */
   preCheckout(query: StarsPreCheckout): Promise<PreCheckoutAnswer>;
   /** Оплата, возврат, состояние подписки Stars — в `webhook_events` и задачу worker. */
@@ -175,9 +178,10 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
   /**
    * Строка платежа (`creating`, §8.3 п. 2) и задача worker — одной транзакцией: worker создаст
    * платёж ЮKassa с ключом строки и пришлёт B5. С `supersedes` — прежний платёж получает
-   * `superseded_by` (цепочка для дублей, §8.3 п. 8).
+   * `superseded_by` (цепочка для дублей, §8.3 п. 8); с `editMessageId` B5 правится, а не
+   * приходит заново.
    */
-  const queueLink = async (userId: string, supersedes?: string) => {
+  const queueLink = async (userId: string, supersedes?: string, editMessageId?: string) => {
     await db.transaction().execute(async (trx) => {
       const plan = await trx
         .selectFrom('plans')
@@ -207,7 +211,11 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
       }
       await boss.send(
         JOB_QUEUES.yookassaCreateLink,
-        { payment_id: row.id, ...(supersedes === undefined ? {} : { supersedes }) },
+        {
+          payment_id: row.id,
+          ...(supersedes === undefined ? {} : { supersedes }),
+          ...(editMessageId === undefined ? {} : { edit_message_id: editMessageId }),
+        },
         { db: kyselyJobExecutor(trx) },
       );
     });
@@ -329,7 +337,7 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
       });
     },
 
-    async payRefresh(profile, paymentId) {
+    async payRefresh(profile, paymentId, messageId) {
       const now = deps.now();
       const user = await upsertBotUser(db, profile, { now, started: false });
       if (await payCooldown(user.userId)) return 'busy';
@@ -350,7 +358,7 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
         await enqueueReply(user.userId, 'b2');
         return 'b2';
       }
-      await queueLink(user.userId, previous?.id);
+      await queueLink(user.userId, previous?.id, messageId);
       return 'link';
     },
 

@@ -379,7 +379,12 @@ export async function startFakeBotApi(token = BOT_TOKEN, port = 0): Promise<Fake
 
 export interface RecordingActions extends BotActions {
   readonly starts: BotUserProfile[];
-  readonly payments: { readonly profile: BotUserProfile; readonly refresh: string | null }[];
+  readonly payments: {
+    readonly profile: BotUserProfile;
+    readonly refresh: string | null;
+    /** «Обновить ссылку»: сообщение B5, в которое встанет новая ссылка. */
+    readonly messageId?: string | undefined;
+  }[];
   readonly preCheckouts: StarsPreCheckout[];
   readonly starsUpdates: StarsUpdate[];
   /** Что ответит pre_checkout. */
@@ -428,8 +433,8 @@ export function recordingActions(): RecordingActions {
       actions.payments.push({ profile, refresh: null });
       return actions.payOutcome;
     },
-    async payRefresh(profile, paymentId) {
-      actions.payments.push({ profile, refresh: paymentId });
+    async payRefresh(profile, paymentId, messageId) {
+      actions.payments.push({ profile, refresh: paymentId, messageId });
       return actions.payOutcome;
     },
     async preCheckout(query) {

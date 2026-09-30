@@ -16,6 +16,7 @@ export {
 } from './identity.ts';
 export type {
   ChannelRights,
+  EditResult,
   InlineButton,
   InlineKeyboard,
   MediaSource,

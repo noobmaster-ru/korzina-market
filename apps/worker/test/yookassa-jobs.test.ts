@@ -149,6 +149,35 @@ describe('yookassa.create_link — ссылка в боте (B5)', () => {
     ]);
   });
 
+  it('«Обновить ссылку»: прежняя не оплачена — новый платёж, B5 правкой того же сообщения', async () => {
+    const user = await createTestUser(testDb.db);
+    const old = await paymentRow(user.userId);
+    const oldRemote = await remoteFor(old);
+    await testDb.db
+      .updateTable('payments')
+      .set({ status: 'pending', provider_payment_id: oldRemote.id })
+      .where('id', '=', old)
+      .execute();
+    const fresh = await paymentRow(user.userId);
+    expect(
+      await runCreateLink(ctx(), { payment_id: fresh, supersedes: old, edit_message_id: '731' }),
+    ).toEqual({ status: 'sent', paymentId: fresh });
+    const row = await payment(fresh);
+    expect(sent).toEqual([
+      {
+        name: JOB_QUEUES.outboxDispatch,
+        data: {
+          user_id: user.userId,
+          kind: 'b5',
+          priority: 'reply',
+          pay_url: row.confirmation_url,
+          payment_id: fresh,
+          edit_message_id: '731',
+        },
+      },
+    ]);
+  });
+
   it('«Обновить ссылку», а прежняя уже оплачена — оплата применяется (B6), новой ссылки нет', async () => {
     const user = await createTestUser(testDb.db);
     const old = await paymentRow(user.userId);

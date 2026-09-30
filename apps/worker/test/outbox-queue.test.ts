@@ -98,7 +98,7 @@ describe('outbox.dispatch через pg-boss', () => {
     const toA = sends.filter((send) => send.chatId === a.chatId);
     expect(toA.map((send) => send.text.slice(0, 20))).toEqual([
       'Информация: Статус п',
-      'Возникли вопросы?\nПо',
+      'Если у тебя возникли',
       '<b>Документы ТЕМЫ</b',
     ]);
     for (let i = 1; i < toA.length; i += 1) {
@@ -173,7 +173,7 @@ describe('outbox.dispatch: одна выборка, пачкой', () => {
       const toA = localSends.filter((send) => send.chatId === a.chatId);
       expect(toA.map((send) => send.text.slice(0, 20))).toEqual([
         'Информация: Статус п',
-        'Возникли вопросы?\nПо',
+        'Если у тебя возникли',
         '<b>Документы ТЕМЫ</b',
       ]);
       for (let i = 1; i < toA.length; i += 1) {

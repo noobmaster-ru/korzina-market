@@ -103,17 +103,22 @@ describe('сценарии (§7.2): бот меняет данные и став
     const { bot, calls } = offlineBot(actions);
     const paymentId = '0192f000-0000-7000-8000-00000000abcd';
     await bot.handleUpdate(callbackUpdate('pay_card'));
-    await bot.handleUpdate(callbackUpdate(`pay_refresh:${paymentId}`));
+    const refresh = callbackUpdate(`pay_refresh:${paymentId}`);
+    await bot.handleUpdate(refresh);
     await bot.handleUpdate(callbackUpdate('pay_refresh:не-id'));
     actions.payOutcome = 'disabled';
     await bot.handleUpdate(callbackUpdate('pay_card'));
     actions.payOutcome = 'busy';
-    await bot.handleUpdate(callbackUpdate(`pay_refresh:${paymentId}`));
+    const busy = callbackUpdate(`pay_refresh:${paymentId}`);
+    await bot.handleUpdate(busy);
+    // «Обновить ссылку» передаёт само сообщение B5: новая ссылка встанет в него (этап 6).
+    const messageIdOf = (update: typeof refresh) =>
+      String(update.callback_query?.message?.message_id);
     expect(actions.payments).toEqual([
       { profile: PROFILE_42, refresh: null },
-      { profile: PROFILE_42, refresh: paymentId },
+      { profile: PROFILE_42, refresh: paymentId, messageId: messageIdOf(refresh) },
       { profile: PROFILE_42, refresh: null },
-      { profile: PROFILE_42, refresh: paymentId },
+      { profile: PROFILE_42, refresh: paymentId, messageId: messageIdOf(busy) },
     ]);
     expect(calls.map((call) => [call.method, call.payload.text ?? null])).toEqual([
       ['answerCallbackQuery', null],

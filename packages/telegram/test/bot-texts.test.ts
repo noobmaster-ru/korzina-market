@@ -72,6 +72,38 @@ describe('реестр текстов бота', () => {
     expect(botTextSpec('b6.no_link').banner).toBe('b6');
   });
 
+  it('этап 6: B2 после отмены автопродления — 9465, «Тех поддержка» — 9466, B5 — 9467 со сроком «в течение часа»', () => {
+    expect(BOT_TEXTS['b2.paid_no_renew'].default).toBe(
+      [
+        'Информация: Статус подписки: ✅ <b>Подписка активна</b>',
+        'Дней до окончания подписки: <b>{DAYS}</b>',
+        'Дата следующего списания: <b>---</b> UTC',
+        'Автопродление подписки: ❌ <b>Выключено</b>',
+      ].join('\n'),
+    );
+    expect(BOT_TEXTS.support.default).toBe(
+      'Если у тебя возникли сложности или вопросы, свяжись с нами: {SUPPORT}',
+    );
+    const b5 = BOT_TEXTS.b5.default;
+    expect(b5.startsWith('🔗 Ссылка для оплаты доступна ниже 🇷🇺 👇\n{PAY_URL}\n\n')).toBe(true);
+    // Платёж ЮKassa ждёт оплаты час, а не 10 минут, как пишет конкурент (решение 30.09.2026).
+    expect(b5).toContain('Данная ссылка действительна в течение часа.');
+    expect(b5).not.toContain('10 минут');
+    expect(b5).toContain(
+      'с условиями договора <a href="{OFFER_URL}">оферты</a> и <a href="{PRIVACY_URL}">политикой ОПД.</a>',
+    );
+    expect(b5).toContain('будет списана сумма в размере {AMOUNT} для продления доступа');
+    expect(b5).toMatch(/^<blockquote expandable>.*<\/blockquote>$/m);
+    expect(
+      renderBotText('b5', b5, {
+        PAY_URL: 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=1',
+        OFFER_URL: 'https://tema.example.ru/offer',
+        PRIVACY_URL: 'https://tema.example.ru/privacy',
+        AMOUNT: '499 руб.',
+      }),
+    ).toContain('в размере 499 руб. для продления');
+  });
+
   it('isBotTextKey: только ключи реестра', () => {
     expect(isBotTextKey('b1')).toBe(true);
     expect(isBotTextKey('button.profile')).toBe(true);

@@ -424,7 +424,7 @@ describe('кнопки оплаты картой (§7.2, §8.3 п. 3–4; эта
     expect(await linkJobs(userId)).toEqual([]);
   });
 
-  it('«Обновить ссылку»: новая строка, прежняя — в цепочке (superseded_by); прежняя оплачена — B2', async () => {
+  it('«Обновить ссылку»: новая строка, прежняя — в цепочке (superseded_by), ссылка — в то же сообщение; прежняя оплачена — B2', async () => {
     const { externalId, userId } = await newUser();
     await setCardInBot(true);
     await fillCheckoutData(userId);
@@ -435,7 +435,7 @@ describe('кнопки оплаты картой (§7.2, §8.3 п. 3–4; эта
       .where('user_id', '=', userId)
       .execute();
     await releaseCooldown(userId);
-    expect(await actions.payRefresh(profile(externalId), first?.id ?? '')).toBe('link');
+    expect(await actions.payRefresh(profile(externalId), first?.id ?? '', '731')).toBe('link');
     const rows = await testDb.db
       .selectFrom('payments')
       .select(['id', 'superseded_by'])
@@ -445,9 +445,11 @@ describe('кнопки оплаты картой (§7.2, §8.3 п. 3–4; эта
       .execute();
     const second = rows.find((row) => row.id !== first?.id);
     expect(rows.find((row) => row.id === first?.id)?.superseded_by).toBe(second?.id);
+    // B5 с новой ссылкой worker поставит правкой сообщения 731 (решение 30.09.2026).
     expect(await linkJobs(userId)).toContainEqual({
       payment_id: second?.id,
       supersedes: first?.id,
+      edit_message_id: '731',
     });
 
     await testDb.db

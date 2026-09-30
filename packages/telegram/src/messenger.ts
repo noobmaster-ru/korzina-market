@@ -1,4 +1,5 @@
 import type {
+  EditResult,
   ExternalId,
   InlineButton,
   InlineKeyboard,
@@ -98,11 +99,68 @@ export async function sendTelegramMessage(
   }
 }
 
+/**
+ * 400 при правке: сообщения нет (удалено), его нельзя править (не наше, служебное) или id
+ * неверный. Повторять бессмысленно — вместо правки шлём новое сообщение.
+ */
+function isNotEditable(error: GrammyError): boolean {
+  return (
+    error.error_code === 400 &&
+    /message to edit not found|message can't be edited|MESSAGE_ID_INVALID|there is no text in the message to edit/i.test(
+      error.description,
+    )
+  );
+}
+
+/**
+ * Правка текстового сообщения бота: текст, HTML и клавиатура (превью ссылок выключено, как у
+ * отправки). Свои сообщения бот правит без срока (48 часов — только у удаления и чужих бизнес-
+ * сообщений). «message is not modified» — текст и так такой: считаем успехом.
+ */
+export async function editTelegramMessage(
+  api: Api,
+  chatId: ExternalId,
+  messageId: string,
+  message: Omit<OutgoingMessage, 'photo'>,
+): Promise<EditResult> {
+  try {
+    await api.editMessageText(chatId, Number(messageId), message.html, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      ...(message.keyboard === undefined
+        ? {}
+        : { reply_markup: toInlineKeyboardMarkup(message.keyboard) }),
+    });
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof GrammyError) {
+      if (/message is not modified/i.test(error.description)) return { ok: true };
+      if (isNotEditable(error)) {
+        return { ok: false, reason: 'not_editable', description: error.description };
+      }
+      if (isBlocked(error)) return { ok: false, reason: 'blocked' };
+      if (isUnavailable(error)) {
+        return { ok: false, reason: 'unavailable', description: error.description };
+      }
+      if (error.error_code === 429) {
+        return {
+          ok: false,
+          reason: 'rate_limited',
+          retryAfterS: error.parameters.retry_after ?? 1,
+        };
+      }
+    }
+    throw error;
+  }
+}
+
 /** `MessengerBot` поверх `Api` grammY: сообщения (§7.2, §7.3) и закрытый канал (§7.4). */
 export function telegramMessenger(api: Api): MessengerBot {
   return {
     platform: 'telegram',
     sendMessage: (chatId, message) => sendTelegramMessage(api, chatId, message),
+    editMessage: (chatId, messageId, message) =>
+      editTelegramMessage(api, chatId, messageId, message),
     createInvite: (chatId, options) => createTelegramInvite(api, chatId, options),
     revokeInvite: (chatId, inviteLink) => revokeTelegramInvite(api, chatId, inviteLink),
     isChatMember: (chatId, userId) => isTelegramChatMember(api, chatId, userId),

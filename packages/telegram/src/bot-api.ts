@@ -4,7 +4,12 @@
 // не тянет. Пользуются им apps/bot, apps/worker и apps/api — ссылка на счёт Stars для шторки
 // оплаты (этап 5.4).
 export { isMemberStatus } from './channel.ts';
-export { sendTelegramMessage, telegramMessenger, toInlineKeyboardMarkup } from './messenger.ts';
+export {
+  editTelegramMessage,
+  sendTelegramMessage,
+  telegramMessenger,
+  toInlineKeyboardMarkup,
+} from './messenger.ts';
 export { createRetryTransformer } from './retry.ts';
 export {
   createStarsInvoiceLink,

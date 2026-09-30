@@ -64,13 +64,22 @@ export function formatDayMonthUtc(date: Date): string {
   return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}`;
 }
 
+/** Сумма в рублях: «1 490», копейки — только если они есть («499,50»); разряды — NBSP. */
+function formatRubles(amountKopecks: number): string {
+  const rubles = Math.floor(amountKopecks / KOPECKS_PER_RUB);
+  const kopecks = amountKopecks % KOPECKS_PER_RUB;
+  const whole = String(rubles).replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0xa0));
+  return kopecks === 0 ? whole : `${whole},${pad(kopecks)}`;
+}
+
 /** Цена тарифа: «499 ₽/мес», копейки — только если они есть («499,50 ₽/мес»). */
 export function formatPlanPrice(priceKopecks: number, periodLabel: string): string {
-  const rubles = Math.floor(priceKopecks / KOPECKS_PER_RUB);
-  const kopecks = priceKopecks % KOPECKS_PER_RUB;
-  const whole = String(rubles).replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0xa0));
-  const amount = kopecks === 0 ? whole : `${whole},${pad(kopecks)}`;
-  return `${amount} ₽${periodLabel}`;
+  return `${formatRubles(priceKopecks)} ₽${periodLabel}`;
+}
+
+/** Сумма платежа в B5: «499 руб.» — как у конкурента «590.0 руб.» [9467], без «.0». */
+export function formatPaymentAmount(amountKopecks: number): string {
+  return `${formatRubles(amountKopecks)} руб.`;
 }
 
 async function supportVars(db: Database): Promise<Pick<BotTextVars, 'SUPPORT'>> {
@@ -210,14 +219,24 @@ export async function renderOutboxMessage(
         { keyboard: checkoutFormKeyboard((key) => ctx.texts.text(key), ctx.miniAppUrl) },
       );
     case 'b5': {
-      // Ссылка на оплату текстом [9289] и «🔁 Обновить ссылку» с этим платежом (§8.3 п. 3–4).
+      // Ссылка на оплату текстом [9467] и «🔁 Обновить ссылку» с этим платежом (§8.3 п. 3–4).
+      // Сумма — этого платежа: с неё же пойдут продления (цена фиксируется, §19 п. 51).
       if (job.pay_url === undefined || job.payment_id === undefined) {
         throw new Error('b5 без ссылки или платежа');
       }
+      const payment = await ctx.db
+        .selectFrom('payments')
+        .select('amount')
+        .where('id', '=', job.payment_id)
+        .executeTakeFirstOrThrow();
       return render(
         ctx,
         'b5',
-        { PAY_URL: job.pay_url, ...(await supportVars(ctx.db)) },
+        {
+          PAY_URL: job.pay_url,
+          AMOUNT: formatPaymentAmount(payment.amount),
+          ...legalVars(ctx.appDomain),
+        },
         { keyboard: refreshLinkKeyboard((key) => ctx.texts.text(key), job.payment_id) },
       );
     }
@@ -261,8 +280,10 @@ export async function renderOutboxMessage(
       return render(ctx, 'invite', { INVITE_URL: job.invite_link });
     }
     case 'support':
+      // Ответ «Тех поддержки» — с клавиатурой 1+2, как у конкурента [9466].
+      return render(ctx, 'support', await supportVars(ctx.db), { keyboard: main });
     case 'paysupport':
-      return render(ctx, job.kind, await supportVars(ctx.db));
+      return render(ctx, 'paysupport', await supportVars(ctx.db));
     case 'terms':
       return render(ctx, 'terms', legalVars(ctx.appDomain));
   }

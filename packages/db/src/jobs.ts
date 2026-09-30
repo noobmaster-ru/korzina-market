@@ -228,6 +228,11 @@ export interface OutboxDispatchJob {
   readonly pay_url?: string;
   readonly payment_id?: string;
   /**
+   * `b5` по «🔁 Обновить ссылку»: id сообщения с прежней ссылкой — его правим, а не шлём новое
+   * (решение заказчика 30.09.2026). Правка не удалась (сообщение удалено) — новое сообщение.
+   */
+  readonly edit_message_id?: string;
+  /**
    * `b8`: автосписание не прошло (§8.3). `retry` — мягкий отказ, следующая попытка
    * `next_charge_at` (ISO); `stopped` — жёсткий отказ или попытки кончились, автопродление
    * выключено.
@@ -318,11 +323,13 @@ export interface ChannelKickJob {
 
 /**
  * `yookassa.create_link`: строка `payments` (`creating`), записанная ботом. С `supersedes` —
- * «🔁 Обновить ссылку»: сначала спросить прежний платёж, вдруг он уже оплачен (§8.3 п. 4).
+ * «🔁 Обновить ссылку»: сначала спросить прежний платёж, вдруг он уже оплачен (§8.3 п. 4);
+ * `edit_message_id` — сообщение B5 с этой кнопкой, новая ссылка встанет в него.
  */
 export interface YookassaCreateLinkJob {
   readonly payment_id: string;
   readonly supersedes?: string;
+  readonly edit_message_id?: string;
 }
 
 /** `billing.refund`: строка `refunds` в статусе `pending`. */

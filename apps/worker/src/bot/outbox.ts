@@ -1,9 +1,10 @@
 import { type Database, NOTIFICATION_KINDS, OUTBOX_KINDS, type OutboxDispatchJob } from '@tema/db';
-import type { MediaSource, OutgoingMessage, SendResult } from '@tema/platform';
+import type { ExternalId, MediaSource, OutgoingMessage, SendResult } from '@tema/platform';
 import type { S3Client } from '@tema/storage/s3';
 import type { BotBannerKey, SendLimiter } from '@tema/telegram';
 import {
   createStarsInvoiceLink,
+  editTelegramMessage,
   STARS_INVOICE_DESCRIPTION,
   sendTelegramMessage,
 } from '@tema/telegram/bot-api';
@@ -28,6 +29,8 @@ import { loadBotTexts } from './texts.ts';
 //   транзакционным. Ждать дольше `maxWaitMs` — исключение, задачу повторит pg-boss.
 // - Кнопка Stars под B4 и B8 — счёт-подписка на получателя (§8.4 п. 1), создаётся при отправке;
 //   Bot API не ответил — кнопка откроет шторку оплаты в Mini App, сообщение не задерживаем.
+// - B5 по «🔁 Обновить ссылку» (`edit_message_id`) — правка того же сообщения (решение заказчика
+//   30.09.2026): свои сообщения бот правит без срока. Сообщения нет (удалено) — новое.
 
 const notificationSchema = z.object({ kind: z.enum(NOTIFICATION_KINDS), ref: z.string().min(1) });
 
@@ -40,6 +43,7 @@ const jobSchema = z.object({
   invite_link: z.url().optional(),
   pay_url: z.url().optional(),
   payment_id: z.uuid().optional(),
+  edit_message_id: z.string().regex(/^\d+$/).optional(),
   b8: z
     .discriminatedUnion('outcome', [
       z.object({ outcome: z.literal('retry'), next_charge_at: z.iso.datetime({ offset: true }) }),
@@ -179,6 +183,29 @@ async function starsInvoiceLink(
   }
 }
 
+/**
+ * Отправка или, с `editMessageId`, правка прежнего сообщения (B5 по «🔁 Обновить ссылку»).
+ * Править нечего (сообщение удалено, id чужой) — шлём новое; остальные исходы — как у отправки.
+ */
+async function deliver(
+  ctx: OutboxContext,
+  chatId: ExternalId,
+  message: OutgoingMessage,
+  editMessageId: string | undefined,
+  log: Logger,
+): Promise<SendResult & { readonly edited?: boolean }> {
+  if (editMessageId !== undefined && message.photo === undefined) {
+    const edited = await editTelegramMessage(ctx.api, chatId, editMessageId, message);
+    if (edited.ok) return { ok: true, messageId: editMessageId, photoFileId: null, edited: true };
+    if (edited.reason !== 'not_editable') return edited;
+    log.info(
+      { description: edited.description, messageId: editMessageId },
+      'outbox: прежнее сообщение не изменить — отправляем новое',
+    );
+  }
+  return sendTelegramMessage(ctx.api, chatId, message);
+}
+
 export async function runOutboxDispatch(
   ctx: OutboxContext,
   data: unknown,
@@ -243,7 +270,7 @@ export async function runOutboxDispatch(
     if (!(await ctx.limiter.acquire(chatId, job.priority, attempt.signal))) {
       throw new SendLimitBusyError('лимит отправки: очередь дольше ожидания, повтор позже');
     }
-    const result: SendResult = await sendTelegramMessage(ctx.api, chatId, message);
+    const result = await deliver(ctx, chatId, message, job.edit_message_id, log);
     if (!result.ok) {
       switch (result.reason) {
         case 'blocked':
@@ -271,7 +298,10 @@ export async function runOutboxDispatch(
       await rememberFileId(ctx.db, banner, result.photoFileId);
     }
     await markNotification(ctx.db, job, { sentAt: ctx.now() });
-    log.info({ text: rendered.text, messageId: result.messageId }, 'outbox: отправлено');
+    log.info(
+      { text: rendered.text, messageId: result.messageId },
+      result.edited === true ? 'outbox: сообщение изменено' : 'outbox: отправлено',
+    );
     return { status: 'sent', messageId: result.messageId };
   } catch (error) {
     if (attempt.lastAttempt) {

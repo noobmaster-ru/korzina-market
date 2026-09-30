@@ -8,7 +8,8 @@ import { type ApplyPaymentOutcome, applyPayment } from './apply-payment.ts';
 // Задачи ЮKassa в worker (PLAN §8.3, §10; этап 5.2):
 // - `yookassa.create_link` — ссылка в боте (B5): бот записал строку `payments` (`creating`),
 //   здесь — платёж ЮKassa с ключом строки и B5. С `supersedes` («🔁 Обновить ссылку», §8.3 п. 4)
-//   сначала спрашиваем прежний платёж: оплачен — передаём в applyPayment (B6), новый не нужен.
+//   сначала спрашиваем прежний платёж: оплачен — передаём в applyPayment (B6), новый не нужен;
+//   иначе новая ссылка встаёт в то же сообщение B5 (`edit_message_id`, решение 30.09.2026).
 // - `yookassa.process_event` — уведомление: GET платежа (источник истины, §8.3 п. 6) и
 //   applyPayment. Возвраты (`refund.*`) — src/billing/refunds.ts.
 // - `yookassa.reconcile_pending` (раз в 2 минуты) и `yookassa.reconcile_daily` (раз в сутки) —
@@ -43,7 +44,11 @@ export const RECONCILE_DAILY_WINDOW_MS = 26 * 60 * 60_000;
 
 // ─── yookassa.create_link ────────────────────────────────────────────────────
 
-const createLinkSchema = z.object({ payment_id: z.uuid(), supersedes: z.uuid().optional() });
+const createLinkSchema = z.object({
+  payment_id: z.uuid(),
+  supersedes: z.uuid().optional(),
+  edit_message_id: z.string().regex(/^\d+$/).optional(),
+});
 
 export type CreateLinkOutcome =
   | { readonly status: 'sent'; readonly paymentId: string }
@@ -64,7 +69,7 @@ export async function runCreateLink(
     ctx.logger.error({ issues: parsed.error.issues }, 'yookassa.create_link: неверные данные');
     return { status: 'failed', reason: 'invalid_job' };
   }
-  const { payment_id: paymentId, supersedes } = parsed.data;
+  const { payment_id: paymentId, supersedes, edit_message_id: editMessageId } = parsed.data;
   const load = () =>
     ctx.db
       .selectFrom('payments')
@@ -173,6 +178,7 @@ export async function runCreateLink(
       priority: 'reply',
       pay_url: payUrl,
       payment_id: paymentId,
+      ...(editMessageId === undefined ? {} : { edit_message_id: editMessageId }),
     }),
   );
   return { status: 'sent', paymentId };

@@ -138,7 +138,14 @@ export function createBot(options: CreateBotOptions): Bot {
       await ctx.answerCallbackQuery();
       return;
     }
-    const outcome = await actions.payRefresh(profileOf(ctx.from), paymentId);
+    // Сообщение с кнопкой — B5 со старой ссылкой: новая встанет в него (решение 30.09.2026).
+    // У старого сообщения Telegram может не прислать текст, но id есть всегда.
+    const messageId = ctx.callbackQuery.message?.message_id;
+    const outcome = await actions.payRefresh(
+      profileOf(ctx.from),
+      paymentId,
+      messageId === undefined ? undefined : String(messageId),
+    );
     await ctx.answerCallbackQuery(payAnswer(outcome));
   });
   // На каждый callback — ответ (§7.2): незнакомая кнопка (старое сообщение) тоже не «висит».

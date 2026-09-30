@@ -74,6 +74,24 @@ async function notification(user: TestUser, kind: Kind, ref: string) {
     .executeTakeFirstOrThrow();
 }
 
+/** Платёж для B5: сумма в копейках идёт в текст («… в размере 499 руб.»). */
+async function b5Payment(user: TestUser, amount: number): Promise<string> {
+  const row = await testDb.db
+    .insertInto('payments')
+    .values({
+      user_id: user.userId,
+      provider: 'yookassa',
+      kind: 'initial',
+      amount,
+      currency: 'RUB',
+      status: 'pending',
+      idempotence_key: `bot-${user.userId}-${amount}`,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return row.id;
+}
+
 const MAIN_KEYBOARD = {
   inline_keyboard: [
     [{ text: '📲 Открыть приложение', web_app: { url: MINIAPP } }],
@@ -219,9 +237,16 @@ describe('виды сообщений', () => {
         'Автопродление подписки: ✅ <b>Включено</b>',
       ].join('\n'),
     );
+    // Автопродление отключено — 9465 1 в 1: даты списания нет («---»).
     const canceled = await subscribe({ auto_renew: false, next_charge_at: null });
-    expect(canceled).toContain('Доступ открыт до: <b>26.10.2026 05:29</b> UTC');
-    expect(canceled).toContain('❌ <b>Выключено</b>');
+    expect(canceled).toBe(
+      [
+        'Информация: Статус подписки: ✅ <b>Подписка активна</b>',
+        'Дней до окончания подписки: <b>26</b>',
+        'Дата следующего списания: <b>---</b> UTC',
+        'Автопродление подписки: ❌ <b>Выключено</b>',
+      ].join('\n'),
+    );
     const pastDue = await subscribe({
       status: 'past_due',
       current_period_end: new Date('2026-09-28T05:29:00Z'),
@@ -343,7 +368,7 @@ describe('виды сообщений', () => {
     expect(bot.calls.at(-1)?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
   });
 
-  it('B4a — форма в шторке оплаты; B5 — ссылка текстом [9289] и «Обновить ссылку» с платежом', async () => {
+  it('B4a — форма в шторке оплаты; B5 — ссылка текстом [9467] и «Обновить ссылку» с платежом', async () => {
     const user = await createTestUser(testDb.db);
     await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4a', priority: 'reply' }, first);
     expect(String(bot.calls[0]?.payload.text)).toContain('<b>Заполните данные для чека</b>');
@@ -359,7 +384,7 @@ describe('виды сообщений', () => {
     });
 
     const payUrl = 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=2e5f-abc';
-    const paymentId = '0192f000-0000-7000-8000-0000000000b5';
+    const paymentId = await b5Payment(user, 149_050);
     await runOutboxDispatch(
       ctx(),
       {
@@ -371,12 +396,13 @@ describe('виды сообщений', () => {
       },
       first,
     );
+    expect(bot.calls[1]?.method).toBe('sendMessage');
     expect(bot.calls[1]?.payload.text).toBe(
       [
         '🔗 Ссылка для оплаты доступна ниже 🇷🇺 👇',
         payUrl,
         '',
-        '<blockquote expandable>Данная ссылка действительна в течение 10 минут. Ваш доступ к базе придет в бот после оплаты. Доступ приходит сразу, в случае задержки напишите в поддержку @noobmaster_rus</blockquote>',
+        '<blockquote expandable>Данная ссылка действительна в течение часа. Ваш доступ к базе придет в бот после оплаты. Доступ приходит сразу, в случаях большой нагрузки в течение суток. Переходя по ссылке, ты соглашаешься с условиями договора <a href="https://tema.example.ru/offer">оферты</a> и <a href="https://tema.example.ru/privacy">политикой ОПД.</a> После оплаты я пришлю тебе персональное приглашение в закрытый чат. Оплачивая вы соглашаетесь на ежемесячную подписку. Через 30 дней с вашего счета будет списана сумма в размере 1\u00a0490,50 руб. для продления доступа к базе на следующий месяц. Подписку можно отменить в любой момент.</blockquote>',
       ].join('\n'),
     );
     expect(bot.calls[1]?.payload.reply_markup).toEqual({
@@ -384,6 +410,89 @@ describe('виды сообщений', () => {
         [{ text: '🔁 Обновить ссылку', callback_data: `pay_refresh:${paymentId}` }],
       ],
     });
+  });
+
+  it('«Обновить ссылку» (этап 6): новая ссылка — правкой того же сообщения; сообщения нет — новым', async () => {
+    const user = await createTestUser(testDb.db);
+    const paymentId = await b5Payment(user, 49_900);
+    const job = {
+      user_id: user.userId,
+      kind: 'b5',
+      priority: 'reply',
+      pay_url: 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=new',
+      payment_id: paymentId,
+      edit_message_id: '731',
+    };
+    expect(await runOutboxDispatch(ctx(), job, first)).toEqual({
+      status: 'sent',
+      messageId: '731',
+    });
+    expect(bot.calls).toHaveLength(1);
+    expect(bot.calls[0]).toMatchObject({
+      method: 'editMessageText',
+      payload: {
+        chat_id: user.chatId,
+        message_id: 731,
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔁 Обновить ссылку', callback_data: `pay_refresh:${paymentId}` }],
+          ],
+        },
+      },
+    });
+    expect(String(bot.calls[0]?.payload.text)).toContain('orderId=new');
+    expect(String(bot.calls[0]?.payload.text)).toContain('в размере 499 руб. для продления');
+
+    // Тот же текст (повтор задачи после правки) — «not modified»: успех, нового сообщения нет.
+    bot.respond(() => ({
+      error: {
+        error_code: 400,
+        description:
+          'Bad Request: message is not modified: specified new message content and reply markup are exactly the same',
+      },
+    }));
+    expect(await runOutboxDispatch(ctx(), job, first)).toMatchObject({ status: 'sent' });
+    expect(bot.calls.map((call) => call.method)).toEqual(['editMessageText', 'editMessageText']);
+
+    // Сообщение удалено — правка невозможна, ссылка приходит новым сообщением.
+    bot.respond((call) =>
+      call.method === 'editMessageText'
+        ? { error: { error_code: 400, description: 'Bad Request: message to edit not found' } }
+        : defaultResult(call),
+    );
+    const resent = await runOutboxDispatch(ctx(), job, first);
+    expect(resent).toMatchObject({ status: 'sent' });
+    expect(resent).not.toEqual({ status: 'sent', messageId: '731' });
+    expect(bot.calls.slice(2).map((call) => call.method)).toEqual([
+      'editMessageText',
+      'sendMessage',
+    ]);
+    expect(String(bot.calls.at(-1)?.payload.text)).toContain('orderId=new');
+
+    // Бот заблокирован — как у отправки: отметка, без нового сообщения.
+    bot.respond(() => ({
+      error: { error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+    }));
+    expect(await runOutboxDispatch(ctx(), job, first)).toEqual({
+      status: 'skipped',
+      reason: 'blocked',
+    });
+    expect(bot.calls.at(-1)?.method).toBe('editMessageText');
+  });
+
+  it('«Тех поддержка» — ответ 9466 с клавиатурой 1+2', async () => {
+    const user = await createTestUser(testDb.db);
+    await runOutboxDispatch(
+      ctx(),
+      { user_id: user.userId, kind: 'support', priority: 'reply' },
+      first,
+    );
+    expect(bot.calls[0]?.payload.text).toBe(
+      'Если у тебя возникли сложности или вопросы, свяжись с нами: @noobmaster_rus',
+    );
+    expect(bot.calls[0]?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
   });
 
   it('правка текста в админке действует с ближайшего сообщения; пустая поддержка — заглушка', async () => {
@@ -399,7 +508,7 @@ describe('виды сообщений', () => {
       first,
     );
     expect(bot.calls[0]?.payload.text).toBe('Пишите: скоро появится');
-    expect(bot.calls[0]?.payload.reply_markup).toBeUndefined();
+    expect(bot.calls[0]?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
   });
 
   it('ссылка в канал и /terms', async () => {

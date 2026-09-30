@@ -43,6 +43,16 @@ export type SendResult =
   /** 429 после авто-повторов: отложить на `retryAfterS` (§7.3). */
   | { readonly ok: false; readonly reason: 'rate_limited'; readonly retryAfterS: number };
 
+/**
+ * Правка своего сообщения (текст и клавиатура): «🔁 Обновить ссылку» меняет ссылку в том же B5
+ * (решение заказчика 30.09.2026). Свои сообщения бот правит без срока; не вышло (сообщение
+ * удалено, нет прав) — `not_editable`, тогда шлём новое.
+ */
+export type EditResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'not_editable'; readonly description: string }
+  | Extract<SendResult, { readonly ok: false }>;
+
 /** Права бота в закрытом канале (§7.4): без них не выдать ссылку и не удалить участника. */
 export interface ChannelRights {
   /** Бот — администратор (или владелец) канала; иначе права ниже — `false`. */
@@ -64,6 +74,13 @@ export interface MessengerBot {
   readonly platform: Platform;
 
   sendMessage(chatId: ExternalId, message: OutgoingMessage): Promise<SendResult>;
+
+  /** Правка текстового сообщения бота: новый текст и клавиатура (фото не меняется). */
+  editMessage(
+    chatId: ExternalId,
+    messageId: string,
+    message: Omit<OutgoingMessage, 'photo'>,
+  ): Promise<EditResult>;
 
   /**
    * Одноразовая ссылка: `member_limit=1`, без `expire_date` (§7.4). `name` видит только
