@@ -168,37 +168,35 @@ describe('src/theme.css', () => {
   });
 
   it('стили текста: размер, вес, lh, трекинг, регистр, зачёркивание', () => {
-    // Размер, вес и трекинг — через переменные калибровки рендера стенда с фолбэком на токен.
     expect(themeCss).toContain(
       [
         '@utility type-label-caps {',
-        '  font-size: var(--type-label-caps-size, 12px);',
-        '  font-weight: var(--type-label-caps-weight, 800);',
+        '  font-size: 12px;',
+        '  font-weight: 800;',
         '  line-height: 1;',
-        '  letter-spacing: var(--type-label-caps-tracking, 0.15px);',
+        '  letter-spacing: 0.15px;',
         '  text-transform: uppercase;',
         '}',
       ].join('\n'),
     );
+    // Трекинг без значения — явный `normal`: иначе вложенный стиль унаследовал бы трекинг родителя.
     expect(themeCss).toContain(
       [
         '@utility type-title-xl {',
-        '  font-size: var(--type-title-xl-size, 23px);',
-        '  font-weight: var(--type-title-xl-weight, 900);',
+        '  font-size: 23px;',
+        '  font-weight: 900;',
         '  line-height: 24px;',
-        '  letter-spacing: var(--type-title-xl-tracking, normal);',
+        '  letter-spacing: normal;',
         '}',
       ].join('\n'),
     );
-    expect(themeCss).toContain(
-      '@utility type-list-lg-accent {\n  font-weight: var(--type-list-lg-accent-weight, 800);\n}',
-    );
+    expect(themeCss).toContain('@utility type-list-lg-accent {\n  font-weight: 800;\n}');
     expect(themeCss).toContain('  text-decoration-thickness: 2px;');
   });
 
-  it('калибровка рендера стенда в theme.css не задаётся — только читается', () => {
-    // Значения `--type-*` задаёт packages/ui/src/styles.css; в теме — ни одного объявления.
-    expect(themeCss).not.toMatch(/^\s*--type-[\w-]+\s*:/m);
+  it('калибровки рендера стенда в theme.css нет', () => {
+    // Её задаёт packages/ui/src/styles.css правилами по классу; тема — только значения токенов.
+    expect(themeCss).not.toContain('--type-');
     expect(themeCss).not.toContain('data-render-calibration');
   });
 

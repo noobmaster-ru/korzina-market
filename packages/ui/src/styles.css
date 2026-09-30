@@ -17,8 +17,9 @@
  * Правила:
  * - калибровка — по стилю типографики (разница рендера зависит от кегля и веса), не по
  *   компоненту; компоненту понадобилась своя поправка — стиль выбран неверно;
- * - утилита `type-<стиль>` читает `--type-<стиль>-size | -weight | -tracking` (у `list-lg` ещё
- *   `-accent-weight`) с фолбэком на значение токена (генератор — packages/ui-tokens);
+ * - утилита `type-<стиль>` несёт значения токена (генератор — packages/ui-tokens), поправка —
+ *   правило по тому же классу под атрибутом калибровки: правила вне слоёв Tailwind и перекрывают
+ *   `@layer utilities`; у `list-lg` акцент (`type-list-lg-accent`) — после основного;
  * - значения — подбор по ширине и заливке глифов в Chrome против эталона (замеры — в JSDoc
  *   packages/ui-tokens/src/typography.ts);
  * - атрибут ставит .storybook/preview.tsx на <html> (шторки Base UI рендерятся порталом в body)
@@ -27,49 +28,131 @@
  */
 [data-render-calibration="chrome-mac"] {
   /* Вес: эталон плотнее при той же ширине штриха по cap (заливка глифов в полосе cap). */
-  --type-title-md-weight: 980;
-  --type-body-weight: 590;
-  --type-subscribe-title-weight: 1000;
-  --type-subscribe-text-weight: 860;
-  --type-section-title-weight: 1000;
-  --type-tile-weight: 850;
-  --type-list-lg-weight: 600;
-  --type-list-lg-accent-weight: 880;
-  --type-display-weight: 900;
-  --type-overline-weight: 900;
-  --type-label-caps-weight: 900;
-  --type-contact-value-weight: 900;
-  --type-filter-sub-weight: 900;
-  --type-sheet-subtitle-weight: 900;
-  --type-cta-weight: 900;
+  .type-title-md {
+    font-weight: 980;
+  }
+  .type-body {
+    font-weight: 590;
+  }
+  .type-subscribe-title {
+    font-weight: 1000;
+  }
+  .type-subscribe-text {
+    font-weight: 860;
+  }
+  .type-section-title {
+    font-weight: 1000;
+  }
+  .type-tile {
+    font-weight: 850;
+  }
+  .type-list-lg {
+    font-weight: 600;
+  }
+  .type-list-lg-accent {
+    font-weight: 880;
+  }
+  .type-display {
+    font-weight: 900;
+  }
+  .type-overline {
+    font-weight: 900;
+  }
+  .type-label-caps {
+    font-weight: 900;
+  }
+  .type-contact-value {
+    font-weight: 900;
+  }
+  .type-filter-sub {
+    font-weight: 900;
+  }
+  .type-sheet-subtitle {
+    font-weight: 900;
+  }
+  .type-cta {
+    font-weight: 900;
+  }
 
   /* Кегль: эталон шире, а высота cap — как у кегля §12.3. */
-  --type-input-size: 18.33px;
-  --type-page-subtitle-size: 14.17px;
-  --type-contact-value-size: 16.5px;
-  --type-filter-sub-size: 13.33px;
-  --type-supplier-name-size: 17.33px;
-  --type-supplier-desc-size: 14.33px;
-  --type-supplier-page-desc-size: 16.33px;
-  --type-radio-label-size: 17.33px;
-  --type-sheet-subtitle-body-size: 16.33px;
+  .type-input {
+    font-size: 18.33px;
+  }
+  .type-page-subtitle {
+    font-size: 14.17px;
+  }
+  .type-contact-value {
+    font-size: 16.5px;
+  }
+  .type-filter-sub {
+    font-size: 13.33px;
+  }
+  .type-supplier-name {
+    font-size: 17.33px;
+  }
+  .type-supplier-desc {
+    font-size: 14.33px;
+  }
+  .type-supplier-page-desc {
+    font-size: 16.33px;
+  }
+  .type-radio-label {
+    font-size: 17.33px;
+  }
+  .type-sheet-subtitle-body {
+    font-size: 16.33px;
+  }
 
   /* Трекинг: глифы эталона уезжают равномерно, на долю px на знак. */
-  --type-display-tracking: 0.13px;
-  --type-title-xl-tracking: 0.37px;
-  --type-overline-tracking: 0.45px;
-  --type-price-lg-tracking: 0.25px;
-  --type-price-tracking: 0.17px;
-  --type-product-name-tracking: 0.33px;
-  --type-row-title-tracking: 0.2px;
-  --type-card-title-sm-tracking: 0.18px;
-  --type-button-2l-tracking: 0.3px;
-  --type-supplier-block-name-tracking: 0.27px;
-  --type-faq-q-tracking: 0.2px;
-  --type-filter-chip-label-tracking: 0.12px;
-  --type-micro-tracking: 0.25px;
-  --type-micro-caps-tracking: 0.5px;
-  --type-chip-sm-tracking: 0.25px;
-  --type-status-tracking: 0.25px;
-  --type-confirm-text-tracking: 0.11px;
+  .type-display {
+    letter-spacing: 0.13px;
+  }
+  .type-title-xl {
+    letter-spacing: 0.37px;
+  }
+  .type-overline {
+    letter-spacing: 0.45px;
+  }
+  .type-price-lg {
+    letter-spacing: 0.25px;
+  }
+  .type-price {
+    letter-spacing: 0.17px;
+  }
+  .type-product-name {
+    letter-spacing: 0.33px;
+  }
+  .type-row-title {
+    letter-spacing: 0.2px;
+  }
+  .type-card-title-sm {
+    letter-spacing: 0.18px;
+  }
+  .type-button-2l {
+    letter-spacing: 0.3px;
+  }
+  .type-supplier-block-name {
+    letter-spacing: 0.27px;
+  }
+  .type-faq-q {
+    letter-spacing: 0.2px;
+  }
+  .type-filter-chip-label {
+    letter-spacing: 0.12px;
+  }
+  .type-micro {
+    letter-spacing: 0.25px;
+  }
+  .type-micro-caps {
+    letter-spacing: 0.5px;
+  }
+  .type-chip-sm {
+    letter-spacing: 0.25px;
+  }
+  .type-status {
+    letter-spacing: 0.25px;
+  }
+  .type-confirm-text {
+    letter-spacing: 0.11px;
+  }
 }

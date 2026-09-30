@@ -16,7 +16,7 @@ import {
 } from '../visual/harness/shared.ts';
 
 /**
- * Калибровка рендера Chrome на macOS ↔ WebKit на iOS (PLAN §12.3): переменные `--type-*` задаёт
+ * Калибровка рендера Chrome на macOS ↔ WebKit на iOS (PLAN §12.3): поправки утилит `type-*` задаёт
  * src/styles.css под `[data-render-calibration="chrome-mac"]`. Атрибут — на <html> (шторки Base UI
  * рендерятся порталом в body, вне кадра) и на кадре. `off` — продукт как есть: так снимаем
  * истории в WebKit и смотрим стенд без компенсации (тулбар «Калибровка рендера»,

@@ -552,512 +552,512 @@
   @apply inset-shadow-bevel;
 }
 
-/* §12.3: стили текста (цвет — отдельно, text-*); var(--type-*) — калибровка рендера стенда */
+/* §12.3: стили текста (цвет — отдельно, text-*); калибровка рендера — только на стенде */
 
 @utility type-display {
-  font-size: var(--type-display-size, 32px);
-  font-weight: var(--type-display-weight, 800);
+  font-size: 32px;
+  font-weight: 800;
   line-height: 1.1;
-  letter-spacing: var(--type-display-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-title-xl {
-  font-size: var(--type-title-xl-size, 23px);
-  font-weight: var(--type-title-xl-weight, 900);
+  font-size: 23px;
+  font-weight: 900;
   line-height: 24px;
-  letter-spacing: var(--type-title-xl-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-title-lg {
-  font-size: var(--type-title-lg-size, 22.5px);
-  font-weight: var(--type-title-lg-weight, 900);
+  font-size: 22.5px;
+  font-weight: 900;
   line-height: 1.15;
-  letter-spacing: var(--type-title-lg-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-list-lg {
-  font-size: var(--type-list-lg-size, 22.5px);
-  font-weight: var(--type-list-lg-weight, 500);
+  font-size: 22.5px;
+  font-weight: 500;
   line-height: 25px;
-  letter-spacing: var(--type-list-lg-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-list-lg-accent {
-  font-weight: var(--type-list-lg-accent-weight, 800);
+  font-weight: 800;
 }
 
 @utility type-title-md {
-  font-size: var(--type-title-md-size, 20px);
-  font-weight: var(--type-title-md-weight, 900);
+  font-size: 20px;
+  font-weight: 900;
   line-height: 1.1;
-  letter-spacing: var(--type-title-md-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-title-sm {
-  font-size: var(--type-title-sm-size, 18.5px);
-  font-weight: var(--type-title-sm-weight, 900);
+  font-size: 18.5px;
+  font-weight: 900;
   line-height: 1.15;
-  letter-spacing: var(--type-title-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-contact-title {
-  font-size: var(--type-contact-title-size, 17.5px);
-  font-weight: var(--type-contact-title-weight, 900);
+  font-size: 17.5px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-contact-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-price-lg {
-  font-size: var(--type-price-lg-size, 30px);
-  font-weight: var(--type-price-lg-weight, 900);
+  font-size: 30px;
+  font-weight: 900;
   line-height: 31px;
-  letter-spacing: var(--type-price-lg-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-price {
-  font-size: var(--type-price-size, 24px);
-  font-weight: var(--type-price-weight, 900);
+  font-size: 24px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-price-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-input {
-  font-size: var(--type-input-size, 18px);
-  font-weight: var(--type-input-weight, 500);
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1.2;
-  letter-spacing: var(--type-input-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-body {
-  font-size: var(--type-body-size, 16px);
-  font-weight: var(--type-body-weight, 500);
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1.19;
-  letter-spacing: var(--type-body-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-contact-value {
-  font-size: var(--type-contact-value-size, 16px);
-  font-weight: var(--type-contact-value-weight, 800);
+  font-size: 16px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-contact-value-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-product-name {
-  font-size: var(--type-product-name-size, 16px);
-  font-weight: var(--type-product-name-weight, 700);
+  font-size: 16px;
+  font-weight: 700;
   line-height: 17px;
-  letter-spacing: var(--type-product-name-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-row-title {
-  font-size: var(--type-row-title-size, 16px);
-  font-weight: var(--type-row-title-weight, 900);
+  font-size: 16px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-row-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-tab {
-  font-size: var(--type-tab-size, 15.33px);
-  font-weight: var(--type-tab-weight, 900);
+  font-size: 15.33px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-tab-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-button-2l {
-  font-size: var(--type-button-2l-size, 14.7px);
-  font-weight: var(--type-button-2l-weight, 900);
+  font-size: 14.7px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-button-2l-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-tile {
-  font-size: var(--type-tile-size, 14px);
-  font-weight: var(--type-tile-weight, 800);
+  font-size: 14px;
+  font-weight: 800;
   line-height: 1.05;
-  letter-spacing: var(--type-tile-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-card-title-sm {
-  font-size: var(--type-card-title-sm-size, 14px);
-  font-weight: var(--type-card-title-sm-weight, 900);
+  font-size: 14px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-card-title-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-label-caps {
-  font-size: var(--type-label-caps-size, 12px);
-  font-weight: var(--type-label-caps-weight, 800);
+  font-size: 12px;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: var(--type-label-caps-tracking, 0.15px);
+  letter-spacing: 0.15px;
   text-transform: uppercase;
 }
 
 @utility type-overline {
-  font-size: var(--type-overline-size, 13px);
-  font-weight: var(--type-overline-weight, 800);
+  font-size: 13px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-overline-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-row-subtitle {
-  font-size: var(--type-row-subtitle-size, 13px);
-  font-weight: var(--type-row-subtitle-weight, 700);
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1.2;
-  letter-spacing: var(--type-row-subtitle-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-counter-tab {
-  font-size: var(--type-counter-tab-size, 12px);
-  font-weight: var(--type-counter-tab-weight, 900);
+  font-size: 12px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-counter-tab-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-counter-hero {
-  font-size: var(--type-counter-hero-size, 14px);
-  font-weight: var(--type-counter-hero-weight, 900);
+  font-size: 14px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-counter-hero-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-hot {
-  font-size: var(--type-hot-size, 13.5px);
-  font-weight: var(--type-hot-weight, 900);
+  font-size: 13.5px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-hot-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-hot-sm {
-  font-size: var(--type-hot-sm-size, 11px);
-  font-weight: var(--type-hot-sm-weight, 900);
+  font-size: 11px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-hot-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-caption-sm {
-  font-size: var(--type-caption-sm-size, 12px);
-  font-weight: var(--type-caption-sm-weight, 700);
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.2;
-  letter-spacing: var(--type-caption-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-caption-caps {
-  font-size: var(--type-caption-caps-size, 12px);
-  font-weight: var(--type-caption-caps-weight, 800);
+  font-size: 12px;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: var(--type-caption-caps-tracking, normal);
+  letter-spacing: normal;
   text-transform: uppercase;
 }
 
 @utility type-micro {
-  font-size: var(--type-micro-size, 11px);
-  font-weight: var(--type-micro-weight, 800);
+  font-size: 11px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-micro-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-micro-caps {
-  font-size: var(--type-micro-caps-size, 11px);
-  font-weight: var(--type-micro-caps-weight, 900);
+  font-size: 11px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-micro-caps-tracking, normal);
+  letter-spacing: normal;
   text-transform: uppercase;
 }
 
 @utility type-nav-badge {
-  font-size: var(--type-nav-badge-size, 11px);
-  font-weight: var(--type-nav-badge-weight, 900);
+  font-size: 11px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-nav-badge-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-rate {
-  font-size: var(--type-rate-size, 10.5px);
-  font-weight: var(--type-rate-weight, 800);
+  font-size: 10.5px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-rate-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-title-page {
-  font-size: var(--type-title-page-size, 28px);
-  font-weight: var(--type-title-page-weight, 900);
+  font-size: 28px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-title-page-tracking, -0.017em);
+  letter-spacing: -0.017em;
 }
 
 @utility type-page-subtitle {
-  font-size: var(--type-page-subtitle-size, 14px);
-  font-weight: var(--type-page-subtitle-weight, 800);
+  font-size: 14px;
+  font-weight: 800;
   line-height: 19px;
-  letter-spacing: var(--type-page-subtitle-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-caption-label {
-  font-size: var(--type-caption-label-size, 12.5px);
-  font-weight: var(--type-caption-label-weight, 800);
+  font-size: 12.5px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-caption-label-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-per-period {
-  font-size: var(--type-per-period-size, 14px);
-  font-weight: var(--type-per-period-weight, 800);
+  font-size: 14px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-per-period-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-status {
-  font-size: var(--type-status-size, 11px);
-  font-weight: var(--type-status-weight, 800);
+  font-size: 11px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-status-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-row-label {
-  font-size: var(--type-row-label-size, 12.5px);
-  font-weight: var(--type-row-label-weight, 800);
+  font-size: 12.5px;
+  font-weight: 800;
   line-height: 16px;
-  letter-spacing: var(--type-row-label-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-row-value {
-  font-size: var(--type-row-value-size, 13.4px);
-  font-weight: var(--type-row-value-weight, 900);
+  font-size: 13.4px;
+  font-weight: 900;
   line-height: 16px;
-  letter-spacing: var(--type-row-value-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-btn-sm {
-  font-size: var(--type-btn-sm-size, 12.55px);
-  font-weight: var(--type-btn-sm-weight, 800);
+  font-size: 12.55px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-btn-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-note {
-  font-size: var(--type-note-size, 13.4px);
-  font-weight: var(--type-note-weight, 700);
+  font-size: 13.4px;
+  font-weight: 700;
   line-height: 17px;
-  letter-spacing: var(--type-note-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-faq-q {
-  font-size: var(--type-faq-q-size, 14px);
-  font-weight: var(--type-faq-q-weight, 900);
+  font-size: 14px;
+  font-weight: 900;
   line-height: 18px;
-  letter-spacing: var(--type-faq-q-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-faq-a {
-  font-size: var(--type-faq-a-size, 14px);
-  font-weight: var(--type-faq-a-weight, 500);
+  font-size: 14px;
+  font-weight: 500;
   line-height: 19px;
-  letter-spacing: var(--type-faq-a-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-filter-chip-label {
-  font-size: var(--type-filter-chip-label-size, 12px);
-  font-weight: var(--type-filter-chip-label-weight, 900);
+  font-size: 12px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-filter-chip-label-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-filter-sub {
-  font-size: var(--type-filter-sub-size, 13px);
-  font-weight: var(--type-filter-sub-weight, 800);
+  font-size: 13px;
+  font-weight: 800;
   line-height: 15px;
-  letter-spacing: var(--type-filter-sub-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-btn-primary {
-  font-size: var(--type-btn-primary-size, 14.4px);
-  font-weight: var(--type-btn-primary-weight, 900);
+  font-size: 14.4px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-btn-primary-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-supplier-name {
-  font-size: var(--type-supplier-name-size, 17px);
-  font-weight: var(--type-supplier-name-weight, 900);
+  font-size: 17px;
+  font-weight: 900;
   line-height: 18px;
-  letter-spacing: var(--type-supplier-name-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-supplier-desc {
-  font-size: var(--type-supplier-desc-size, 14px);
-  font-weight: var(--type-supplier-desc-weight, 500);
+  font-size: 14px;
+  font-weight: 500;
   line-height: 17px;
-  letter-spacing: var(--type-supplier-desc-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-supplier-page-desc {
-  font-size: var(--type-supplier-page-desc-size, 16px);
-  font-weight: var(--type-supplier-page-desc-weight, 500);
+  font-size: 16px;
+  font-weight: 500;
   line-height: 21px;
-  letter-spacing: var(--type-supplier-page-desc-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-back-pill {
-  font-size: var(--type-back-pill-size, 15.33px);
-  font-weight: var(--type-back-pill-weight, 900);
+  font-size: 15.33px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-back-pill-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-choice-chip {
-  font-size: var(--type-choice-chip-size, 15.33px);
-  font-weight: var(--type-choice-chip-weight, 900);
+  font-size: 15.33px;
+  font-weight: 900;
   line-height: 16px;
-  letter-spacing: var(--type-choice-chip-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-sheet-subtitle {
-  font-size: var(--type-sheet-subtitle-size, 14.33px);
-  font-weight: var(--type-sheet-subtitle-weight, 800);
+  font-size: 14.33px;
+  font-weight: 800;
   line-height: 18px;
-  letter-spacing: var(--type-sheet-subtitle-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-radio-label {
-  font-size: var(--type-radio-label-size, 17px);
-  font-weight: var(--type-radio-label-weight, 900);
+  font-size: 17px;
+  font-weight: 900;
   line-height: 1.2;
-  letter-spacing: var(--type-radio-label-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-discount {
-  font-size: var(--type-discount-size, 13.5px);
-  font-weight: var(--type-discount-weight, 900);
+  font-size: 13.5px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-discount-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-price-old {
-  font-size: var(--type-price-old-size, 18px);
-  font-weight: var(--type-price-old-weight, 600);
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.2;
-  letter-spacing: var(--type-price-old-tracking, normal);
+  letter-spacing: normal;
   text-decoration-line: line-through;
   text-decoration-thickness: 2px;
 }
 
 @utility type-subscribe-title {
-  font-size: var(--type-subscribe-title-size, 21px);
-  font-weight: var(--type-subscribe-title-weight, 800);
+  font-size: 21px;
+  font-weight: 800;
   line-height: 23px;
-  letter-spacing: var(--type-subscribe-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-subscribe-text {
-  font-size: var(--type-subscribe-text-size, 16px);
-  font-weight: var(--type-subscribe-text-weight, 700);
+  font-size: 16px;
+  font-weight: 700;
   line-height: 19px;
-  letter-spacing: var(--type-subscribe-text-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-cta {
-  font-size: var(--type-cta-size, 15.33px);
-  font-weight: var(--type-cta-weight, 800);
+  font-size: 15.33px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-cta-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-section-title {
-  font-size: var(--type-section-title-size, 19px);
-  font-weight: var(--type-section-title-weight, 800);
+  font-size: 19px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-section-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-price-sm {
-  font-size: var(--type-price-sm-size, 21px);
-  font-weight: var(--type-price-sm-weight, 800);
+  font-size: 21px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-price-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-state-title {
-  font-size: var(--type-state-title-size, 22px);
-  font-weight: var(--type-state-title-weight, 800);
+  font-size: 22px;
+  font-weight: 800;
   line-height: 23px;
-  letter-spacing: var(--type-state-title-tracking, -0.2px);
+  letter-spacing: -0.2px;
 }
 
 @utility type-state-desc {
-  font-size: var(--type-state-desc-size, 13.5px);
-  font-weight: var(--type-state-desc-weight, 700);
+  font-size: 13.5px;
+  font-weight: 700;
   line-height: 18px;
-  letter-spacing: var(--type-state-desc-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-plaque {
-  font-size: var(--type-plaque-size, 13.05px);
-  font-weight: var(--type-plaque-weight, 700);
+  font-size: 13.05px;
+  font-weight: 700;
   line-height: 17px;
-  letter-spacing: var(--type-plaque-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-chip-sm {
-  font-size: var(--type-chip-sm-size, 11px);
-  font-weight: var(--type-chip-sm-weight, 800);
+  font-size: 11px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: var(--type-chip-sm-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-currency-symbol {
-  font-size: var(--type-currency-symbol-size, 16px);
-  font-weight: var(--type-currency-symbol-weight, 900);
+  font-size: 16px;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: var(--type-currency-symbol-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-filter-title {
-  font-size: var(--type-filter-title-size, 20.33px);
-  font-weight: var(--type-filter-title-weight, 900);
+  font-size: 20.33px;
+  font-weight: 900;
   line-height: 22px;
-  letter-spacing: var(--type-filter-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-supplier-block-name {
-  font-size: var(--type-supplier-block-name-size, 21px);
-  font-weight: var(--type-supplier-block-name-weight, 900);
+  font-size: 21px;
+  font-weight: 900;
   line-height: 22px;
-  letter-spacing: var(--type-supplier-block-name-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-supplier-page-name {
-  font-size: var(--type-supplier-page-name-size, 21.33px);
-  font-weight: var(--type-supplier-page-name-weight, 900);
+  font-size: 21.33px;
+  font-weight: 900;
   line-height: 22px;
-  letter-spacing: var(--type-supplier-page-name-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-sheet-subtitle-body {
-  font-size: var(--type-sheet-subtitle-body-size, 16px);
-  font-weight: var(--type-sheet-subtitle-body-weight, 500);
+  font-size: 16px;
+  font-weight: 500;
   line-height: 19.04px;
-  letter-spacing: var(--type-sheet-subtitle-body-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-confirm-title {
-  font-size: var(--type-confirm-title-size, 27px);
-  font-weight: var(--type-confirm-title-weight, 800);
+  font-size: 27px;
+  font-weight: 800;
   line-height: 29px;
-  letter-spacing: var(--type-confirm-title-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-confirm-text {
-  font-size: var(--type-confirm-text-size, 15px);
-  font-weight: var(--type-confirm-text-weight, 800);
+  font-size: 15px;
+  font-weight: 800;
   line-height: 22px;
-  letter-spacing: var(--type-confirm-text-tracking, normal);
+  letter-spacing: normal;
 }
 
 @utility type-confirm-note {
-  font-size: var(--type-confirm-note-size, 14.5px);
-  font-weight: var(--type-confirm-note-weight, 700);
+  font-size: 14.5px;
+  font-weight: 700;
   line-height: 20px;
-  letter-spacing: var(--type-confirm-note-tracking, normal);
+  letter-spacing: normal;
 }
 
 /* Маски прозрачности по замерам (в PLAN §12 их нет) */

@@ -290,31 +290,18 @@ function bevelUtility(): string {
 }
 
 /**
- * Переменная калибровки рендера стиля (`--type-<стиль>-<свойство>`). Значения задаёт только стенд
- * (packages/ui/src/styles.css, компенсация Chrome на macOS ↔ WebKit на iOS, PLAN §12.3); в
- * приложении переменных нет и действует фолбэк — значение токена.
+ * Стиль текста — значения токена. Компенсацию рендера Chrome на macOS ↔ WebKit на iOS задаёт только
+ * стенд (packages/ui/src/styles.css, правила по классу `type-<стиль>` вне слоёв, PLAN §12.3):
+ * приложению переменные-посредники не нужны, а CSS они утяжеляли на ≈0,9 КБ gz (бюджет §5.3).
+ * `letter-spacing: normal` — явно: трекинг наследуется, и вложенный стиль без трекинга иначе
+ * получил бы трекинг родителя.
  */
-export function calibrationVar(
-  name: string,
-  prop: 'size' | 'weight' | 'tracking' | 'accent-weight',
-) {
-  return `--type-${name}-${prop}`;
-}
-
-function calibrated(
-  name: string,
-  prop: Parameters<typeof calibrationVar>[1],
-  value: string,
-): string {
-  return `var(${calibrationVar(name, prop)}, ${value})`;
-}
-
 function typeUtility(name: string, style: TypeStyle): string {
   const body = [
-    `  font-size: ${calibrated(name, 'size', px(style.size))};`,
-    `  font-weight: ${calibrated(name, 'weight', String(style.weight))};`,
+    `  font-size: ${px(style.size)};`,
+    `  font-weight: ${style.weight};`,
     `  line-height: ${style.lineHeight};`,
-    `  letter-spacing: ${calibrated(name, 'tracking', style.letterSpacing ?? 'normal')};`,
+    `  letter-spacing: ${style.letterSpacing ?? 'normal'};`,
   ];
   if (style.uppercase) body.push('  text-transform: uppercase;');
   if (style.lineThrough) {
@@ -326,9 +313,7 @@ function typeUtility(name: string, style: TypeStyle): string {
 
 /** Акцентная часть стиля (`list-lg`: «Все товары») — только вес, остальное — от `type-<имя>`. */
 function typeAccentUtility(name: string, weight: number): string {
-  return utility(`type-${name}-accent`, [
-    `  font-weight: ${calibrated(name, 'accent-weight', String(weight))};`,
-  ]);
+  return utility(`type-${name}-accent`, [`  font-weight: ${weight};`]);
 }
 
 function typeUtilities(): string[] {
@@ -427,7 +412,7 @@ export function renderThemeCss(): string {
     ...Object.entries(recipes).map(([name, recipe]) => recipeUtility(name, recipe)),
     '/* §12.2: фаска — рамка 1px белая + линия inset снизу; тень отдельно: `bevel shadow-card` */',
     bevelUtility(),
-    '/* §12.3: стили текста (цвет — отдельно, text-*); var(--type-*) — калибровка рендера стенда */',
+    '/* §12.3: стили текста (цвет — отдельно, text-*); калибровка рендера — только на стенде */',
     ...typeUtilities(),
     '/* Маски прозрачности по замерам (в PLAN §12 их нет) */',
     ...maskUtilities(),
