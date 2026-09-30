@@ -258,6 +258,7 @@ const SUPPLIER_AUDIT = [
   'description',
   'sort_order',
   'is_active',
+  'is_top',
   'source',
   'external_ref',
   'avatar_key',
@@ -1033,6 +1034,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
             description: optionalText(data.description),
             sort_order: sortOrder,
             is_active: data.is_active,
+            is_top: data.is_top,
             source: data.source,
             external_ref: data.external_ref,
           })
@@ -1070,6 +1072,7 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
             : { description: optionalText(data.description) }),
           ...(data.sort_order === undefined ? {} : { sort_order: data.sort_order }),
           ...(data.is_active === undefined ? {} : { is_active: data.is_active }),
+          ...(data.is_top === undefined ? {} : { is_top: data.is_top }),
         });
         const diff: AuditDiff = diffOf(before, changed);
 

@@ -93,6 +93,8 @@ export interface SupplierSeed {
   readonly description?: string | null;
   readonly sortOrder?: number;
   readonly isActive?: boolean;
+  /** «ТОП поставщики недели» [9453]. */
+  readonly isTop?: boolean;
   readonly avatarKey?: string;
   readonly categoryIds?: readonly string[];
   readonly contacts?: readonly {
@@ -112,6 +114,7 @@ export async function insertSupplier(db: Database, seed: SupplierSeed): Promise<
       description: seed.description ?? null,
       sort_order: seed.sortOrder ?? 0,
       is_active: seed.isActive ?? true,
+      is_top: seed.isTop ?? false,
       ...(seed.avatarKey === undefined
         ? {}
         : { avatar_key: seed.avatarKey, avatar_w: 47, avatar_h: 68, avatar_thumbhash: THUMBHASH }),

@@ -314,6 +314,45 @@ describe('«Акции», «Горячие предложения»', () => {
     );
     expect(titles(paged.items)).toEqual(titles(page.items));
   });
+
+  it('список «Горячие предложения» [9455]: только видимые Hot, сортировки «Акций», фото — card', async () => {
+    // Третий Hot — дешевле и новее остальных: «Новинки» и «Дешевле» дают разный порядок.
+    await ctx.db
+      .updateTable('products')
+      .set({ is_hot: true })
+      .where('id', '=', ids.gift as string)
+      .execute();
+    const url = (query: Record<string, string | number | undefined> = {}) =>
+      withQuery('/api/v1/hot/list', query);
+
+    // Архив и товар выключенного поставщика тоже Hot, но не видны.
+    const page = await productPage(url());
+    expect(titles(page.items)).toEqual(['Подарочный набор', 'Платье зелёное', 'Платье красное']);
+    const red = page.items.find((item) => item.id === ids.red);
+    expect(red?.images.map((image) => image.avif)).toEqual(
+      ['products/red-2.png', 'products/red-1.png'].map((key) => signer.sources(key, 'card').avif),
+    );
+    const asc = await productPage(url({ sort: 'price_asc' }));
+    expect(asc.items.map((item) => item.price)).toEqual([10_000, 150_000, 150_000]);
+    const desc = await productPage(url({ sort: 'price_desc' }));
+    expect(desc.items.map((item) => item.id)).toEqual(asc.items.map((item) => item.id).reverse());
+
+    for (const sort of ['new', 'price_asc', 'price_desc'] as const) {
+      const whole = await productPage(url({ sort }));
+      const paged = await collectPages((cursor) =>
+        productPage(url({ sort, limit: 1, cursor: cursor ?? undefined })),
+      );
+      expect(paged.pages, sort).toBe(3);
+      expect(
+        paged.items.map((item) => item.id),
+        sort,
+      ).toEqual(whole.items.map((item) => item.id));
+    }
+    const first = await productPage(url({ limit: 1 }));
+    const foreign = await get(url({ sort: 'price_asc', cursor: first.next_cursor ?? '' }));
+    expect(foreign.statusCode).toBe(400);
+    expect((await get(url({ sort: 'popular' }))).statusCode).toBe(400);
+  });
 });
 
 describe('GET /v1/products/:id', () => {

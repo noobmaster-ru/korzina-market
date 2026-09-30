@@ -377,7 +377,7 @@ function ProductFields({ supplierId }: { supplierId?: string }) {
         name="is_hot"
         label="Hot"
         valuePropName="checked"
-        extra="«Горячие предложения» на главной без подписки. Со скидкой не связан."
+        extra="Карусель «ТОП товары недели» на главной и список «Горячие предложения». Со скидкой не связан."
       >
         <Switch />
       </Form.Item>

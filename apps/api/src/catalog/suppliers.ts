@@ -1,9 +1,11 @@
-import type {
-  ContactDto,
-  ProductPage,
-  ProductSort,
-  SupplierDto,
-  SupplierPage,
+import {
+  type ContactDto,
+  type ProductPage,
+  type ProductSort,
+  type SupplierDto,
+  type SupplierPage,
+  TOP_SUPPLIERS_LIMIT,
+  type TopSuppliersResponse,
 } from '@tema/contracts';
 import type { Database } from '@tema/db';
 import { supplierIsVisible } from '@tema/db';
@@ -13,9 +15,10 @@ import { encodeSupplierCursor, type ProductKey } from './cursor.ts';
 import { photoDto } from './photos.ts';
 import { listProductCards } from './products.ts';
 
-// Поставщики [9314–9317] и их контакты [9303]. Все выдачи здесь — только с доступом: хук
-// доступа отвечает 402 раньше, чем вызывается обработчик (§6.2, правила paywall 1, 5).
-// Ответы, кроме контактов, одинаковы для всех пользователей с доступом и кэшируются общими.
+// Поставщики [9314–9317], их контакты [9303] и «ТОП поставщики недели» на главной [9453]. Все
+// выдачи здесь — только с доступом: хук доступа отвечает 402 раньше, чем вызывается обработчик
+// (§6.2, правила paywall 1, 5). Ответы, кроме контактов, одинаковы для всех пользователей с
+// доступом и кэшируются общими.
 
 /** Колонки поставщика для DTO. */
 const SUPPLIER_COLUMNS = [
@@ -115,6 +118,29 @@ export async function listSuppliers(
     next_cursor:
       rows.length > query.limit && last !== undefined ? encodeSupplierCursor(last.id) : null,
   };
+}
+
+/**
+ * «ТОП поставщики недели» на главной [9453]: видимые поставщики с флагом `is_top` (ставит
+ * модератор, этап 6.5), первые `TOP_SUPPLIERS_LIMIT` в порядке списка [9314] — `sort_order`, имя,
+ * id (§19 п. 36). Индекс — `suppliers_top_idx` (миграция 20261001100000). Аватар —
+ * `supplier-thumb`, как в списке.
+ */
+export async function listTopSuppliers(
+  db: Database,
+  imgproxy: ImgproxySigner,
+): Promise<TopSuppliersResponse> {
+  const rows = await db
+    .selectFrom('suppliers as s')
+    .select(SUPPLIER_COLUMNS)
+    .where(sql<boolean>`s.is_top`)
+    .where(supplierIsVisible('s'))
+    .orderBy('s.sort_order')
+    .orderBy('s.name')
+    .orderBy('s.id')
+    .limit(TOP_SUPPLIERS_LIMIT)
+    .execute();
+  return { items: rows.map((row) => supplierDto(imgproxy, row, 'supplier-thumb')) };
 }
 
 /** Шапка страницы поставщика [9317] (`supplier-hero`). `null` — нет или выключен. */

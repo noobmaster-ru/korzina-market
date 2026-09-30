@@ -14,6 +14,7 @@ import {
   supplierPageSchema,
   supplierSchema,
   tmaAuthorization,
+  topSuppliersResponseSchema,
 } from '@tema/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registeredRoutes } from '../src/app.ts';
@@ -117,6 +118,8 @@ beforeAll(async () => {
     avatarKey: AVATAR_KEY,
     categoryIds: [ids.root],
     contacts: CONTACTS,
+    // «ТОП поставщики недели» [9453]: блок без доступа — тоже 402.
+    isTop: true,
   });
   ids.product = await insertProduct(db, {
     title: 'Платье вечернее',
@@ -181,6 +184,7 @@ beforeAll(async () => {
     categoryProducts: { params: { id: ids.sub }, withoutAccess: hasProduct },
     promoProducts: { withoutAccess: hasProduct },
     hotProducts: { withoutAccess: hasProduct },
+    hotList: { withoutAccess: hasProduct },
     product: {
       params: { id: product },
       allowedSupplierRef: (body) => {
@@ -207,6 +211,12 @@ beforeAll(async () => {
     suppliers: {
       withAccess: (body) =>
         expect(supplierPageSchema.parse(body).items.map((item) => item.id)).toEqual([supplier]),
+    },
+    topSuppliers: {
+      withAccess: (body) =>
+        expect(topSuppliersResponseSchema.parse(body).items.map((item) => item.id)).toEqual([
+          supplier,
+        ]),
     },
     supplier: {
       params: { id: supplier },

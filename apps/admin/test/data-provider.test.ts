@@ -114,6 +114,7 @@ describe('getList', () => {
       filters: [
         { field: 'is_active', operator: 'eq', value: 'false' },
         { field: 'category_id', operator: 'eq', value: ids.c },
+        { field: 'is_top', operator: 'eq', value: 'true' },
       ],
     });
     await dp.getList({
@@ -121,7 +122,10 @@ describe('getList', () => {
       filters: [{ field: 'q', operator: 'eq', value: '123456789' }],
       sorters: [{ field: 'last_seen_at', order: 'desc' }],
     });
-    expect(adminSupplierListQuerySchema.safeParse(requests[0]?.query).success).toBe(true);
+    expect(adminSupplierListQuerySchema.safeParse(requests[0]?.query).data).toMatchObject({
+      is_active: false,
+      is_top: true,
+    });
     expect(adminUserListQuerySchema.safeParse(requests[1]?.query).success).toBe(true);
     expect(requests[1]?.path).toBe('/api/admin/v1/users');
   });

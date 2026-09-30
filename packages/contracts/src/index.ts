@@ -21,6 +21,7 @@ import {
   categoryProductsRoute,
   categoryRoute,
   faqRoute,
+  hotListRoute,
   hotProductsRoute,
   productRoute,
   promoProductsRoute,
@@ -44,6 +45,7 @@ import {
   supplierProductsRoute,
   supplierRoute,
   suppliersRoute,
+  topSuppliersRoute,
 } from './suppliers.ts';
 
 export {
@@ -270,6 +272,7 @@ export {
   faqItemSchema,
   faqResponseSchema,
   faqRoute,
+  hotListRoute,
   hotProductsRoute,
   type ProductCardDto,
   type ProductDetailDto,
@@ -413,6 +416,10 @@ export {
   supplierRoute,
   supplierSchema,
   suppliersRoute,
+  TOP_SUPPLIERS_LIMIT,
+  type TopSuppliersResponse,
+  topSuppliersResponseSchema,
+  topSuppliersRoute,
 } from './suppliers.ts';
 
 /**
@@ -428,11 +435,13 @@ export const routes = {
   categoryProducts: categoryProductsRoute,
   promoProducts: promoProductsRoute,
   hotProducts: hotProductsRoute,
+  hotList: hotListRoute,
   product: productRoute,
   search: searchRoute,
   faq: faqRoute,
   supplierContacts: supplierContactsRoute,
   suppliers: suppliersRoute,
+  topSuppliers: topSuppliersRoute,
   supplier: supplierRoute,
   supplierProducts: supplierProductsRoute,
   favoriteProducts: favoriteProductsRoute,

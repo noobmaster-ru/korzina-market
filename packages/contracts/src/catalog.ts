@@ -194,8 +194,8 @@ export const promoProductsRoute = defineRoute({
 });
 
 /**
- * «Горячие предложения» [9326]: `is_hot`, новые сначала. Фото — пресет `hot`. Шеврон ведёт
- * на полный список Hot (§19 п. 43) — тот же маршрут.
+ * Карусель Hot на главной [9326, 9451]: `is_hot`, новые сначала. Фото — пресет `hot`. Шеврон
+ * ведёт на список «Горячие предложения» [9455] (§19 п. 43) — `hotListRoute`.
  */
 export const hotProductsRoute = defineRoute({
   method: 'GET',
@@ -204,6 +204,22 @@ export const hotProductsRoute = defineRoute({
   requiresAccess: false,
   schema: {
     querystring: pageQuerySchema,
+    response: { 200: productPageSchema, ...sessionErrorResponses },
+  },
+});
+
+/**
+ * Список «Горячие предложения» [9455] по шеврону карусели «ТОП товары недели» [9451] (этап 6.5,
+ * решение заказчика 30.09.2026): те же товары `is_hot`, что в карусели, с сортировками, как у
+ * «Акций» [9320]. Фото — пресет `card`, как в списках.
+ */
+export const hotListRoute = defineRoute({
+  method: 'GET',
+  path: '/api/v1/hot/list',
+  auth: 'session',
+  requiresAccess: false,
+  schema: {
+    querystring: productListQuerySchema,
     response: { 200: productPageSchema, ...sessionErrorResponses },
   },
 });

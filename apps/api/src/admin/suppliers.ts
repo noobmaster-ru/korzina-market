@@ -20,9 +20,9 @@ import { actorOf } from './guard.ts';
 import { adminPageWindow, containsPattern, iso, orderClause } from './list.ts';
 
 // Поставщики в админке (PLAN §11): имя, описание, аватар, корневые категории (мультивыбор),
-// порядок, контакты разных типов, предупреждение о контакте в имени. Чтение — прямыми
-// запросами; запись — только CatalogWriter (§9): нормализация контактов (`validateContact`),
-// журнал, задача `images.process` для аватара.
+// порядок, контакты разных типов, флаг «ТОП недели» [9453], предупреждение о контакте в имени.
+// Чтение — прямыми запросами; запись — только CatalogWriter (§9): нормализация контактов
+// (`validateContact`), журнал, задача `images.process` для аватара.
 
 type SupplierRow = Supplier & { product_count: number };
 
@@ -83,6 +83,7 @@ async function supplierDtos(
     avatar_pending: row.avatar_upload_key !== null,
     sort_order: row.sort_order,
     is_active: row.is_active,
+    is_top: row.is_top,
     source: row.source,
     external_ref: row.external_ref,
     category_ids: categoriesOf.get(row.id) ?? [],
@@ -136,7 +137,8 @@ export const adminSupplierRoutes: AdminRouteModule = (app, ctx) => {
         )
         .$if(query.is_active !== undefined, (qb) =>
           qb.where('s.is_active', '=', query.is_active ?? true),
-        );
+        )
+        .$if(query.is_top !== undefined, (qb) => qb.where('s.is_top', '=', query.is_top ?? false));
       // При равном sort_order — по имени, как в списке Mini App и в reorder (§19 п. 36).
       const tieBreak = query._sort === 'sort_order' ? ['s.name'] : [];
       const [counted, rows] = await Promise.all([

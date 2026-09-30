@@ -11,6 +11,7 @@ import {
   routes,
   supplierPageSchema,
   supplierSchema,
+  topSuppliersResponseSchema,
 } from '@tema/contracts';
 import type { FastifyRequest } from 'fastify';
 import { sql } from 'kysely';
@@ -44,14 +45,16 @@ import { cachedCatalogSnapshot, SNAPSHOT_SLOT } from './snapshot.ts';
 import {
   listSupplierProducts,
   listSuppliers,
+  listTopSuppliers,
   loadSupplier,
   revealSupplierContacts,
 } from './suppliers.ts';
 
 /**
  * Публичные маршруты Mini App этапа 1.4 (PLAN §6.2): плитки, категории и их товары, «Акции»,
- * «Горячие предложения», товар, поиск, FAQ, поставщики (список, страница, ассортимент,
- * контакты), избранное, `PATCH /v1/me/settings`. Контракты — `routes` из @tema/contracts.
+ * «Горячие предложения» (карусель и список, этап 6.5), товар, поиск, FAQ, поставщики (список,
+ * ТОП недели, страница, ассортимент, контакты), избранное, `PATCH /v1/me/settings`. Контракты —
+ * `routes` из @tema/contracts.
  *
  * - Доступ: `ctx.route` ставит Bearer-сессию, а для `requiresAccess` — хук доступа (402 с
  *   данными шторки оплаты и `Cache-Control: private, no-store`, src/access.ts).
@@ -107,11 +110,13 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
     categoryProducts: cache.slot('category-products', productPageSchema),
     promo: cache.slot('promo-products', productPageSchema),
     hot: cache.slot('hot-products', productPageSchema),
+    hotList: cache.slot('hot-list', productPageSchema),
     product: cache.slot('product', productDetailSchema),
     // Поиск в Valkey не кэшируется (строка запроса произвольная), слот — только для ETag.
     search: cache.slot('search', productPageSchema),
     faq: cache.slot('faq', faqResponseSchema),
     suppliers: cache.slot('suppliers', supplierPageSchema),
+    topSuppliers: cache.slot('top-suppliers', topSuppliersResponseSchema),
     supplier: cache.slot('supplier', supplierSchema),
     supplierProducts: cache.slot('supplier-products', productPageSchema),
   } satisfies Record<string, CacheSlot<unknown>>;
@@ -225,6 +230,35 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
             after,
             limit,
             preset: 'hot',
+          }),
+      });
+      return found(page, reply, 'Список');
+    },
+  });
+
+  app.route({
+    ...route(routes.hotList),
+    handler: async (request, reply) => {
+      const { sort, cursor, limit } = request.query;
+      const after = decodeProductCursor(cursor, sort);
+      const version = await catalogVersion(request);
+      if (publicResponse(request, reply, slotEtag(slots.hotList, version))) {
+        return notModified(reply);
+      }
+      const page = await cache.get(slots.hotList, {
+        version,
+        params: [sort],
+        cacheable: firstPage(cursor, limit),
+        // Список «Горячие предложения» [9455]: те же товары Hot, что в карусели, с сортировками
+        // «Акций»; фото — пресет списков `card`. Hot ставят вручную, товаров немного: для цены
+        // своего индекса нет, сортирует выборка по `products_hot_idx`.
+        load: () =>
+          listProductCards(ctx.db, ctx.imgproxy, {
+            filter: sql<boolean>`p.is_hot`,
+            sort,
+            after,
+            limit,
+            preset: 'card',
           }),
       });
       return found(page, reply, 'Список');
@@ -363,6 +397,22 @@ export const catalogRoutes: RouteModule = (app, ctx) => {
       });
       if (page === null) throw new Error('список поставщиков не может быть пустым значением');
       return page;
+    },
+  });
+
+  // Статический путь: find-my-way выбирает его раньше `/suppliers/:id` при любом порядке
+  // регистрации, а `:id` с «top» и не прошёл бы схему (uuid).
+  app.route({
+    ...route(routes.topSuppliers),
+    handler: async (request) => {
+      const top = await cache.get(slots.topSuppliers, {
+        version: await catalogVersion(request),
+        // Ввода клиента нет: одна запись на версию каталога, пустой блок — тоже.
+        params: [],
+        load: () => listTopSuppliers(ctx.db, ctx.imgproxy),
+      });
+      if (top === null) throw new Error('ТОП поставщиков не может быть пустым значением');
+      return top;
     },
   });
 

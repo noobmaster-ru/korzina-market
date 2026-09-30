@@ -4,6 +4,7 @@ import {
   supplierContactsResponseSchema,
   supplierPageSchema,
   supplierSchema,
+  topSuppliersResponseSchema,
 } from '@tema/contracts';
 import { createImgproxySigner } from '@tema/storage';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,9 +22,9 @@ import {
   withQuery,
 } from './fixtures.ts';
 
-// Поставщики [9314–9317] и контакты [9303] (§6.2): только с доступом; фильтр по корневым
-// категориям с логикой ИЛИ (§19 п. 34), порядок sort_order → имя (§19 п. 36), журнал
-// открытия контактов (§6.4).
+// Поставщики [9314–9317], контакты [9303] и «ТОП поставщики недели» [9453] (§6.2): только с
+// доступом; фильтр по корневым категориям с логикой ИЛИ (§19 п. 34), порядок sort_order → имя
+// (§19 п. 36), журнал открытия контактов (§6.4).
 
 let ctx: TestContext;
 let subscriber: SignedIn;
@@ -170,6 +171,65 @@ describe('GET /v1/suppliers', () => {
     expect(response.statusCode).toBe(402);
     expect(response.headers['cache-control']).toBe('private, no-store');
     expect(paymentRequiredResponseSchema.parse(response.json()).paywall.plan.price_xtr).toBe(299);
+  });
+});
+
+describe('GET /v1/suppliers/top — «ТОП поставщики недели» [9453]', () => {
+  async function top() {
+    const response = await call(ctx, subscriber.token, 'GET', '/api/v1/suppliers/top');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    return topSuppliersResponseSchema.parse(response.json());
+  }
+
+  /** Флаг из админки; правка сама поднимает версию каталога (триггер БД). */
+  async function flag(isTop: boolean, ...keys: string[]) {
+    const supplierIds = keys.map((key) => ids[key] as string);
+    await ctx.db
+      .updateTable('suppliers')
+      .set({ is_top: isTop })
+      .where('id', 'in', supplierIds)
+      .execute();
+  }
+
+  it('без флагов — пустой блок', async () => {
+    expect(await top()).toEqual({ items: [] });
+  });
+
+  it('первые три с флагом в порядке списка; выключенный не попадает; аватар — supplier-thumb', async () => {
+    await flag(true, 'zeta', 'alpha', 'fire', 'late', 'off');
+    const body = await top();
+    // Порядок списка [9314]: sort_order −1, 0, 0 (по имени); «Аааа последний» (5) — за пределом.
+    expect(names(body)).toEqual(['🔥 Горячий', 'Альфа', 'Зета']);
+    expect(body.items.find((item) => item.id === ids.zeta)).toEqual({
+      id: ids.zeta,
+      name: 'Зета',
+      description: 'Платья и юбки',
+      avatar: {
+        ...signer.sources('suppliers/zeta.png', 'supplier-thumb'),
+        width: 47,
+        height: 68,
+        thumbhash: THUMBHASH.toString('base64'),
+      },
+    });
+  });
+
+  it('снятый флаг освобождает место следующему — без устаревшего кэша', async () => {
+    await flag(false, 'fire');
+    expect(names(await top())).toEqual(['Альфа', 'Зета', 'Аааа последний']);
+    await flag(false, 'alpha', 'zeta', 'late', 'off');
+    expect(await top()).toEqual({ items: [] });
+  });
+
+  it('без доступа — 402 с данными шторки оплаты, без поставщиков', async () => {
+    await flag(true, 'zeta');
+    const response = await call(ctx, guest.token, 'GET', '/api/v1/suppliers/top');
+    expect(response.statusCode).toBe(402);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(paymentRequiredResponseSchema.parse(response.json()).paywall.plan.price_xtr).toBe(299);
+    expect(response.body).not.toContain(ids.zeta as string);
+    expect(response.body).not.toContain('Зета');
+    await flag(false, 'zeta');
   });
 });
 

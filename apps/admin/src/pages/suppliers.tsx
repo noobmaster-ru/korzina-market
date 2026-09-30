@@ -56,14 +56,19 @@ import { SEARCH_MAX_LENGTH } from '../lib/limits.ts';
 import { orderBody } from '../lib/reorder.ts';
 
 // Поставщики (§9, §11): имя (с emoji [9314]), описание, аватар, корневые категории
-// (мультивыбор [9315]), порядок (`sort_order`, §19 п. 36), контакты разных типов (§19 п. 37).
+// (мультивыбор [9315]), порядок (`sort_order`, §19 п. 36), контакты разных типов (§19 п. 37),
+// флаг «ТОП недели» — блок «ТОП поставщики недели» на главной [9453], как Hot у товара.
 // Категории и контакты уходят в API целиком — сервер заменяет набор.
 
 interface SupplierSearch {
   q?: string;
   category_id?: string;
   is_active?: 'true' | 'false';
+  is_top?: 'true' | 'false';
 }
+
+/** Метка флага «ТОП недели» в списке и на странице порядка (как Hot у товара). */
+const TOP_TAG = <Tag color="gold">ТОП недели</Tag>;
 
 export function SupplierList() {
   const go = useGo();
@@ -78,6 +83,7 @@ export function SupplierList() {
       { field: 'q', operator: 'eq', value: values.q?.trim() || undefined },
       { field: 'category_id', operator: 'eq', value: values.category_id },
       { field: 'is_active', operator: 'eq', value: values.is_active },
+      { field: 'is_top', operator: 'eq', value: values.is_top },
     ],
   });
 
@@ -122,6 +128,18 @@ export function SupplierList() {
             onChange={() => searchFormProps.form?.submit()}
           />
         </Form.Item>
+        <Form.Item name="is_top">
+          <Select
+            allowClear
+            placeholder="ТОП недели"
+            style={{ minWidth: 150 }}
+            options={[
+              { value: 'true', label: 'В ТОПе' },
+              { value: 'false', label: 'Не в ТОПе' },
+            ]}
+            onChange={() => searchFormProps.form?.submit()}
+          />
+        </Form.Item>
       </Form>
       <Table {...tableProps} rowKey="id" scroll={{ x: 900 }}>
         <Table.Column<AdminSupplier>
@@ -148,6 +166,7 @@ export function SupplierList() {
                     />
                   </Tooltip>
                 ) : null}
+                {supplier.is_top ? TOP_TAG : null}
               </Space>
               {supplier.is_active ? null : <Tag>выключен</Tag>}
             </Space>
@@ -254,6 +273,7 @@ export function SupplierOrder() {
               </Typography.Text>
               <ImagePreview sources={supplier.avatar} width={32} height={32} radius={16} />
               <Typography.Text>{supplier.name}</Typography.Text>
+              {supplier.is_top ? TOP_TAG : null}
               {supplier.is_active ? null : <Tag>выключен</Tag>}
             </Space>
           </Card>
@@ -270,6 +290,7 @@ interface SupplierFormValues {
   contacts?: { type: ContactTypeName; value: string }[];
   sort_order?: number | null;
   is_active: boolean;
+  is_top: boolean;
 }
 
 /** Пустое описание — `null`; порядок без значения не отправляем (сервер поставит сам). */
@@ -428,6 +449,14 @@ function SupplierFields() {
       >
         <Switch />
       </Form.Item>
+      <Form.Item
+        name="is_top"
+        label="ТОП недели"
+        valuePropName="checked"
+        extra="Блок «ТОП поставщики недели» на главной: первые три показываемых поставщика с отметкой, в порядке списка. Без доступа (подписки или пробного периода) на месте блока — карточка подписки."
+      >
+        <Switch />
+      </Form.Item>
     </>
   );
 }
@@ -461,7 +490,7 @@ export function SupplierCreate() {
       <Form
         {...formProps}
         layout="vertical"
-        initialValues={{ is_active: true, category_ids: [], contacts: [] }}
+        initialValues={{ is_active: true, is_top: false, category_ids: [], contacts: [] }}
         onFinish={(values) => formProps.onFinish?.(normalizeSupplier(values))}
       >
         <SupplierFields />

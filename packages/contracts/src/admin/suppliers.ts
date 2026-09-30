@@ -17,8 +17,8 @@ import {
 } from './common.ts';
 
 // Поставщики в админке (§11): имя, описание, аватар, категории (мультивыбор корневых), порядок,
-// контакты разных типов. Категории и контакты — часть записи поставщика: форма отправляет их
-// целиком, сервер заменяет набор (контакты — в порядке массива).
+// контакты разных типов, флаг «ТОП недели» [9453]. Категории и контакты — часть записи
+// поставщика: форма отправляет их целиком, сервер заменяет набор (контакты — в порядке массива).
 
 export const adminSupplierContactSchema = z.object({
   id: uuidSchema,
@@ -44,6 +44,11 @@ export const adminSupplierSchema = z.object({
   avatar_pending: z.boolean(),
   sort_order: z.int(),
   is_active: z.boolean(),
+  /**
+   * «ТОП поставщики недели» на главной [9453]: ручной флаг, как Hot у товара (этап 6.5). В блоке —
+   * первые три видимых с флагом в порядке списка.
+   */
+  is_top: z.boolean(),
   source: z.enum(['manual', 'import']),
   external_ref: z.string().nullable(),
   /** Корневые категории [9315]. */
@@ -67,6 +72,7 @@ const supplierWritableFields = {
   description: z.string().trim().max(5000).nullable(),
   sort_order: z.int().min(-1_000_000).max(1_000_000),
   is_active: z.boolean(),
+  is_top: z.boolean(),
   category_ids: z.array(uuidSchema).max(100),
   contacts: z.array(adminSupplierContactInputSchema).max(20),
 };
@@ -76,6 +82,7 @@ export const adminSupplierCreateSchema = z.object({
   description: supplierWritableFields.description.default(null),
   sort_order: supplierWritableFields.sort_order.optional(),
   is_active: supplierWritableFields.is_active.default(true),
+  is_top: supplierWritableFields.is_top.default(false),
   category_ids: supplierWritableFields.category_ids.default([]),
   contacts: supplierWritableFields.contacts.default([]),
 });
@@ -90,6 +97,7 @@ export const adminSupplierListQuerySchema = adminListQuerySchema(
     q: adminSearchSchema,
     category_id: uuidSchema.optional(),
     is_active: queryBooleanSchema.optional(),
+    is_top: queryBooleanSchema.optional(),
   },
 );
 

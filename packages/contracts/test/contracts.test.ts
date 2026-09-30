@@ -11,6 +11,9 @@ import {
   adminProductUpdateSchema,
   adminRoutes,
   adminSettingsUpdateSchema,
+  adminSupplierCreateSchema,
+  adminSupplierListQuerySchema,
+  adminSupplierUpdateSchema,
   adminTileCreateSchema,
   bearerAuthorization,
   bootstrapResponseSchema,
@@ -38,7 +41,9 @@ import {
   supplierContactsResponseSchema,
   supplierListQuerySchema,
   supplierSchema,
+  TOP_SUPPLIERS_LIMIT,
   tmaAuthorization,
+  topSuppliersResponseSchema,
   UPLOAD_MAX_PARTS,
   uploadSignBodySchema,
 } from '../src/index.ts';
@@ -365,6 +370,7 @@ describe('paywall: контракты маршрутов Mini App', () => {
     'DELETE /api/v1/favorites/suppliers/:id',
     'PUT /api/v1/favorites/suppliers/:id',
     'GET /api/v1/suppliers',
+    'GET /api/v1/suppliers/top',
     'GET /api/v1/suppliers/:id',
     'POST /api/v1/suppliers/:id/contacts',
     'GET /api/v1/suppliers/:id/products',
@@ -498,6 +504,15 @@ describe('пагинация (§6.2: keyset, ≤ 30)', () => {
     ]);
     expect(supplierListQuerySchema.safeParse({ categories: 'x' }).success).toBe(false);
   });
+
+  it('ТОП поставщиков [9453]: не больше трёх, без курсора', () => {
+    const supplier = { id: UUID_A, name: 'Поставщик', description: null, avatar: null };
+    expect(TOP_SUPPLIERS_LIMIT).toBe(3);
+    const three = { items: Array.from({ length: 3 }, () => supplier) };
+    expect(topSuppliersResponseSchema.parse(three)).toEqual(three);
+    const four = { items: Array.from({ length: 4 }, () => supplier) };
+    expect(topSuppliersResponseSchema.safeParse(four).success).toBe(false);
+  });
 });
 
 describe('админка: схемы', () => {
@@ -550,6 +565,18 @@ describe('админка: схемы', () => {
     );
     // Только старая цена — сверит CHECK в БД с текущей ценой.
     expect(adminProductUpdateSchema.safeParse({ old_price_rub: 50 }).success).toBe(true);
+  });
+
+  it('поставщик: «ТОП недели» [9453] выключен по умолчанию, фильтр списка — true/false', () => {
+    expect(adminSupplierCreateSchema.parse({ name: 'Поставщик' })).toMatchObject({
+      is_active: true,
+      is_top: false,
+    });
+    expect(adminSupplierUpdateSchema.parse({ is_top: true })).toEqual({ is_top: true });
+    expect(adminSupplierListQuerySchema.parse({ is_top: 'false' })).toMatchObject({
+      is_top: false,
+    });
+    expect(adminSupplierListQuerySchema.safeParse({ is_top: 'yes' }).success).toBe(false);
   });
 
   it('плитка: target_id только для category', () => {

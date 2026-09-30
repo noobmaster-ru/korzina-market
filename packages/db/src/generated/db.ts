@@ -348,6 +348,7 @@ export interface Suppliers {
   external_ref: string | null;
   id: Generated<string>;
   is_active: Generated<boolean>;
+  is_top: Generated<boolean>;
   name: string;
   sort_order: Generated<number>;
   source: Generated<CatalogSource>;

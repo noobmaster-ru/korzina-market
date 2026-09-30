@@ -306,6 +306,7 @@ describe('поставщики', () => {
       category_ids: [root.id],
       avatar: null,
       is_active: true,
+      is_top: false,
       source: 'manual',
       product_count: 0,
     });
@@ -374,6 +375,46 @@ describe('поставщики', () => {
       `suppliers?q=${encodeURIComponent(supplier.name.toUpperCase())}`,
     );
     expect(byName.items.map((item) => item.id)).toEqual([supplier.id]);
+  });
+
+  it('«ТОП недели» [9453]: флаг при создании и правке, журнал, версия каталога, фильтр списка', async () => {
+    const { supplier } = await tree();
+    const top = await call<AdminSupplier>('POST', 'suppliers', {
+      name: `ТОП ${seq}`,
+      is_top: true,
+    });
+    expect(top.is_top).toBe(true);
+    expect(await lastAudit('suppliers', top.id)).toMatchObject({
+      action: 'create',
+      diff: { is_top: [null, true] },
+    });
+
+    const version = await t.catalogVersion();
+    const flagged = await call<AdminSupplier>('PATCH', `suppliers/${supplier.id}`, {
+      is_top: true,
+    });
+    expect(flagged.is_top).toBe(true);
+    expect(await t.catalogVersion()).toBe(version + 1);
+    expect(await lastAudit('suppliers', supplier.id)).toMatchObject({
+      action: 'update',
+      diff: { is_top: [false, true] },
+    });
+
+    type Page = { items: AdminSupplier[]; total: number };
+    const onlyTop = await call<Page>('GET', 'suppliers?is_top=true&_end=100');
+    expect(onlyTop.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([top.id, supplier.id]),
+    );
+    expect(onlyTop.items.every((item) => item.is_top)).toBe(true);
+
+    expect(
+      (await call<AdminSupplier>('PATCH', `suppliers/${top.id}`, { is_top: false })).is_top,
+    ).toBe(false);
+    const notTop = await call<Page>('GET', 'suppliers?is_top=false&_end=100');
+    expect(notTop.items.map((item) => item.id)).toContain(top.id);
+    expect(notTop.items.every((item) => !item.is_top)).toBe(true);
+    const bad = await t.request('GET', api('suppliers?is_top=yes'), { cookie });
+    expect(bad.statusCode).toBe(400);
   });
 
   it('аватар 202 + задача; порядок; удаление с товарами — 409', async () => {

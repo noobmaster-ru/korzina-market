@@ -6,6 +6,7 @@ import {
   productPageSchema,
   tilesResponseSchema,
   tmaAuthorization,
+  topSuppliersResponseSchema,
 } from '@tema/contracts';
 import { createImgproxySigner } from '@tema/storage';
 import { Redis } from 'iovalkey';
@@ -240,6 +241,19 @@ describe('HTTP-кэш: ETag по версии, 304', () => {
     expect(productPageSchema.parse(next.json()).items[0]?.title).toBe('Новинка');
   });
 
+  it('список «Горячие предложения» [9455] — тот же HTTP-кэш: ETag по версии, 304', async () => {
+    const hotList = '/api/v1/hot/list?sort=price_asc';
+    const first = await call(ctx, user.token, 'GET', hotList);
+    expect(first.statusCode).toBe(200);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const etag = String(first.headers.etag);
+    expect(etag).toMatch(/^W\/".+"$/);
+    const again = await call(ctx, user.token, 'GET', hotList, {
+      headers: { 'if-none-match': etag },
+    });
+    expect(again.statusCode).toBe(304);
+  });
+
   it('пользовательские ответы — private, no-store, без ETag', async () => {
     const response = await call(ctx, user.token, 'GET', '/api/v1/favorites/products');
     expect(response.statusCode).toBe(200);
@@ -261,6 +275,7 @@ describe('ключи кэша — только из каталога, не из 
     await ok(products);
     await ok('/api/v1/promo/products');
     await ok('/api/v1/hot/products');
+    await ok('/api/v1/hot/list');
     const before = (await cacheKeys(`catalog:*:v${version}:*`)).length;
 
     for (let index = 0; index < 5; index++) {
@@ -274,6 +289,8 @@ describe('ключи кэша — только из каталога, не из 
       await ok(withQuery(products, { sort: 'price_asc', cursor: priceCursor }));
       await ok(withQuery('/api/v1/promo/products', { cursor: newCursor }));
       await ok(withQuery('/api/v1/hot/products', { cursor: newCursor }));
+      await ok(withQuery('/api/v1/hot/list', { cursor: newCursor }));
+      await ok(withQuery('/api/v1/hot/list', { sort: 'price_asc', cursor: priceCursor }));
       await ok(withQuery(products, { limit: index + 1 }));
     }
     expect(await catalogVersion(ctx.db)).toBe(version);
@@ -314,6 +331,27 @@ describe('ключи кэша — только из каталога, не из 
       subscriber,
     );
     expect(await cacheKeys(`catalog:suppliers.*:v${version}:*`)).toHaveLength(1);
+  });
+
+  it('ТОП поставщиков [9453]: ввода клиента нет — одна запись на версию, и у пустого блока', async () => {
+    const top = async () =>
+      topSuppliersResponseSchema.parse((await ok('/api/v1/suppliers/top', subscriber)).json());
+    const version = await catalogVersion(ctx.db);
+    expect(await top()).toEqual({ items: [] });
+    expect(await top()).toEqual({ items: [] });
+    expect(await cacheKeys(`catalog:top-suppliers.*:v${version}:*`)).toHaveLength(1);
+
+    // Ответ из кэша, пока версия та же; новая версия — флаг виден.
+    await withoutVersionBump('suppliers', () =>
+      ctx.db
+        .updateTable('suppliers')
+        .set({ is_top: true })
+        .where('id', '=', ids.supplier as string)
+        .execute(),
+    );
+    expect(await top()).toEqual({ items: [] });
+    await bumpVersion();
+    expect((await top()).items.map((item) => item.id)).toEqual([ids.supplier]);
   });
 });
 
