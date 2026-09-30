@@ -54,6 +54,7 @@
 | Админка (dev) | `pnpm --filter @tema/admin dev` → https://admin.localhost:8443 (нужны `pnpm infra:up` и `pnpm --filter @tema/api dev`) |
 | Создать администратора | `pnpm --filter @tema/api admin:create -- --email <email> --role admin\|moderator [--generate-password] [--reset]`; на сервере — только в работающем api-1: `deploy.sh compose exec api-1 node dist/admin-create.js …` (не `compose run`: его вывод уходит в лог контейнера и Loki; ранбук — `infra/deploy/README.md`, «Админка») |
 | Сиды каталога (плитки, категории, FAQ, тариф, настройки) | dev — `pnpm db:seed`; сервер, разово — `deploy.sh compose run --rm --no-deps migrate node dist/seed.js` |
+| Импорт каталога из Excel (Садовод) | сервер: `deploy.sh compose run --rm --no-deps -v "$HOME/sadovod:/import:ro" api-1 node dist/catalog-import.js sadovod /import [--dry-run] [--limit N]`, после проверки — `… sadovod --publish` (ранбук — `infra/deploy/README.md`, «Импорт каталога»); dev, сухой прогон — `node src/catalog-import.ts sadovod ../../sadovod --dry-run` из `apps/api` с `DATABASE_URL` |
 | Бюджеты размера Mini App (§5.3) | `pnpm size` (после `pnpm build`; конфиг — `apps/miniapp/.size-limit.ts`) |
 | Lighthouse Mini App (§5.3) | `pnpm lighthouse` (после `pnpm build`; нужен Google Chrome; отчёты — `apps/miniapp/.lighthouse/`). Другой профиль — `LH_RTT_MS`, `LH_THROUGHPUT_KBPS`, `LH_CPU` |
 | Контрактный тест paywall (§18.8) | `pnpm --filter @tema/api exec vitest run test/paywall.test.ts` |
@@ -114,6 +115,12 @@
   - FAQ приложения, настройки (`app_settings`, тариф, `price_xtr = 299`).
 - [x] 1.7 Сиды из TEXTS.md: плитки, FAQ приложения, тексты.
 - [x] 1.8 Контрактный тест paywall (§18.8).
+- [x] 1.9 Импорт каталога из Excel — Садовод (30.09.2026; PLAN §9 «Импорт из Excel»; загрузка на staging — по ранбуку, после деплоя):
+  - команда `catalog-import` в образе api: `src/catalog-import.ts`, модули `src/catalog/import/`. Книга читается своим небольшим модулем на `fflate` (`xlsx.ts`), правила — `sadovod.ts`, категории — `sadovod-categories.ts`, запись — `load.ts` через `CatalogWriter`;
+  - решения заказчика 30.09.2026: 90 поставщиков «проверен перекрёстно», только Telegram-контакт, без цены — пропуск, из нескольких цен — наименьшая, категории грубо (подкатегория на вид товаров), товары черновиками, поставщики выключены, публикация — `--publish` после выборочной проверки;
+  - [закон] не импортируются вейпы и электронные сигареты (15-ФЗ) и «копии брендов» (ст. 14.10 КоАП). Строки с контактами из текста удаляются (paywall, §6.2 п. 4);
+  - повторный запуск идёт по `external_ref`, уникальность — миграция `20260930100000_catalog_import_refs`; фото — в `uploads/` и `images.process`;
+  - сухой прогон по книге: 87 поставщиков, 6 306 товаров, 17 141 фото, 0 ошибок; тесты — `apps/api/test/catalog-import/`.
 - **Готово, когда:** модератор заводит поставщика и товар с фото, API отдаёт их в пресетах, тест paywall зелёный.
 
 ### Этап 2. Дизайн-система (PLAN §12)

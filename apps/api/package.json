@@ -28,6 +28,7 @@
     "aws4fetch": "^1.0.20",
     "fastify": "catalog:",
     "fastify-type-provider-zod": "^7.0.0",
+    "fflate": "^0.8.3",
     "grammy": "catalog:",
     "iovalkey": "^0.4.0",
     "kysely": "catalog:",
