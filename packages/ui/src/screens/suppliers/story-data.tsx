@@ -160,6 +160,16 @@ export const SUPPLIER_9317 = {
   avatarSrc: fixture('supplier-avatar-portrait'),
 };
 
+/**
+ * Шапка страницы MARELLA [9462]: без описания, портрет шире, чем у ISMAT (фото 54,67 × 67,33) —
+ * пропорции приходят из API (`avatar {w, h}`, §6.2).
+ */
+export const SUPPLIER_9462 = {
+  name: 'MARELLA КБ 2Г-11 САДОВОД',
+  avatarSrc: fixture('supplier-avatar-9462'),
+  avatarAspectRatio: 54.67 / 67.33,
+};
+
 /** Фото карусели: фикстура первым слайдом, остальные слайды не видны — та же картинка. */
 const photos = (name: string, count: number) =>
   Array.from({ length: count }, () => `/fixtures/${name}.webp`);
@@ -179,4 +189,20 @@ export const PRODUCTS_9317: CardData[] = [
   { id: 'a2', photos: photos('product-supplier-2', 4), price: '2 300 ₽', name: 'Костюм тройка' },
   { id: 'a3', photos: [], price: '1 500 ₽', name: 'Костюм', hot: 'Hot' },
   { id: 'a4', photos: [], price: '900 ₽', name: 'Кофта' },
+];
+
+/**
+ * Ассортимент MARELLA [9462]: первый ряд — штаны (4 фото) и шубка (3); второй ряд (фото с 645)
+ * целиком под нав-баром — фото без фикстур, цены и названия условные.
+ */
+export const PRODUCTS_9462: CardData[] = [
+  {
+    id: 'm1',
+    photos: photos('product-supplier-9462-1', 4),
+    price: '1 700 ₽',
+    name: 'Базовые кожаные клёш штаны',
+  },
+  { id: 'm2', photos: photos('product-supplier-9462-2', 3), price: '2 500 ₽', name: 'Шубка' },
+  { id: 'm3', photos: [], price: '1 900 ₽', name: 'Пальто' },
+  { id: 'm4', photos: [], price: '2 100 ₽', name: 'Куртка' },
 ];

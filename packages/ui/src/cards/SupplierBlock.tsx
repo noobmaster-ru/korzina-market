@@ -22,9 +22,8 @@ export interface SupplierActionProps
   children: ReactNode;
   /**
    * Кнопка-переключатель: «Избранное» на странице поставщика [9317] — поставщик в избранном
-   * (`aria-pressed`). [ждём скрин] Вид кнопки, когда поставщик уже в избранном, на скриншотах не
-   * встречается — визуально кнопка не меняется. Без пропа — обычная кнопка («Контакты»,
-   * «Ассортимент»).
+   * (`aria-pressed`). Нажата [9462] — иконка залита своим цветом (сердце #9AA5AA целиком), фон
+   * и рамка кнопки те же. Без пропа — обычная кнопка («Контакты», «Ассортимент»).
    */
   pressed?: boolean;
 }
@@ -74,6 +73,7 @@ export function SupplierAction({
         aria-hidden
         size={SUPPLIER_ICON}
         strokeWidth={iconStroke.width}
+        fill={pressed ? 'currentColor' : 'none'}
         className="shrink-0 text-icon-muted"
       />
       {/* `button-2l` (§12.3) — 14,7/900, lh 1: cap 1-й строки 497,33, базовая линия 508, 2-й

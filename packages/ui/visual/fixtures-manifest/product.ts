@@ -52,6 +52,22 @@ export const fixtures: FixtureEntry[] = [
     format: 'webp',
     notes: '«Акции», 4-я карточка: красный костюм с сердцами; Hot и «-80%» впечатаны',
   },
+  // Страница поставщика 9462 (MARELLA, без описания): всё на 42 выше, чем на 9317 — фото
+  // с 338,33 (рамка сверху 338,33–339,33).
+  {
+    name: 'product-supplier-9462-1',
+    ref: '9462',
+    rect: { x: 11, y: 339.33, ...GRID_PHOTO },
+    format: 'webp',
+    notes: 'Страница MARELLA, 1-я карточка: кожаные клёш штаны',
+  },
+  {
+    name: 'product-supplier-9462-2',
+    ref: '9462',
+    rect: { x: 201, y: 339.33, ...GRID_PHOTO },
+    format: 'webp',
+    notes: 'Страница MARELLA, 2-я карточка: шубка',
+  },
   // «Аксессуары» категории «Новый Год» [9448]: сетка — как у 9300 (ряд 2: рамка сверху
   // 387,33–388,33).
   {
@@ -369,6 +385,33 @@ export const PHOTO_OVERLAYS: Record<string, PhotoOverlays> = {
           [338.67, 343.67],
           [348, 353],
           [357.33, 362.33],
+        ],
+      },
+    ),
+  },
+  // Страница поставщика 9462: на 42 выше 9317 — пилюли 525,67–549; у штанов 4 фото, у шубки 3
+  // (пилюля 55,67: 315,33–371).
+  'product-supplier-9462-1': {
+    ref: '9462',
+    photo: cardPhoto(10, 338.33),
+    heart: heartAt(cardPhoto(10, 338.33)),
+    badges: [],
+    pill: pill({ x: 113, y: 525.67, width: 68, height: 23.33 }, { y: 534.67, height: 6, xs: SM_4 }),
+  },
+  'product-supplier-9462-2': {
+    ref: '9462',
+    photo: cardPhoto(200, 338.33),
+    heart: heartAt(cardPhoto(200, 338.33)),
+    badges: [],
+    pill: pill(
+      { x: 315.33, y: 525.67, width: 55.67, height: 23.33 },
+      {
+        y: 534.67,
+        height: 6,
+        xs: [
+          [324, 337.33],
+          [342.33, 348.67],
+          [355, 361],
         ],
       },
     ),

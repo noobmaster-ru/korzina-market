@@ -38,11 +38,26 @@ export const Default9317: Story = {
   },
 };
 
-/** [уточнить] Без описания: скриншота нет — блока описания нет, низ карточки — тот же отступ. */
-export const NoDescription: Story = {
-  name: 'Без описания',
-  args: { description: undefined },
-  parameters: { visual: { place: { x: 16, y: 21.67, width: 358 } } satisfies VisualParams },
+/**
+ * Без описания [9462]: MARELLA, портрет шире (фото 54,67 × 67,33). Карточка 21,67–197 — на 42
+ * короче 9317: зазор 13,77 под аватаром остаётся, снизу 31,67. Область — карточка ± 6.
+ */
+export const NoDescription9462: Story = {
+  name: 'Без описания (9462)',
+  tags: ['visual'],
+  args: {
+    name: 'MARELLA КБ 2Г-11 САДОВОД',
+    description: undefined,
+    avatarSrc: '/fixtures/supplier-avatar-9462.png',
+    avatarAspectRatio: 54.67 / 67.33,
+  },
+  parameters: {
+    visual: {
+      ref: '9462',
+      place: { x: 16, y: 21.67, width: 358 },
+      region: { x: 10, y: 15.67, width: 370, height: 203 - 15.67 },
+    } satisfies VisualParams,
+  },
 };
 
 /** [уточнить] Без аватара: плейсхолдер `store` в портрете (как в списке, 9316). */

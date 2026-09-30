@@ -92,15 +92,26 @@ export const ActionDisabled: Story = {
 };
 
 /**
- * «Избранное», поставщик уже в избранном: `aria-pressed="true"`. [ждём скрин] Вид на скриншотах
- * не встречается — кнопка визуально та же, меняется только состояние для скринридера.
+ * Карточка действий, поставщик в избранном [9462]: «Избранное» нажата — сердце залито
+ * `icon-muted`, фон и рамка кнопки те же. Карточка 16–374 × 208,67–318,67 — на 42 выше, чем
+ * на 9317 (у MARELLA нет описания); область — ± 4.
  */
-export const FavoritePressed: Story = {
-  name: '«Избранное»: в избранном [ждём скрин]',
+export const ActionsCard9462: Story = {
+  name: 'Карточка действий, в избранном (9462)',
+  tags: ['visual'],
   render: () => (
-    <SupplierAction icon={Heart} pressed className="w-160">
-      Избранное
-    </SupplierAction>
+    <SupplierActionsCard>
+      <SupplierAction icon={MessageCircle}>Контакты поставщика</SupplierAction>
+      <SupplierAction icon={Heart} pressed>
+        Избранное
+      </SupplierAction>
+    </SupplierActionsCard>
   ),
-  parameters: { visual: { place: { x: 199, y: 278.67 } } satisfies VisualParams },
+  parameters: {
+    visual: {
+      ref: '9462',
+      place: { x: 16, y: 208.67, width: 358 },
+      region: { x: 12, y: 204.67, width: 366, height: 118 },
+    } satisfies VisualParams,
+  },
 };

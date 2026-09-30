@@ -10,6 +10,14 @@ import type { FixtureEntry } from '../fixtures.manifest.ts';
 const SQUARE = { x: 26, width: 68.33, height: 68.33 };
 
 export const fixtures: FixtureEntry[] = [
+  // 9462: портрет MARELLA на странице поставщика шире, чем у ISMAT (9317): фото 33,67–88,33 ×
+  // 95,33–162,67 (рамка #F8F8F9 снаружи) — пропорции 54,67 / 67,33.
+  {
+    name: 'supplier-avatar-9462',
+    ref: '9462',
+    rect: { x: 33.67, y: 95.33, width: 54.67, height: 67.33 },
+    notes: 'Портрет MARELLA КБ 2Г-11 на странице поставщика без рамки 1 px',
+  },
   // 9314: рамки аватаров 320,33 / 416,33 / 512,33 (шаг 97, дальше 96 — строка 1 выше из-за
   // описания в 2 строки), фото на 1 px ниже.
   {

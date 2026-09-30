@@ -1,4 +1,4 @@
-// Истории страницы поставщика [9317] (этап 3.5): шаблон в ScreenStory (+ BottomNav, таб
+// Истории страницы поставщика [9317; в избранном — 9462, этап 6.7] (этап 3.5): шаблон в ScreenStory (+ BottomNav, таб
 // каталога), сверка всего кадра. Тексты — TEXTS.md «Поставщики», шапка и ассортимент — как на
 // эталоне (./story-data.tsx). Фото товаров — фикстуры 9317 со стёртыми оверлеями (загрузчик
 // `cardsLoader`, как в истории ProductGrid Supplier9317); загрузка, пустой ассортимент и ошибка —
@@ -9,7 +9,13 @@ import { ScreenStory } from '../_layout/ScreenStory.tsx';
 import { screenVisual } from '../_layout/screen-visual.ts';
 import { cardsLoader, photoMasksOf, productCards, row3Masks } from '../catalog/list-data.tsx';
 import { SupplierScreen } from './SupplierScreen.tsx';
-import { PRODUCTS_9317, SUPPLIER_9317, SUPPLIERS_TEXTS } from './story-data.tsx';
+import {
+  PRODUCTS_9317,
+  PRODUCTS_9462,
+  SUPPLIER_9317,
+  SUPPLIER_9462,
+  SUPPLIERS_TEXTS,
+} from './story-data.tsx';
 
 const meta = {
   title: 'Screens/Supplier',
@@ -61,16 +67,37 @@ export const Supplier9317: Story = {
   },
 };
 
-/** Поставщик в избранном: «Избранное» нажата (`aria-pressed`), вид — [ждём скрин]. */
-export const Favorite: Story = {
-  name: 'В избранном',
-  args: { favorite: { label: SUPPLIERS_TEXTS.favorite, pressed: true } },
-  loaders: [cardsLoader(PRODUCTS_9317)],
+/**
+ * Поставщик в избранном [9462]: MARELLA без описания — шапка 21,67–197, всё ниже — на 42 выше,
+ * чем на 9317 (действия 208,67–318,67, сетка с 338,33); «Избранное» нажата — сердце залито.
+ * Второй ряд сетки (с 645) — под нав-баром: фото без фикстур, открыты рамки и сердца.
+ */
+export const Favorite9462: Story = {
+  name: 'В избранном (9462)',
+  tags: ['visual'],
+  args: {
+    supplier: SUPPLIER_9462,
+    favorite: { label: SUPPLIERS_TEXTS.favorite, pressed: true },
+  },
+  loaders: [cardsLoader(PRODUCTS_9462)],
   render: (args, { loaded }) => (
-    <ScreenStory nav={{ active: 'catalog', favoritesCount: 1 }}>
-      <SupplierScreen {...args}>{productCards(PRODUCTS_9317, loaded)}</SupplierScreen>
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 5 }}>
+      <SupplierScreen {...args}>{productCards(PRODUCTS_9462, loaded)}</SupplierScreen>
     </ScreenStory>
   ),
+  parameters: {
+    visual: screenVisual('9462', {
+      masks: [
+        ...photoMasksOf(['product-supplier-9462-1', 'product-supplier-9462-2']),
+        ...row3Masks(
+          ROW_2_TOP - 42,
+          false,
+          'Второй ряд под нав-баром: фото без фикстуры (в истории — заглушка). Открыты рамка ' +
+            'фото и сердце ± 6',
+        ),
+      ],
+    }),
+  },
 };
 
 /**

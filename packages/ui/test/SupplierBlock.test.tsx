@@ -47,22 +47,27 @@ describe('SupplierAction', () => {
     expect(button.className).toContain('h-67');
   });
 
-  it('«Избранное» — переключатель: pressed → aria-pressed; без пропа — обычная кнопка', () => {
+  it('«Избранное» — переключатель: pressed → aria-pressed и залитое сердце [9462]', () => {
+    const fill = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('fill');
     const { rerender } = render(
       <SupplierAction icon={Heart} pressed={false}>
         Избранное
       </SupplierAction>,
     );
     expect(screen.getByRole('button', { name: 'Избранное', pressed: false })).toBeTruthy();
+    expect(fill('Избранное')).toBe('none');
     rerender(
       <SupplierAction icon={Heart} pressed>
         Избранное
       </SupplierAction>,
     );
     expect(screen.getByRole('button', { name: 'Избранное', pressed: true })).toBeTruthy();
+    expect(fill('Избранное')).toBe('currentColor');
     rerender(<SupplierAction icon={MessageCircle}>Контакты поставщика</SupplierAction>);
     const button = screen.getByRole('button', { name: 'Контакты поставщика' });
     expect(button.hasAttribute('aria-pressed')).toBe(false);
+    expect(fill('Контакты поставщика')).toBe('none');
   });
 
   it('disabled: клик не доходит; ref и className пробрасываются', () => {

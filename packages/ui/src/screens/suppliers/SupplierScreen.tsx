@@ -33,8 +33,8 @@ export interface SupplierScreenProps extends Omit<TabScreenProps, 'children'> {
   /** «Контакты поставщика» [9317]: открывает шторку контактов. */
   contacts: { label: ReactNode; onClick?: () => void };
   /**
-   * «Избранное» [9317] — переключатель: `pressed` — поставщик в избранном. Вид нажатой кнопки —
-   * [ждём скрин] (SupplierAction: визуально не меняется, состояние — `aria-pressed`).
+   * «Избранное» [9317] — переключатель: `pressed` — поставщик в избранном, сердце залито
+   * [9462] (SupplierAction, `aria-pressed`).
    */
   favorite: { label: ReactNode; pressed: boolean; onClick?: () => void };
   /** Карточки ассортимента `ProductCard` (при загрузке — `ProductCardSkeleton`). */

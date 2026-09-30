@@ -53,10 +53,17 @@ describe('SupplierHeaderCard', () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it('без описания — блока нет; без аватара — плейсхолдер', () => {
-    const { container } = render(<SupplierHeaderCard name="VIBESHOP" backLabel="Назад" />);
+  it('без описания — блока нет, поле снизу больше [9462]; без аватара — плейсхолдер', () => {
+    const { container, rerender } = render(
+      <SupplierHeaderCard name="VIBESHOP" backLabel="Назад" />,
+    );
     expect(container.querySelector('p')).toBeNull();
     expect(container.querySelector('[data-state="placeholder"]')).not.toBeNull();
+    const card = () => (container.firstElementChild as HTMLElement).className;
+    expect(card()).toContain('pb-[31.67px]');
+    rerender(<SupplierHeaderCard name="VIBESHOP" description="Описание" backLabel="Назад" />);
+    expect(card()).toContain('pb-[17.9px]');
+    expect(card()).not.toContain('pb-[31.67px]');
   });
 
   it('нажатие «Назад» — onBack; ref и className — на корень', () => {
