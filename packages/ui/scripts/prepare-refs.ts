@@ -36,7 +36,7 @@ import { refsManifest } from '../visual/refs.manifest.ts';
 const run = promisify(execFile);
 
 /** Скрины без ICC-профиля, уже в sRGB (§12.0). Остальные обязаны нести Display P3. */
-const SRGB_WITHOUT_PROFILE = new Set(['9303', '9320']);
+const SRGB_WITHOUT_PROFILE = new Set(['9303', '9320', '9447', '9468']);
 /** `tg-header` §12.1: хедер Telegram над webview на всех скринах. */
 const TG_HEADER = parseHex('#8CFF8C');
 const SYSTEM_SRGB = '/System/Library/ColorSync/Profiles/sRGB Profile.icc';
