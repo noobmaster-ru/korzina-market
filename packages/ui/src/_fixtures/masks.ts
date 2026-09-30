@@ -57,17 +57,34 @@ export function heartSeeThroughMasks(
 /**
  * Маски карточки карусели «Горячих» [9326] с рамкой фото с `left`: внутренность фото — фикстура
  * из этого же эталона (сама с собой совпадает и растворяет границы оверлеев), открыты рамка
- * с углами и оверлеи ± 6 — Hot 50,67×21 и ♡ Ø30 в 7 от краёв рамки; внутренность ♡ — «сквозь
- * стекло». Так же закрыты фото карточек товара (visual/fixtures-manifest/product.ts).
+ * с углами и ♡ Ø30 в 7 от краёв рамки ± 6; внутренность ♡ — «сквозь стекло». Бейдж Hot эталона
+ * (50,67×21 в 7 от края) остаётся под маской внутренности: в блоке «ТОП товары недели» его нет
+ * [9451, решение заказчика 30.09.2026]. Так же закрыты фото карточек товара
+ * (visual/fixtures-manifest/product.ts).
  */
 export function hotCardMasks(left: number): Masks {
-  const hot = { x: left + 7, y: 452.33, width: 50.67, height: 21, radius: 10.5 };
   const heart = { x: left + 124 - 7 - 30, y: 452.33, width: 30, height: 30, radius: 15 };
   return [
     ...photoMasks({
       ref: '9326',
       photo: { x: left, y: 445.33, width: 124, height: 151, radius: 16 },
-      badges: [hot, heart],
+      badges: [heart],
+    }),
+    ...heartSeeThroughMasks(heart.x, heart.y, heart.width),
+  ];
+}
+
+/**
+ * Маски карточки карусели «ТОП товары недели» [9451] с рамкой фото с `left` (фото с 156,67):
+ * как `hotCardMasks`, но бейджа Hot нет — открыты рамка с углами и ♡ ± 6.
+ */
+export function topCardMasks(left: number): Masks {
+  const heart = { x: left + 124 - 7 - 30, y: 163.67, width: 30, height: 30, radius: 15 };
+  return [
+    ...photoMasks({
+      ref: '9451',
+      photo: { x: left, y: 156.67, width: 124, height: 151, radius: 16 },
+      badges: [heart],
     }),
     ...heartSeeThroughMasks(heart.x, heart.y, heart.width),
   ];

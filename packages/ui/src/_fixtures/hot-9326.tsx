@@ -1,5 +1,6 @@
-// Карусель «Горячих предложений» эталона 9326 — общая для истории HotOffersCard и экранной
-// истории главной без доступа. Только для историй: в пакет не экспортируется.
+// Карусель «Горячих предложений» эталона 9326 — для экранной истории главной без доступа. Вид
+// блока с 30.09.2026 — «ТОП товары недели» [9451]: шапка блока и бейджи Hot эталона 9326 — под
+// масками (решение заказчика). Только для историй: в пакет не экспортируется.
 import type { CSSProperties } from 'react';
 import { ProductCardCompact } from '../cards/ProductCardCompact.tsx';
 import { hotCardMasks } from './masks.ts';
@@ -31,17 +32,10 @@ export const CARDS_9326 = [
   { key: '5', image: undefined, price: '550 ₽', name: 'Рубашка' },
 ];
 
-/** Карточки карусели: ♡ пустые, Hot у всех — как на 9326. */
+/** Карточки карусели: ♡ пустые, как на 9326; бейджа Hot в блоке больше нет [9451]. */
 export function HotCards9326({ cards = CARDS_9326 }: { cards?: typeof CARDS_9326 }) {
   return cards.map(({ key, ...card }) => (
-    <ProductCardCompact
-      key={key}
-      {...card}
-      hot="Hot"
-      favorite={false}
-      favoriteLabel="В избранное"
-      href="#"
-    />
+    <ProductCardCompact key={key} {...card} favorite={false} favoriteLabel="В избранное" href="#" />
   ));
 }
 

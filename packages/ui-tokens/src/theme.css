@@ -116,6 +116,7 @@
   --color-btn-neutral-sheet-bg: #e7edf3;
   --color-reset-pill-bg: #e6eff9;
   --color-reset-pill-border: #c9e0fa;
+  --color-home-section-muted: #93989e;
   --color-icon-button-42: #233044;
   --color-icon-search-field: #98a2aa;
   --color-label-chip-fg: #8a8d98;
@@ -179,6 +180,8 @@
   --gradient-button-primary: linear-gradient(145deg, #2593fe, #1179f8);
   --gradient-choice-chip: linear-gradient(147deg, #fcfdfe, #eef4fb);
   --gradient-choice-chip-selected: linear-gradient(145deg, #38a0fe, #1880f8);
+  --gradient-scroll-track: linear-gradient(90deg, #f8fafd, #eaf0f8);
+  --gradient-scroll-thumb: linear-gradient(90deg, #b0f76f, #1784fd);
   --gradient-avatar-placeholder: linear-gradient(180deg, #f1f1f4 20%, #edeef1);
   --gradient-discount-lime:
     radial-gradient(22% 50% at 28% 17%, rgba(255, 255, 255, 0.85), transparent),
@@ -398,6 +401,14 @@
 
 @utility bg-choice-chip-selected {
   background-image: var(--gradient-choice-chip-selected);
+}
+
+@utility bg-scroll-track {
+  background-image: var(--gradient-scroll-track);
+}
+
+@utility bg-scroll-thumb {
+  background-image: var(--gradient-scroll-thumb);
 }
 
 @utility bg-avatar-placeholder {
@@ -1072,6 +1083,20 @@
   font-size: 14.5px;
   font-weight: 700;
   line-height: 20px;
+  letter-spacing: normal;
+}
+
+@utility type-faq-q-home {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 17.67px;
+  letter-spacing: normal;
+}
+
+@utility type-product-name-sm {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 14px;
   letter-spacing: normal;
 }
 

@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { HotCarousel, ProductCardCompactSkeleton } from '@tema/ui';
-import { type HomeContent, HomeScreen } from '@tema/ui/screens';
-import { useEffect } from 'react';
-import { hasAccessNow } from '../../api/access.ts';
+import { HotCarousel, ProductCardCompactSkeleton, SubscribeCard } from '@tema/ui';
+import type { HomeBlocks, HomeContent } from '@tema/ui/screens';
+import { HomeScreen } from '@tema/ui/screens';
+import { lazy, Suspense, useEffect } from 'react';
+import { hasAccessNow, isPaymentRequired } from '../../api/access.ts';
 import { useBootstrap } from '../../api/bootstrap.ts';
 import { hotProductsQuery, useApi } from '../../api/catalog.ts';
+import { faqQuery } from '../../api/profile.ts';
+import { topSuppliersQuery } from '../../api/suppliers.ts';
 import { useProductCards } from '../../catalog/product-cards.tsx';
 import { skeletons } from '../../catalog/product-grid.tsx';
 import { useSearchField, useSearchResults } from '../../catalog/search.tsx';
@@ -13,16 +16,26 @@ import { useTiles } from '../../catalog/tiles.tsx';
 import { preloadPaywall } from '../../shell/Paywall.tsx';
 import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
-import { HOME_TEXTS } from '../../texts.ts';
+import { HOME_TEXTS, SUPPLIERS_TEXTS } from '../../texts.ts';
 
-// Главная (PLAN §2.2, этап 3.2): синий хедер со сворачиванием [9325] и поиском на месте [9319],
-// дальше по доступу:
-// - есть доступ — InfoCard «ВАЖНО!» и плитки [9294];
-// - нет доступа — SubscribeCard, «Горячие предложения» и те же плитки, без замка [9326, решение 5];
-// - запрос от 2 символов — выдача поиска вместо карточек и плиток, `/home?q=` [9319].
+// Главная (PLAN §2.2, этапы 3.2, 6.5): синий хедер со сворачиванием [9325] и поиском на месте
+// [9319], дальше по доступу:
+// - есть доступ — InfoCard «ВАЖНО!» [9294];
+// - нет доступа — SubscribeCard [9326];
+// под карточкой — одни и те же блоки (решение заказчика 30.09.2026): «ТОП товары недели» —
+// Hot-товары [9451], шеврон — «Горячие предложения» [9455]; плитки без замка [решение 5];
+// «ТОП поставщики недели» [9453] — первые три с флагом «ТОП», шеврон — «Поставщики»; без доступа
+// в блоке карточка подписки (замок конкурента не переносим); «FAQ» — пункты FAQ приложения;
+// - запрос от 2 символов — выдача поиска вместо карточек и блоков, `/home?q=` [9319].
 
-/** Скелетоны карусели «Горячих» — её видимая часть. */
+/** Скелетоны карусели «ТОП товары» — её видимая часть. */
 const HOT_SKELETONS = 3;
+
+// Списки нижних блоков — отдельным чанком: строки поставщиков и Accordion (Base UI) не нужны
+// первому экрану, а в стартовом бюджете §5.3 им места нет. Шапка блока видна сразу.
+const blocks = () => import('./home-blocks.tsx');
+const TopSuppliersList = lazy(() => blocks().then((m) => ({ default: m.TopSuppliersList })));
+const FaqList = lazy(() => blocks().then((m) => ({ default: m.FaqList })));
 
 export function HomePage() {
   const screen = useScreen('/home');
@@ -39,22 +52,88 @@ export function HomePage() {
   });
   const results = useSearchResults(screen.search.q, cards.card);
   const access = boot !== undefined && hasAccessNow(boot.access);
-
-  const hot = useQuery({ ...hotProductsQuery(api), enabled: boot !== undefined && !access });
-  // Без доступа на экране «Оформить подписку»: чанк шторок — заранее, к нажатию он уже готов.
   const noAccess = boot !== undefined && !access;
+
+  const hot = useQuery({ ...hotProductsQuery(api), enabled: boot !== undefined });
+  // Поставщики — только с доступом: без него сервер ответил бы 402, блок — карточка подписки.
+  const top = useQuery({ ...topSuppliersQuery(api), enabled: access });
+  const faq = useQuery({ ...faqQuery(api), enabled: boot !== undefined });
+  const suppliersLocked = noAccess || isPaymentRequired(top.error);
+
+  // Без доступа на экране «Оформить подписку»: чанк шторок — заранее, к нажатию он уже готов.
   useEffect(() => {
-    if (noAccess) preloadPaywall();
-  }, [noAccess]);
+    if (suppliersLocked) preloadPaywall();
+  }, [suppliersLocked]);
 
   const openPaywall = () => {
     // Шторка оплаты поверх экрана (§5.1, решение 11) — заменой записи, как все шторки: это
-    // состояние экрана, не шаг истории. Сама шторка — этап 3.8.
+    // состояние экрана, не шаг истории.
     void navigate({
       to: '/home',
       search: (prev) => ({ ...prev, sheet: 'payment' }),
       replace: true,
     });
+  };
+
+  const hotItems = hot.data?.items;
+  const topItems = top.data?.items;
+  const faqItems = faq.data?.items;
+  const homeBlocks: HomeBlocks = {
+    // Пусто или ошибка — без блока: пустую карусель на скриншотах не показывают [уточнить].
+    topProducts:
+      hot.isError || hotItems?.length === 0
+        ? undefined
+        : {
+            badge: { icon: 'star', label: HOME_TEXTS.topProducts.badge },
+            title: HOME_TEXTS.topProducts.title,
+            // Список — в текущем табе, «назад» — на главную. У конкурента на 9455 активен
+            // «Каталог» [уточнить] (PLAN §19 п. 57).
+            onOpenAll: () => void navigate({ to: '/$tab/hot', params: { tab } }),
+            children: (
+              <HotCarousel>
+                {hotItems
+                  ? hotItems.map(cards.compact)
+                  : skeletons(HOT_SKELETONS, (key) => <ProductCardCompactSkeleton key={key} />)}
+              </HotCarousel>
+            ),
+          },
+    tiles,
+    topSuppliers:
+      // С доступом: пусто или сбой — без блока [уточнить]; пока грузится — скелетоны строк.
+      !suppliersLocked && (top.isError || topItems?.length === 0)
+        ? undefined
+        : {
+            badge: { icon: 'package', label: HOME_TEXTS.topSuppliers.badge },
+            title: HOME_TEXTS.topSuppliers.title,
+            muted: suppliersLocked,
+            onOpenAll: () => void navigate({ to: '/$tab/suppliers', params: { tab } }),
+            children: suppliersLocked ? (
+              <SubscribeCard
+                title={SUPPLIERS_TEXTS.locked.title}
+                action={SUPPLIERS_TEXTS.locked.action}
+                onSubscribe={openPaywall}
+              >
+                {SUPPLIERS_TEXTS.locked.text}
+              </SubscribeCard>
+            ) : (
+              <Suspense fallback={null}>
+                <TopSuppliersList suppliers={topItems} tab={tab} />
+              </Suspense>
+            ),
+          },
+    // FAQ — внизу экрана: пока грузится, пустой или не загрузился — без блока.
+    faq:
+      faqItems === undefined || faqItems.length === 0
+        ? undefined
+        : {
+            badge: { label: HOME_TEXTS.faq.badge },
+            title: HOME_TEXTS.faq.title,
+            children: (
+              <Suspense fallback={null}>
+                <FaqList items={faqItems} />
+              </Suspense>
+            ),
+          },
   };
 
   let content: HomeContent | undefined;
@@ -68,10 +147,9 @@ export function HomePage() {
         title: HOME_TEXTS.info.title,
         children: HOME_TEXTS.info.text,
       },
-      tiles,
+      ...homeBlocks,
     };
   } else if (boot !== undefined) {
-    const hotItems = hot.data?.items;
     content = {
       mode: 'no-access',
       subscribe: {
@@ -80,21 +158,7 @@ export function HomePage() {
         action: HOME_TEXTS.subscribe.action,
         onSubscribe: openPaywall,
       },
-      // Пусто или ошибка — без карточки [уточнить]. Шеврон — [ждём скрин] (этап 6).
-      hotOffers:
-        hot.isError || hotItems?.length === 0
-          ? undefined
-          : {
-              title: HOME_TEXTS.hotOffers,
-              children: (
-                <HotCarousel>
-                  {hotItems
-                    ? hotItems.map(cards.compact)
-                    : skeletons(HOT_SKELETONS, (key) => <ProductCardCompactSkeleton key={key} />)}
-                </HotCarousel>
-              ),
-            },
-      tiles,
+      ...homeBlocks,
     };
   }
 

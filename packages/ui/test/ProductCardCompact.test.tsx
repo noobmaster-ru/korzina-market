@@ -18,24 +18,18 @@ const base = {
 };
 
 describe('ProductCardCompact', () => {
-  it('статья: ссылка на товар с фото, Hot, ценой и названием; ♡ glass вне ссылки', () => {
+  it('статья: ссылка на товар с фото, ценой и названием, без бейджа Hot [9451]; ♡ glass вне ссылки', () => {
     const onOpen = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-    render(
-      <ProductCardCompact
-        {...base}
-        hot="Hot"
-        image={<img src="/p.webp" alt="" />}
-        onOpen={onOpen}
-      />,
-    );
-    const link = screen.getByRole('link', { name: /Hot.*600 ₽.*Укороченное пальто/ });
+    render(<ProductCardCompact {...base} image={<img src="/p.webp" alt="" />} onOpen={onOpen} />);
+    const link = screen.getByRole('link', { name: /600 ₽.*Укороченное пальто/ });
     expect(link.getAttribute('href')).toBe('/product/42');
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledOnce();
-    // Фото и бейдж — внутри ссылки: нажимаются и обводятся фокусом вместе с ценой.
+    // Фото — внутри ссылки: нажимается и обводится фокусом вместе с ценой.
     expect(link.querySelector('img')?.parentElement?.getAttribute('aria-hidden')).toBe('true');
-    expect(link.contains(screen.getByText('Hot'))).toBe(true);
-    expect(screen.getByText('Hot').closest('[data-size]')?.getAttribute('data-size')).toBe('sm');
+    expect(screen.queryByText('Hot')).toBeNull();
+    // Название — `product-name-sm`, до 2 строк.
+    expect(screen.getByText('Укороченное пальто').className).toContain('type-product-name-sm');
     const fav = screen.getByRole('button', { name: 'В избранное' });
     expect(link.contains(fav)).toBe(false);
     expect(fav.dataset.variant).toBe('glass');
@@ -79,8 +73,17 @@ describe('ProductCardCompact', () => {
     expect(article.className).toContain('snap-start');
   });
 
-  it('скелетон: фото и цена — скелетоны', () => {
+  it('название — место под 2 строки всегда: высота карточки не зависит от текста', () => {
+    render(<ProductCardCompact {...base} />);
+    expect(screen.getByText(base.name as string).className).toContain('h-28');
+  });
+
+  it('скелетон: фото, цена и две строки названия — в боксах карточки', () => {
     render(<ProductCardCompactSkeleton data-testid="sk" />);
-    expect(screen.getByTestId('sk').querySelectorAll('.skeleton')).toHaveLength(2);
+    const skeleton = screen.getByTestId('sk');
+    expect(skeleton.querySelectorAll('.skeleton')).toHaveLength(4);
+    // Строка цены — тот же текст с обрезкой по cap, что у карточки; место названия — 2 строки.
+    expect(skeleton.querySelector('.type-price-sm.trim-cap')).toBeTruthy();
+    expect(skeleton.querySelector('.h-28')).toBeTruthy();
   });
 });

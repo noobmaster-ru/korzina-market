@@ -248,6 +248,11 @@ export const thirdBatchColors = {
    */
   'reset-pill-bg': '#E6EFF9',
   'reset-pill-border': '#C9E0FA',
+  /**
+   * Заголовок и шеврон блока «ТОП поставщики недели» без доступа [9453]: «поставщики недели»
+   * и шеврон — #93989E (у доступного блока — `text-primary`, как «товары недели» [9451]).
+   */
+  'home-section-muted': '#93989E',
 } as const satisfies Record<string, Color>;
 
 /**

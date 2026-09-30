@@ -37,7 +37,10 @@ export interface ProductCards {
    * с приоритетом.
    */
   card: (item: ProductCardDto, index?: number) => ReactNode;
-  /** Карточка карусели «Горячие предложения» [9326]: одно фото пресета `hot`. */
+  /**
+   * Карточка карусели «ТОП товары недели» [9451]: одно фото пресета `hot`, без бейджа Hot — в
+   * блоке все товары Hot (решение заказчика 30.09.2026).
+   */
   compact: (item: ProductCardDto) => ReactNode;
 }
 
@@ -112,7 +115,6 @@ export function useProductCards(
           image={image ? <Picture sources={image} /> : undefined}
           price={price(item.price)}
           name={item.title}
-          hot={item.is_hot ? PRODUCT_TEXTS.hot : undefined}
           favorite={favorites.isFavorite(item.id)}
           favoriteLabel={PRODUCT_TEXTS.favorite}
           onToggleFavorite={toggle(item.id)}

@@ -1,5 +1,6 @@
 // Истории экрана «Список товаров» (этап 3.3): подкатегория [9300; «Аксессуары» «Нового Года» —
-// 9448, этап 6.4], «Акции» [9318] и шторка сортировки поверх «Акций» [9320] — шаблон в ScreenStory (+ BottomNav, таб каталога), сверка
+// 9448, этап 6.4], «Акции» [9318], «Горячие предложения» [9455, этап 6.5] и шторка сортировки
+// поверх «Акций» [9320] — шаблон в ScreenStory (+ BottomNav, таб каталога), сверка
 // всего кадра. Тексты — TEXTS.md «Акции и сортировка», подпись кнопки — «Назад». Карточки и фото —
 // ./list-data.tsx (фикстуры эталонов со стёртыми оверлеями, как в историях ProductGrid).
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -12,6 +13,7 @@ import {
   PRODUCTS_9300,
   PRODUCTS_9318,
   PRODUCTS_9448,
+  PRODUCTS_9455,
   photoMasksOf,
   productCards,
   row3Masks,
@@ -113,6 +115,32 @@ export const NewYear9448: Story = {
   parameters: {
     visual: screenVisual('9448', {
       masks: photoMasksOf(['product-acc-1', 'product-acc-2', 'product-acc-3']),
+    }),
+  },
+};
+
+/**
+ * «Горячие предложения» [9455]: шеврон «ТОП товары недели» на главной [9451] — все товары Hot, у
+ * каждой карточки бейдж Hot, скидок нет (§19 п. 32). Таб — как на кадре, «Каталог»: у конкурента
+ * список открыт в каталоге, в приложении — в текущем табе [уточнить] (PLAN §19 п. 57). Маски фото —
+ * как у 9300; в полосе под нав-баром открыты Hot обеих карточек третьего ряда.
+ */
+export const Hot9455: Story = {
+  name: '«Горячие предложения» (9455)',
+  tags: ['visual'],
+  args: { title: 'Горячие предложения' },
+  loaders: [cardsLoader(PRODUCTS_9455)],
+  render: (args, { loaded }) => (
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 0 }}>
+      <ProductListScreen {...args}>{productCards(PRODUCTS_9455, loaded)}</ProductListScreen>
+    </ScreenStory>
+  ),
+  parameters: {
+    visual: screenVisual('9455', {
+      masks: [
+        ...photoMasksOf(['product-hot-1', 'product-hot-2', 'product-hot-3', 'product-hot-4']),
+        ...row3Masks(694, 'both'),
+      ],
     }),
   },
 };

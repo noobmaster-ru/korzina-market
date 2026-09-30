@@ -29,7 +29,11 @@ test('карта: форма для чека, ссылка во внешнем �
   await captureOpenedLinks(page);
   const calls = await mockApi(page, { access: 'inactive', paysSuccessfully: true });
   await page.goto('/home');
-  await page.getByRole('button', { name: 'Оформить подписку' }).click();
+  // Карточка подписки сверху [9326]; вторая такая кнопка — в блоке «ТОП поставщики недели» [9453].
+  await page
+    .locator('section', { hasText: 'Вы находитесь в пробной версии' })
+    .getByRole('button', { name: 'Оформить подписку' })
+    .click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
 

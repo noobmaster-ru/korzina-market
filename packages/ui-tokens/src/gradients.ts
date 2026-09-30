@@ -297,6 +297,24 @@ export const gradients = {
     base: 'linear-gradient(145deg, #38A0FE, #1880F8)',
     where: 'ChipButton выбранный (recipe-choice-chip-selected)',
   },
+  'scroll-track': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Дорожка полосы прокрутки карусели «ТОП товары недели» [9451]: 29,33–360 × 409–414, слева
+     * светлее — #F8FAFD у 40, #F0F5FA у 155, #EBF0F8 у 350. В PLAN нет — [уточнить].
+     */
+    base: 'linear-gradient(90deg, #F8FAFD, #EAF0F8)',
+    where: 'HotCarousel: дорожка полосы прокрутки [9451]',
+  },
+  'scroll-thumb': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Бегунок полосы прокрутки [9451]: 66,33–151 × 409,33–413, от лайма к синему по своей
+     * ширине — #AFF670 у левого края, #73C9A8 в середине, #1885FD у правого. [уточнить]
+     */
+    base: 'linear-gradient(90deg, #B0F76F, #1784FD)',
+    where: 'HotCarousel: бегунок полосы прокрутки [9451]',
+  },
   'avatar-placeholder': {
     plan: 'avatar-placeholder',
     /**

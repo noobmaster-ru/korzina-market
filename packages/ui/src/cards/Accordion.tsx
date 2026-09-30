@@ -4,6 +4,12 @@
 // `--accordion-panel-height` и поворот шеврона (`duration-accordion` 250 мс, [уточнить]); при reduced
 // motion — без анимации.
 // Замеры 9306: карточки 16–374 с 131, зазор 10; закрытая — 62 / 64 / 82 (1 / 2 / 3 строки).
+// Вариант `home` — блок «FAQ Ответы на вопросы» на главной [9453, 9454]: пункты компактнее,
+// в серой рамке без тени, вопрос крупнее, шеврон серый (этап 6.5).
+
+/** faq — экран FAQ [9306–9313]; home — блок FAQ на главной [9454]. */
+export type AccordionVariant = 'faq' | 'home';
+
 import { Accordion as BaseAccordion } from '@base-ui/react/accordion';
 import { type IconSpec, iconStroke, icons } from '@tema/ui-tokens';
 import { ChevronDown } from 'lucide-react';
@@ -16,15 +22,21 @@ export interface AccordionProps<Value = string>
     BaseAccordion.Root.Props<Value>,
     'multiple' | 'orientation' | 'loopFocus' | 'className'
   > {
+  /** Зазор между пунктами: 10 на экране FAQ [9306], 9 на главной [9454: 193,67 → 202,67]. */
+  variant?: AccordionVariant;
   className?: string;
 }
 
-/** Список карточек FAQ: колонка с зазором 10 (§12.5), несколько раскрытых сразу (§12.7). */
-export function Accordion<Value = string>({ className, ...props }: AccordionProps<Value>) {
+/** Список карточек FAQ: колонка с зазором, несколько раскрытых сразу (§12.7). */
+export function Accordion<Value = string>({
+  variant = 'faq',
+  className,
+  ...props
+}: AccordionProps<Value>) {
   return (
     <BaseAccordion.Root<Value>
       multiple
-      className={cx('flex min-w-0 flex-col gap-10', className)}
+      className={cx('flex min-w-0 flex-col', variant === 'home' ? 'gap-9' : 'gap-10', className)}
       {...props}
     />
   );
@@ -36,18 +48,32 @@ export interface AccordionItemProps
   question: ReactNode;
   /** Ответ: абзацы `<p>` и списки `<ul><li>`. */
   children: ReactNode;
+  /** Вид пункта: экран FAQ [9306] или блок FAQ на главной [9454]. */
+  variant?: AccordionVariant;
   className?: string;
 }
 
-export function AccordionItem({ question, children, className, ...props }: AccordionItemProps) {
+export function AccordionItem({
+  question,
+  children,
+  variant = 'faq',
+  className,
+  ...props
+}: AccordionItemProps) {
   const chevron: IconSpec = icons.accordion;
+  const home = variant === 'home';
   return (
     <BaseAccordion.Item
       className={cx(
-        // Карточка 16–374 (§12.5): рамка 1 px белая по контуру (16–17, 373–374; сверху 131–132),
-        // заливка `faq-card-bg` #FCFDFD (замер точно), r `faq-card` 20 (§12.4: ≈20,5), тень
-        // `shadow-card` — в зазорах 10 между карточками #E0E5ED.
-        'min-w-0 rounded-faq-card border border-white bg-faq-card-bg shadow-card',
+        home
+          ? // Главная [9454]: 22,67–367,33, рамка 1 px `divider` (#EAEDF1 / #EFF0F4 — Δ ≤ 2),
+            // фон — фон блока, тени нет. Скругление ≈18: пункт в строку по середине 137–193,67,
+            // а в 7,33 от края — 140,67–190 (у 18 дуга уходит на 3,5, у 19 — на 4) [уточнить].
+            'min-w-0 rounded-[18px] border border-divider'
+          : // Карточка 16–374 (§12.5): рамка 1 px белая по контуру (16–17, 373–374; сверху 131–132),
+            // заливка `faq-card-bg` #FCFDFD (замер точно), r `faq-card` 20 (§12.4: ≈20,5), тень
+            // `shadow-card` — в зазорах 10 между карточками #E0E5ED.
+            'min-w-0 rounded-faq-card border border-white bg-faq-card-bg shadow-card',
         className,
       )}
       {...props}
@@ -59,7 +85,13 @@ export function AccordionItem({ question, children, className, ...props }: Accor
             // Закрытая карточка 62 / 64 / 82 (§12.5) — это min 60 и поля 17,07 до cap / от
             // базовой линии (строки по 18): 2 строки — 27,87 + 34,14 = 62, 3 — 45,87 + 34,14 = 80
             // (плюс рамка 2). Поля: слева 15 (глиф «К» с 33), справа 15 (шеврон до 358).
-            'group flex min-h-60 w-full min-w-0 items-center py-[17.07px] pr-15 pl-15 text-left pressable',
+            'group flex w-full min-w-0 items-center text-left pressable',
+            // Главная [9454]: закрытый пункт 56,67 / 63,67 / 81,67 (1 / 2 / 3 строки) — min 54,67
+            // внутри рамки, поля 16,33 до cap и от базовой линии; глифы с 39,33 (поле 14,33
+            // и боковое поле «К»), шеврон — до 347,33 (справа 15,67 до рамки).
+            home
+              ? 'min-h-[54.67px] py-[16.33px] pr-[15.67px] pl-[14.33px]'
+              : 'min-h-60 py-[17.07px] pr-15 pl-15',
             // [уточнить] Недоступный пункт — скриншота нет (§12.7): шапка приглушена.
             'data-disabled:opacity-50',
           )}
@@ -71,7 +103,14 @@ export function AccordionItem({ question, children, className, ...props }: Accor
            * или» (до 319) помещается, а «Почему поставщик не отвечает сразу?» и «Безопасно ли
            * заказывать через БАЗУ?» (≈326) переносятся — как на 9312.
            */}
-          <span className="min-w-0 flex-1 text-text-primary type-faq-q trim-cap">{question}</span>
+          <span
+            className={cx(
+              'min-w-0 flex-1 text-text-primary trim-cap',
+              home ? 'type-faq-q-home' : 'type-faq-q',
+            )}
+          >
+            {question}
+          </span>
           {/*
            * `chevron-down` 20 `accent` (§12.6); раскрытый — повёрнут на 180° (на скриншотах —
            * `chevron-up`, глиф тот же): 342–354 × 158,67–165,33 при шапке 132–192. Поворот —
@@ -81,7 +120,15 @@ export function AccordionItem({ question, children, className, ...props }: Accor
             aria-hidden
             size={chevron.size}
             strokeWidth={chevron.strokeWidth ?? iconStroke.width}
-            className="ml-16 shrink-0 text-accent transition-transform duration-accordion ease-standard group-data-panel-open:rotate-180 motion-reduce:transition-none"
+            className={cx(
+              'shrink-0 transition-transform duration-accordion ease-standard',
+              'group-data-panel-open:rotate-180 motion-reduce:transition-none',
+              // На главной шеврон серый: #637184 [9454] — `text-state-desc` (#627082, Δ ≤ 2).
+              // Ширину вопроса задают переносы эталона: «Кто принимает оплату за заказ?» и
+              // «поставщиков указана ссылка на» — в строку, «…один раз» — нет, то есть 280,5–289
+              // в Chrome: зазор до шеврона 8 (ширина 284,67).
+              home ? 'ml-8 text-text-state-desc' : 'ml-16 text-accent',
+            )}
           />
         </BaseAccordion.Trigger>
       </BaseAccordion.Header>

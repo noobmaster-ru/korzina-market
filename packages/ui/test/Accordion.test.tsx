@@ -114,4 +114,24 @@ describe('Accordion / AccordionItem', () => {
     expect(item.className).toContain('shadow-none');
     expect(item.className).toContain('bg-faq-card-bg');
   });
+
+  it('вариант home [9454]: зазор 9, пункт в рамке без тени, вопрос крупнее, шеврон серый', () => {
+    const { container } = render(
+      <Accordion variant="home">
+        <AccordionItem value="a" variant="home" question="Как оформить заказ?">
+          <p>Ответ</p>
+        </AccordionItem>
+      </Accordion>,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('gap-9');
+    const item = root.firstElementChild as HTMLElement;
+    expect(item.className).toContain('border-divider');
+    expect(item.className).not.toContain('shadow-card');
+    expect(screen.getByText('Как оформить заказ?').className).toContain('type-faq-q-home');
+    const chevron = screen
+      .getByRole('button', { name: 'Как оформить заказ?' })
+      .querySelector('svg');
+    expect(chevron?.getAttribute('class')).toContain('text-text-state-desc');
+  });
 });

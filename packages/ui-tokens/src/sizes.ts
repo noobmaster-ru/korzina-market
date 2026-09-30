@@ -223,9 +223,13 @@ export const icons = {
    * `iconbox` — 20,2). [уточнить] PLAN §12.6.
    */
   currencyIconbox: { names: ['coins'], size: 20 },
-  /** Пилюля «Горячих предложений»: пламя белое. */
-  hotOffersFlame: { names: ['flame'], size: 18, color: 'white' },
-  hotOffersChevron: { names: ['chevron-right'], size: 24 },
+  /**
+   * Пилюли блоков главной, белые: `star` — «ТОП товары недели» [9451] (охват 15 × 14,33 —
+   * size 17, у 18 — 16), `package` — «ТОП поставщики недели» [9453].
+   */
+  homeSectionBadge: { names: ['star', 'package'], size: 17, color: 'white' },
+  /** Шеврон в строке заголовка блока главной [9451, 9453]: охват 8 × 14. */
+  homeSectionChevron: { names: ['chevron-right'], size: 24 },
   /**
    * Замер 9305: охват `shield-check` 14,33×17,67 — size 19,33 (у 20 — 15×18,3). PLAN 20.
    * [уточнить] PLAN §12.6.

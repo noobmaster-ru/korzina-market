@@ -10,6 +10,7 @@ export {
   AccordionItemSkeleton,
   type AccordionItemSkeletonProps,
   type AccordionProps,
+  type AccordionVariant,
 } from './cards/Accordion.tsx';
 export {
   CategoryGrid,
@@ -22,11 +23,11 @@ export {
 export { CurrencyCard, type CurrencyCardProps } from './cards/CurrencyCard.tsx';
 export { FilterCard, type FilterCardProps } from './cards/FilterCard.tsx';
 export {
-  HotCarousel,
-  type HotCarouselProps,
-  HotOffersCard,
-  type HotOffersCardProps,
-} from './cards/HotOffersCard.tsx';
+  HomeSection,
+  type HomeSectionIcon,
+  type HomeSectionProps,
+} from './cards/HomeSection.tsx';
+export { HotCarousel, type HotCarouselProps } from './cards/HotCarousel.tsx';
 export { InfoCard, type InfoCardProps } from './cards/InfoCard.tsx';
 export { NoteCard, type NoteCardProps } from './cards/NoteCard.tsx';
 export { PhotoDots, type PhotoDotsProps, type PhotoDotsSize } from './cards/PhotoDots.tsx';

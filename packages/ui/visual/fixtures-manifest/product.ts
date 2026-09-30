@@ -91,6 +91,35 @@ export const fixtures: FixtureEntry[] = [
     format: 'webp',
     notes: '«Аксессуары», 3-я карточка: бант',
   },
+  // «Горячие предложения» [9455]: сетка 9300 (ряд 2: рамка сверху 387,33–388,33), у всех Hot.
+  {
+    name: 'product-hot-1',
+    ref: '9455',
+    rect: { x: 11, y: 81.67, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Горячие предложения», 1-я карточка: молочный костюм; Hot впечатан',
+  },
+  {
+    name: 'product-hot-2',
+    ref: '9455',
+    rect: { x: 201, y: 81.67, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Горячие предложения», 2-я карточка: серое худи; Hot впечатан',
+  },
+  {
+    name: 'product-hot-3',
+    ref: '9455',
+    rect: { x: 11, y: 388.33, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Горячие предложения», 3-я карточка: пижамный костюм; Hot впечатан',
+  },
+  {
+    name: 'product-hot-4',
+    ref: '9455',
+    rect: { x: 201, y: 388.33, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Горячие предложения», 4-я карточка: бежевый пиджак; Hot впечатан',
+  },
   {
     name: 'product-fav-1',
     ref: '9321',
@@ -242,6 +271,12 @@ const SM_5: ReadonlyArray<readonly [number, number]> = [
 const SM_4: ReadonlyArray<readonly [number, number]> = [
   [121.67, 135],
   [140, 146],
+  [152.33, 158.67],
+  [165, 171],
+];
+/** Три фотографии [9455, как 9321 и 9462]: пилюля 55,67 (125,33–181). */
+const SM_3: ReadonlyArray<readonly [number, number]> = [
+  [134, 147.33],
   [152.33, 158.67],
   [165, 171],
 ];
@@ -444,6 +479,48 @@ export const PHOTO_OVERLAYS: Record<string, PhotoOverlays> = {
     heart: heartAt(cardPhoto(10, 387.33)),
     badges: [],
     pill: pill({ x: 113, y: 574.67, width: 68, height: 23.33 }, { y: 583.33, height: 6, xs: SM_4 }),
+  },
+  // «Горячие предложения» 9455: сетка 9300, Hot у всех (8,33 / 8,67 от края фото). У пижамы
+  // 2 фото — пилюля 43,33 (137,67–181), у остальных 3 — пилюля 55,67 (125,33 / 315,33–371).
+  'product-hot-1': {
+    ref: '9455',
+    photo: cardPhoto(10, 80.67),
+    heart: heartAt(cardPhoto(10, 80.67)),
+    badges: [{ x: 18.33, y: 89, ...HOT }],
+    pill: pill(
+      { x: 125.33, y: 268, width: 55.67, height: 23.33 },
+      { y: 276.67, height: 6, xs: SM_3 },
+    ),
+  },
+  'product-hot-2': {
+    ref: '9455',
+    photo: cardPhoto(200, 80.67),
+    heart: heartAt(cardPhoto(200, 80.67)),
+    badges: [{ x: 208.33, y: 89, ...HOT }],
+    pill: pill(
+      { x: 315.33, y: 268, width: 55.67, height: 23.33 },
+      { y: 276.67, height: 6, xs: shift(SM_3, 190) },
+    ),
+  },
+  'product-hot-3': {
+    ref: '9455',
+    photo: cardPhoto(10, 387.33),
+    heart: heartAt(cardPhoto(10, 387.33)),
+    badges: [{ x: 18.33, y: 396, ...HOT }],
+    pill: pill(
+      { x: 137.67, y: 574.67, width: 43.33, height: 23.33 },
+      { y: 583.33, height: 6, xs: SM_2 },
+    ),
+  },
+  'product-hot-4': {
+    ref: '9455',
+    photo: cardPhoto(200, 387.33),
+    heart: heartAt(cardPhoto(200, 387.33)),
+    badges: [{ x: 208.33, y: 396, ...HOT }],
+    pill: pill(
+      { x: 315.33, y: 574.67, width: 55.67, height: 23.33 },
+      { y: 583.33, height: 6, xs: shift(SM_3, 190) },
+    ),
   },
   // Избранное 9321: фото 152,33–371,67 (219,33), сердца залиты — с кольцом 4 px.
   'product-fav-1': {

@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import type { FaqAnswerBlockDto } from '@tema/contracts';
 import { AccordionItem, AccordionItemSkeleton } from '@tema/ui';
 import { FaqScreen } from '@tema/ui/screens';
 import type { ReactNode } from 'react';
@@ -10,6 +9,7 @@ import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { BACK_LABEL, FAQ_TEXTS, STATE_TEXTS } from '../../texts.ts';
 import { errorText } from '../../ui/error-text.ts';
+import { faqAnswer } from '../../ui/faq-answer.tsx';
 
 // FAQ приложения (PLAN §2.2, этап 3.7) [9306–9313]: вопросы и ответы из админки (`GET /v1/faq`),
 // раскрыть можно несколько пунктов сразу. При открытии все закрыты (решение заказчика
@@ -17,23 +17,6 @@ import { errorText } from '../../ui/error-text.ts';
 
 /** Скелетоны карточек, пока грузится список: экран до нав-бара (9306 — пять карточек). */
 const SKELETONS = 5;
-
-/** Ответ: абзацы и маркированные списки (@tema/contracts `faqAnswerBlockSchema`). */
-function answer(blocks: readonly FaqAnswerBlockDto[]): ReactNode {
-  // Блоки — статичный текст по порядку из админки: место в ответе и есть ключ.
-  return blocks.map((block, index) => {
-    const key = `${block.type}:${index}`;
-    return block.type === 'paragraph' ? (
-      <p key={key}>{block.text}</p>
-    ) : (
-      <ul key={key}>
-        {block.items.map((item, line) => (
-          <li key={`${line}:${item}`}>{item}</li>
-        ))}
-      </ul>
-    );
-  });
-}
 
 export function FaqPage() {
   const screen = useScreen('/profile/faq');
@@ -51,7 +34,7 @@ export function FaqPage() {
   } else {
     children = items.map((item) => (
       <AccordionItem key={item.id} value={item.id} question={item.question}>
-        {answer(item.answer_blocks)}
+        {faqAnswer(item.answer_blocks)}
       </AccordionItem>
     ));
   }

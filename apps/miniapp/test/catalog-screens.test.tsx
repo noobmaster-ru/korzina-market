@@ -39,6 +39,7 @@ function catalogApi(path: string, _options: RequestOptions) {
     return { items: LIST, next_cursor: null };
   }
   if (url.pathname === '/api/v1/promo/products') return { items: PROMO, next_cursor: null };
+  if (url.pathname === '/api/v1/hot/list') return { items: PROMO, next_cursor: null };
   if (url.pathname === '/api/v1/search') return { items: FOUND, next_cursor: null };
   throw new ApiError(404, 'not_found', `нет ${path}`);
 }
@@ -274,6 +275,22 @@ describe('список товаров [9300] и «Акции» [9318]', () => {
     // Пилюля точек фото — вариант xs (§12.6), у кнопок шапки свой data-size.
     expect(app.pane('home')?.querySelector('[data-size="xs"]')).not.toBeNull();
     expect(app.pane('home')?.querySelector('[data-size="sm"]')).toBeNull();
+  });
+
+  it('«Горячие предложения» [9455]: заголовок, Hot у карточек, без старой цены; сортировка', async () => {
+    const app = await renderApp('/home/hot', { boot: boot(), api: catalogApi });
+    await vi.waitFor(() => expect(app.pane('home')?.textContent).toContain(PROMO[0]?.title));
+    expect(app.pane('home')?.querySelector('h1')?.textContent).toBe(CATALOG_TEXTS.hot);
+    expect(requestsTo(app.requests, '/api/v1/hot/list')).toEqual([{ sort: 'new' }]);
+    expect(app.pane('home')?.textContent).toContain(PRODUCT_TEXTS.hot);
+    // Старая цена и скидка — только в «Акциях» (§19 п. 32).
+    expect(app.pane('home')?.querySelector('s')).toBeNull();
+    expect(app.pane('home')?.textContent).not.toContain('-33%');
+
+    await app.go('/home/hot?sort=price_asc');
+    await vi.waitFor(() =>
+      expect(requestsTo(app.requests, '/api/v1/hot/list')).toContainEqual({ sort: 'price_asc' }),
+    );
   });
 });
 

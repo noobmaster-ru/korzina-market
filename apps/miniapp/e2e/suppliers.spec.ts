@@ -171,6 +171,9 @@ test('без доступа: плитка ведёт к карточке под�
   await page.goto('/home');
   await page.getByRole('button', { name: 'Поставщики', exact: true }).click();
   await expect(page).toHaveURL(/\/home\/suppliers$/);
+  // Ждём сам экран: та же карточка подписки есть и в блоке «ТОП поставщики недели» главной
+  // [9453], пока чанк экрана грузится, главная ещё на месте.
+  await expect(page.getByRole('heading', { name: 'Поставщики', level: 1 })).toBeVisible();
   await expect(
     page.getByRole('heading', { name: 'Поставщики доступны по подписке' }),
   ).toBeVisible();

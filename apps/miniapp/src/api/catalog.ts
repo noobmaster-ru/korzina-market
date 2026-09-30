@@ -32,8 +32,8 @@ export function apiPath(path: string, params: Record<string, string | undefined>
 }
 
 /**
- * «Горячие предложения» на главной без доступа [9326]: первая страница `is_hot`, фото — пресет
- * `hot`. Весь список Hot — по шеврону [ждём скрин].
+ * Карусель «ТОП товары недели» на главной [9451]: первая страница `is_hot`, фото — пресет `hot`.
+ * Весь список — по шеврону, «Горячие предложения» [9455] (`hotListQuery`).
  */
 export function hotProductsQuery(api: ApiClient) {
   return queryOptions({
@@ -101,6 +101,11 @@ export function categoryProductsQuery(api: ApiClient, id: string, sort: ProductS
 /** «Акции» [9318]: товары со старой ценой (§19 п. 31), сортировка [9320]. */
 export function promoProductsQuery(api: ApiClient, sort: ProductSort) {
   return productPages(['catalog', 'promo', sort], '/api/v1/promo/products', { sort }, api);
+}
+
+/** «Горячие предложения» [9455]: все товары с флагом Hot (§19 п. 43), сортировка [9320]. */
+export function hotListQuery(api: ApiClient, sort: ProductSort) {
+  return productPages(['catalog', 'hot-list', sort], '/api/v1/hot/list', { sort }, api);
 }
 
 /**

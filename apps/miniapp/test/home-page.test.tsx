@@ -1,11 +1,20 @@
+import type { FaqResponse } from '@tema/contracts';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type RequestOptions } from '../src/api/client.ts';
-import { HOME_TEXTS, NAV_LABELS, PRODUCT_TEXTS, STATE_TEXTS } from '../src/texts.ts';
-import { boot, product, TILES, uuid } from './data.ts';
+import {
+  HOME_TEXTS,
+  NAV_LABELS,
+  PRODUCT_TEXTS,
+  STATE_TEXTS,
+  SUPPLIERS_TEXTS,
+} from '../src/texts.ts';
+import { boot, product, supplier, TILES, uuid } from './data.ts';
 import { renderApp, unmountAll } from './render-app.tsx';
 
-// Главная (этап 3.2, PLAN §2.2): режимы по доступу [9294, 9326], поиск на месте [9319].
+// Главная (этапы 3.2, 6.5, PLAN §2.2): режимы по доступу [9294, 9326], блоки под карточкой —
+// «ТОП товары недели» [9451], плитки, «ТОП поставщики недели» [9453], FAQ [9454]; поиск на
+// месте [9319].
 
 afterEach(unmountAll);
 
@@ -13,6 +22,20 @@ const HOT = [
   product(1, 'Костюм с объемными рукавами', 499_000, { is_hot: true }),
   product(2, 'Укороченное пальто', 690_000, { is_hot: true }),
 ];
+const TOP = [
+  supplier(1, 'К Б 2А-34 Женская одежда ISMAT'),
+  supplier(2, 'MAZARINI К/Б 2А-34'),
+  supplier(3, 'MARELLA КБ 2Г-11 САДОВОД'),
+];
+const FAQ: FaqResponse = {
+  items: [
+    {
+      id: uuid(801),
+      question: 'Как оформить заказ?',
+      answer_blocks: [{ type: 'paragraph', text: 'Напрямую у поставщика.' }],
+    },
+  ],
+};
 const FOUND = [
   product(11, 'Брюки женские', 250_000),
   product(12, 'Штаны спортивные', 180_000, { old_price: 300_000, discount_percent: 40 }),
@@ -21,6 +44,8 @@ const FOUND = [
 function catalogApi(path: string, _options: RequestOptions) {
   const url = new URL(path, 'https://app.test');
   if (url.pathname === '/api/v1/hot/products') return { items: HOT, next_cursor: null };
+  if (url.pathname === '/api/v1/suppliers/top') return { items: TOP };
+  if (url.pathname === '/api/v1/faq') return FAQ;
   if (url.pathname === '/api/v1/search') return { items: FOUND, next_cursor: null };
   if (url.pathname.startsWith('/api/v1/favorites/products/')) {
     return { products: 1, suppliers: 0, total: 1 };
@@ -43,23 +68,112 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 
+const heading = (app: Awaited<ReturnType<typeof renderApp>>, name: string) =>
+  [...(app.pane('home')?.querySelectorAll('h2') ?? [])].find((h) => h.textContent === name) ?? null;
+
+const TOP_PRODUCTS = `${HOME_TEXTS.topProducts.badge}${HOME_TEXTS.topProducts.title}`;
+const TOP_SUPPLIERS = `${HOME_TEXTS.topSuppliers.badge}${HOME_TEXTS.topSuppliers.title}`;
+const FAQ_BLOCK = `${HOME_TEXTS.faq.badge}${HOME_TEXTS.faq.title}`;
+
 describe('главная: режимы по доступу', () => {
-  it('есть доступ — InfoCard «ВАЖНО!» и плитки, «Горячие» не запрашиваются [9294]', async () => {
+  it('есть доступ — «ВАЖНО!» и блоки: ТОП товары, плитки, три поставщика недели, FAQ', async () => {
     const app = await renderApp('/home', { boot: boot({ access: 'trial' }), api: catalogApi });
-    await vi.waitFor(() => expect(app.text()).toContain(HOME_TEXTS.info.title));
-    expect(app.text()).toContain(HOME_TEXTS.info.badge);
-    for (const tile of TILES) expect(app.text()).toContain(tile.title);
+    await vi.waitFor(() => expect(app.text()).toContain(TOP[2]?.name));
+    expect(app.text()).toContain(HOME_TEXTS.info.title);
     expect(app.text()).not.toContain(HOME_TEXTS.subscribe.title);
-    expect(app.requests.map(({ path }) => path)).not.toContain('/api/v1/hot/products');
+    // Порядок (решение заказчика 30.09.2026): ТОП товары → плитки → ТОП поставщики → FAQ.
+    await vi.waitFor(() => expect(heading(app, FAQ_BLOCK)).not.toBeNull());
+    const order = [
+      heading(app, TOP_PRODUCTS),
+      [...(app.pane('home')?.querySelectorAll('button') ?? [])].find(
+        (b) => b.textContent === TILES[0]?.title,
+      ),
+      heading(app, TOP_SUPPLIERS),
+      heading(app, FAQ_BLOCK),
+    ];
+    for (let k = 1; k < order.length; k += 1) {
+      const prev = order[k - 1];
+      const next = order[k];
+      if (!prev || !next) throw new Error(`нет блока ${k}`);
+      expect(prev.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(app.text()).toContain(HOT[0]?.title);
+    expect(app.text()).toContain(FAQ.items[0]?.question);
+    // Строки поставщиков — с доступом, заголовок не приглушён.
+    expect(heading(app, TOP_SUPPLIERS)?.innerHTML).not.toContain('text-home-section-muted');
   });
 
-  it('нет доступа — «Оформить подписку», «Горячие предложения» и плитки без замка [9326]', async () => {
+  it('нет доступа — «Оформить подписку» и те же блоки; в «ТОП поставщиках» карточка подписки', async () => {
     const app = await renderApp('/home', { boot: boot({ access: 'inactive' }), api: catalogApi });
     await vi.waitFor(() => expect(app.text()).toContain(HOT[0]?.title));
     expect(app.text()).toContain(HOME_TEXTS.subscribe.title);
-    expect(app.text()).toContain(HOME_TEXTS.hotOffers);
     for (const tile of TILES) expect(app.text()).toContain(tile.title);
     expect(app.text()).not.toContain(HOME_TEXTS.info.title);
+    expect(heading(app, TOP_SUPPLIERS)?.innerHTML).toContain('text-home-section-muted');
+    expect(app.text()).toContain(SUPPLIERS_TEXTS.locked.title);
+    expect(app.text()).not.toContain(TOP[0]?.name);
+    // Список «ТОП поставщиков» без доступа не запрашивается: 402 ответил бы сервер.
+    expect(app.requests.map(({ path }) => path)).not.toContain('/api/v1/suppliers/top');
+    await vi.waitFor(() => expect(heading(app, FAQ_BLOCK)).not.toBeNull());
+  });
+
+  it('шевроны: «ТОП товары» — «Горячие предложения», «ТОП поставщики» — «Поставщики»', async () => {
+    const app = await renderApp('/home', { boot: boot({ access: 'trial' }), api: catalogApi });
+    await vi.waitFor(() => expect(heading(app, TOP_SUPPLIERS)).not.toBeNull());
+    await app.click(heading(app, TOP_PRODUCTS)?.querySelector('button') ?? null);
+    expect(app.router.state.location.pathname).toBe('/home/hot');
+    await act(() => app.router.history.back());
+    await vi.waitFor(() => expect(app.router.state.location.pathname).toBe('/home'));
+    await vi.waitFor(() => expect(heading(app, TOP_SUPPLIERS)).not.toBeNull());
+    await app.click(heading(app, TOP_SUPPLIERS)?.querySelector('button') ?? null);
+    expect(app.router.state.location.pathname).toBe('/home/suppliers');
+  });
+
+  it('карточка подписки в «ТОП поставщиках» открывает шторку оплаты', async () => {
+    const app = await renderApp('/home', { boot: boot({ access: 'inactive' }), api: catalogApi });
+    await vi.waitFor(() => expect(app.text()).toContain(SUPPLIERS_TEXTS.locked.title));
+    const buttons = [...app.container.querySelectorAll('button')].filter(
+      (element) => element.textContent === SUPPLIERS_TEXTS.locked.action,
+    );
+    // Две кнопки «Оформить подписку»: в верхней карточке и в блоке поставщиков — берём вторую.
+    await app.click(buttons.at(-1) ?? null);
+    expect(app.router.state.location.search).toMatchObject({ sheet: 'payment' });
+  });
+
+  it('402 на «ТОП поставщиков» (доступ кончился на сервере) — карточка подписки в блоке', async () => {
+    const app = await renderApp('/home', {
+      boot: boot({ access: 'trial' }),
+      api: (path, options) => {
+        if (path.startsWith('/api/v1/suppliers/top')) {
+          throw new ApiError(402, 'payment_required', 'нет доступа');
+        }
+        return catalogApi(path, options);
+      },
+    });
+    await vi.waitFor(() => expect(app.text()).toContain(SUPPLIERS_TEXTS.locked.title));
+    expect(heading(app, TOP_SUPPLIERS)?.innerHTML).toContain('text-home-section-muted');
+  });
+
+  it('нет ТОП-товаров, ТОП-поставщиков и FAQ — блоков нет, плитки на месте', async () => {
+    const app = await renderApp('/home', {
+      boot: boot({ access: 'trial' }),
+      api: (path, options) => {
+        const url = new URL(path, 'https://app.test');
+        if (url.pathname === '/api/v1/hot/products') return { items: [], next_cursor: null };
+        if (url.pathname === '/api/v1/suppliers/top') return { items: [] };
+        if (url.pathname === '/api/v1/faq') return { items: [] };
+        return catalogApi(path, options);
+      },
+    });
+    await vi.waitFor(() => expect(app.text()).toContain(TILES[0]?.title));
+    await vi.waitFor(() => {
+      for (const name of [TOP_PRODUCTS, TOP_SUPPLIERS, FAQ_BLOCK]) {
+        expect(heading(app, name)).toBeNull();
+      }
+    });
+    expect(app.requests.map(({ path }) => new URL(path, 'https://app.test').pathname)).toEqual(
+      expect.arrayContaining(['/api/v1/hot/products', '/api/v1/suppliers/top', '/api/v1/faq']),
+    );
   });
 
   it('доступ истёк, пока приложение открыто, — режим без доступа', async () => {

@@ -23,6 +23,7 @@ export {
 } from './favorites/FavoritesScreen.tsx';
 export {
   type HomeAccessContent,
+  type HomeBlocks,
   type HomeContent,
   type HomeNoAccessContent,
   HomeScreen,

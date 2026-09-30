@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Accordion, AccordionItem } from '../src/cards/Accordion.tsx';
 import { CategoryTile } from '../src/cards/CategoryTile.tsx';
-import { HotCarousel } from '../src/cards/HotOffersCard.tsx';
+import { HotCarousel } from '../src/cards/HotCarousel.tsx';
 import { TAB_SCREEN_ATTR } from '../src/screens/_layout/TabScreen.tsx';
 import { HomeScreen } from '../src/screens/home/HomeScreen.tsx';
 
@@ -35,7 +36,7 @@ describe('HomeScreen', () => {
     expect(screen.getByRole('searchbox', { name: 'Поиск' })).toBeTruthy();
   });
 
-  it('без доступа — «Оформить подписку», «Горячие предложения», плитки [9326]', () => {
+  it('без доступа — «Оформить подписку», блоки: ТОП товары, плитки, ТОП поставщики, FAQ', () => {
     const onSubscribe = vi.fn();
     render(
       <HomeScreen
@@ -48,18 +49,50 @@ describe('HomeScreen', () => {
             action: 'Оформить подписку',
             onSubscribe,
           },
-          hotOffers: { title: 'Горячие предложения', children: <HotCarousel>{null}</HotCarousel> },
+          topProducts: {
+            badge: { icon: 'star', label: 'ТОП' },
+            title: 'товары недели',
+            onOpenAll: () => {},
+            children: <HotCarousel>{null}</HotCarousel>,
+          },
           tiles,
+          topSuppliers: {
+            badge: { icon: 'package', label: 'ТОП' },
+            title: 'поставщики недели',
+            muted: true,
+            children: <p>Поставщики доступны по подписке</p>,
+          },
+          faq: {
+            badge: { label: 'FAQ' },
+            title: 'Ответы на вопросы',
+            children: (
+              <Accordion variant="home">
+                <AccordionItem value="order" variant="home" question="Как оформить заказ?">
+                  Ответ
+                </AccordionItem>
+              </Accordion>
+            ),
+          },
         }}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Оформить подписку' }));
     expect(onSubscribe).toHaveBeenCalledOnce();
-    expect(screen.getByText('Горячие предложения')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Акции' })).toBeTruthy();
+    // Порядок (решение заказчика 30.09.2026): ТОП товары → плитки → ТОП поставщики → FAQ.
+    const [top, tile, suppliers, faq] = [
+      screen.getByRole('heading', { level: 2, name: 'ТОП товары недели' }),
+      screen.getByRole('button', { name: 'Акции' }),
+      screen.getByRole('heading', { level: 2, name: 'ТОП поставщики недели' }),
+      screen.getByRole('heading', { level: 2, name: 'FAQ Ответы на вопросы' }),
+    ];
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(top, tile) && follows(tile, suppliers) && follows(suppliers, faq)).toBe(true);
+    expect(screen.getByText('Поставщики доступны по подписке')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Как оформить заказ?' })).toBeTruthy();
   });
 
-  it('без горячих товаров — без карточки «Горячих»', () => {
+  it('без горячих товаров — без блока «ТОП товары»', () => {
     render(
       <HomeScreen
         header={header}
@@ -70,7 +103,7 @@ describe('HomeScreen', () => {
         }}
       />,
     );
-    expect(screen.queryByText('Горячие предложения')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /товары недели/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Поставщики' })).toBeTruthy();
   });
 

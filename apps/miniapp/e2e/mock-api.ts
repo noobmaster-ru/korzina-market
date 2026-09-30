@@ -17,6 +17,7 @@ import type {
   SupplierDto,
   SupplierPage,
   TileDto,
+  TopSuppliersResponse,
 } from '@tema/contracts';
 
 // Подменённый API для E2E: ответы в форме контрактов @tema/contracts. Картинки — однотонная
@@ -434,6 +435,15 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       }
       case '/api/v1/hot/products':
         return json(page(HOT));
+      // «Горячие предложения» [9455]: все Hot, «Дешевле» — по цене.
+      case '/api/v1/hot/list':
+        return json(
+          page(
+            url.searchParams.get('sort') === 'price_asc'
+              ? [...HOT].sort((a, b) => a.price - b.price)
+              : HOT,
+          ),
+        );
       // RUM (§5.3): отчёты web-vitals, ответ — как у API.
       case '/api/v1/rum':
         return json({ ok: true });
@@ -459,6 +469,10 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
         if (url.pathname.startsWith('/api/v1/suppliers')) {
           if (access === 'inactive') return paymentRequired();
           if (url.pathname === '/api/v1/suppliers') return json(suppliersPage(url));
+          // «ТОП поставщики недели» на главной [9453]: первые три с флагом «ТОП».
+          if (url.pathname === '/api/v1/suppliers/top') {
+            return json({ items: SUPPLIERS.slice(0, 3) } satisfies TopSuppliersResponse);
+          }
           const [, , , , id, part] = url.pathname.split('/');
           if (part === 'contacts' && id === SUPPLIER.id) return json(CONTACTS);
           if (part === 'products') return json(page(LIST));

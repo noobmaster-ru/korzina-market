@@ -3,8 +3,9 @@ import { DEV_INIT_DATA } from '../playwright.config.ts';
 import { mockApi } from './mock-api.ts';
 
 // Скелетон главной из index.html (§5.3, этап 3.9): закрывает каркас, пока нет данных старта, и
-// повторяет его геометрию — хедер, поиск, нав-бар, место InfoCard и плитки [9294]. Уходит, когда
-// экран получил данные. Цвета сверяет test/boot-skeleton.test.ts.
+// повторяет его геометрию — хедер, поиск, нав-бар, место InfoCard, блок «ТОП товары недели»
+// (этап 6.5) и плитки [9294, 9451]. Уходит, когда экран получил данные. Цвета сверяет
+// test/boot-skeleton.test.ts.
 
 const boot = '#boot';
 const app = '[data-tab-pane="home"]';
@@ -78,18 +79,24 @@ test('скелетон повторяет каркас главной и ухо�
     expect(Math.abs(icon.y + icon.height / 2 - (button.y + button.height / 2))).toBeLessThan(0.5);
   }
   const card = await box(page.locator(`${boot} .boot-card`));
+  const block = await box(page.locator(`${boot} .boot-block`));
   const tiles = page.locator(`${boot} .boot-tiles i`);
   const skeletonTiles = [await box(tiles.nth(0)), await box(tiles.nth(1)), await box(tiles.nth(3))];
 
   release();
   await expect(page.locator(boot)).toHaveCount(0);
 
-  // Карточка — на месте заготовки. Её высота — по тексту (шрифт платформы), поэтому плитки
-  // сверяются от низа карточки: зазор 14, колонки и ряды — как у скелетона.
+  // Карточка — на месте заготовки. Её высота — по тексту (шрифт платформы), поэтому блок и
+  // плитки сверяются от низа карточки: зазоры 14, колонки и ряды — как у скелетона. Блок той же
+  // высоты и со скелетонами карточек, и с товарами — ждать товаров Hot не нужно.
   const info = await box(page.locator(`${app} section`).first());
   expectSameBox({ ...info, height: card.height }, card, 'карточка');
-  const realTiles = page.locator(`${app} [data-variant="home"] > *`);
   const shift = info.y + info.height - (card.y + card.height);
+  const topProducts = page.locator(`${app} section`, {
+    has: page.getByRole('heading', { name: 'ТОП товары недели' }),
+  });
+  expectSameBox(await box(topProducts), { ...block, y: block.y + shift }, 'блок «ТОП товары»');
+  const realTiles = page.locator(`${app} [data-variant="home"] > *`);
   for (const [i, index] of [0, 1, 3].entries()) {
     const real = await box(realTiles.nth(index));
     const skeleton = skeletonTiles[i];

@@ -1,10 +1,10 @@
-// ProductCardCompact (PLAN §12.5, §12.7): карточка товара в карусели «Горячие предложения» на
-// главной без доступа [9326] — фото 124×151 с бейджем Hot и кнопкой ♡, под ним цена и название.
-// Карусель — HotCarousel (cards/HotOffersCard.tsx). Замеры — measure по ref 9326.
+// ProductCardCompact (PLAN §12.5, §12.7): карточка товара в карусели «ТОП товары недели» на
+// главной [9451; прежде — «Горячие предложения», 9326] — фото 124×151 с кнопкой ♡, под ним цена
+// и название. Бейджа Hot нет: в блоке все товары — Hot (решение заказчика 30.09.2026, вид 9451).
+// Карусель — HotCarousel. Замеры — measure по ref 9451 и 9326.
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { FavoriteButton } from '../controls/FavoriteButton.tsx';
 import { cx } from '../lib/cx.ts';
-import { HotBadge } from '../misc/HotBadge.tsx';
 import { Skeleton } from '../misc/Skeleton.tsx';
 import { IMAGE_SLOT } from './CategoryTile.tsx';
 
@@ -13,10 +13,8 @@ export interface ProductCardCompactProps extends Omit<ComponentProps<'article'>,
   image?: ReactNode;
   /** Цена, уже отформатированная: «499 ₽». */
   price: ReactNode;
-  /** Название товара: до 2 строк + … (как в сетке, §12.3 `product-name`). */
+  /** Название товара: до 2 строк + … (`product-name-sm`). */
   name: ReactNode;
-  /** Текст бейджа (TEXTS.md): «Hot». Без него бейджа нет. */
-  hot?: ReactNode;
   /** В избранном: сердце залито (FavoriteButton glass). */
   favorite: boolean;
   /** Подпись кнопки ♡ для скринридера (текста у кнопки нет). */
@@ -32,7 +30,6 @@ export function ProductCardCompact({
   image,
   price,
   name,
-  hot,
   favorite,
   favoriteLabel,
   onToggleFavorite,
@@ -54,9 +51,9 @@ export function ProductCardCompact({
       {...props}
     >
       {/*
-       * Открытие товара — одна ссылка на фото, бейдж, цену и название, как у ProductCard: она же
+       * Открытие товара — одна ссылка на фото, цену и название, как у ProductCard: она же
        * нажимается целиком (`pressable`, §12.7) и обводится фокусом целиком. Доступное имя —
-       * Hot, цена и название (фото скрыто от скринридера).
+       * цена и название (фото скрыто от скринридера).
        */}
       <a href={href} onClick={onOpen} className="flex min-w-0 flex-col pressable">
         {/*
@@ -71,16 +68,6 @@ export function ProductCardCompact({
               {image}
             </span>
           )}
-          {/*
-           * Hot — в 7 от внешнего края фото (§12.5): бейдж 48,67 × 452,33 при фото 41,67 ×
-           * 445,33, то есть 6 от внутреннего края рамки. Внутри ссылки — нажимается вместе
-           * с фото.
-           */}
-          {hot !== undefined && hot !== null && (
-            <HotBadge size="sm" className="absolute top-6 left-6">
-              {hot}
-            </HotBadge>
-          )}
         </div>
         {/*
          * Цена: cap 604,67 — на 8,33 ниже фото (596,33; §12.5 «≈8,7»), «499 ₽» — глифы
@@ -90,12 +77,13 @@ export function ProductCardCompact({
          */}
         <span className="mt-[8.33px] block type-price-sm text-text-primary trim-cap">{price}</span>
         {/*
-         * [уточнить] Название — под нав-баром (9326: «Костюм с / объемными…», «Укороченное /
-         * пальто» видны на ≈5 %), размер и отступ не измерить; над нав-баром (628,67) его нет,
-         * то есть cap ниже ≈629. Стиль сетки — `product-name` (§12.3, 16/700/17px, до 2 строк),
-         * цвет `text-subtle`; строка — через 10,33 после базовой линии цены.
+         * Название [9451]: «Трикотажный / костюм» — cap 341, базовые линии 350 / 364, то есть
+         * cap на 9,67 ниже базовой линии цены (331,33): строка 14 — с 7. `product-name-sm`
+         * 13/800/14px, `text-subtle`, до 2 строк + … («…ртка с…»). Место под 2 строки есть
+         * всегда, как у ProductCard: иначе высота блока зависела бы от названий, и плитки
+         * под ним сдвигались бы, когда скелетоны сменяются товарами.
          */}
-        <span className="mt-[10.33px] line-clamp-2 type-product-name text-text-subtle">{name}</span>
+        <span className="mt-7 line-clamp-2 h-28 type-product-name-sm text-text-subtle">{name}</span>
       </a>
       {/*
        * ♡ — вне ссылки (кнопка внутри ссылки недопустима), в 7 от внешнего края фото (§12.5):
@@ -113,13 +101,23 @@ export function ProductCardCompact({
 }
 
 /**
- * [уточнить] Загрузка (§12.7): фото-скелетон 124×151 и полоса под цену; скриншота нет.
+ * Загрузка (§12.7): те же боксы, что у карточки, — фото 124×151, строка цены и две строки
+ * названия, — поэтому блок не меняет высоту, когда приходят товары. Строка цены — тот же текст
+ * `price-sm` с обрезкой по cap (высота — по шрифту платформы), полоса скелетона — поверх неё.
+ * [уточнить] Скриншота нет: длина полос — по тексту карточки (цена ≈72, название ≈110 и ≈80).
  */
 export function ProductCardCompactSkeleton({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div className={cx('flex w-124 shrink-0 flex-col gap-10', className)} {...props}>
+    <div aria-hidden className={cx('flex w-124 shrink-0 flex-col', className)} {...props}>
       <Skeleton className="h-151 rounded-16" />
-      <Skeleton className="h-18 w-72 rounded-pill" />
+      <div className="relative mt-[8.33px] type-price-sm trim-cap">
+        {'\u00A0'}
+        <Skeleton className="absolute inset-y-0 left-0 w-72 rounded-pill" />
+      </div>
+      <div className="mt-7 flex h-28 flex-col gap-4 py-2">
+        <Skeleton className="h-10 w-110 rounded-pill" />
+        <Skeleton className="h-10 w-80 rounded-pill" />
+      </div>
     </div>
   );
 }

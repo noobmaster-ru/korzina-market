@@ -4,6 +4,7 @@ import type {
   SupplierContactsResponse,
   SupplierDto,
   SupplierPage,
+  TopSuppliersResponse,
 } from '@tema/contracts';
 import { keysetPages } from './catalog.ts';
 import type { ApiClient } from './client.ts';
@@ -24,6 +25,17 @@ export function suppliersQuery(api: ApiClient, categoryIds: readonly string[]) {
     { categories },
     api,
   );
+}
+
+/**
+ * «ТОП поставщики недели» на главной [9453]: первые три с флагом «ТОП» из админки (решение
+ * заказчика 30.09.2026), порядок — как у списка. Аватары — пресет `supplier-thumb`.
+ */
+export function topSuppliersQuery(api: ApiClient) {
+  return queryOptions({
+    queryKey: ['suppliers', 'top'],
+    queryFn: ({ signal }) => api.request<TopSuppliersResponse>('/api/v1/suppliers/top', { signal }),
+  });
 }
 
 /** Шапка страницы поставщика [9317]: имя, описание, портрет (`supplier-hero`, §5.4). */

@@ -12,6 +12,7 @@ import { useBootstrap } from '../../api/bootstrap.ts';
 import {
   categoryProductsQuery,
   categoryQuery,
+  hotListQuery,
   promoProductsQuery,
   useApi,
 } from '../../api/catalog.ts';
@@ -207,6 +208,29 @@ export function PromoPage() {
       discounts
       replaceSearch={(update) => {
         void navigate({ to: '/$tab/promo', params: { tab }, search: update, replace: true });
+      }}
+    />
+  );
+}
+
+/**
+ * «Горячие предложения» [9455]: `/$tab/hot` — все товары с флагом Hot (§19 п. 43), по шеврону
+ * блока «ТОП товары недели» главной [9451]. Бейджи Hot — у всех карточек, как на эталоне.
+ */
+export function HotPage() {
+  const screen = useScreen('/$tab/hot');
+  const { tab } = screen;
+  const api = useApi();
+  const navigate = useNavigate();
+
+  return (
+    <ProductListPage
+      screen={screen}
+      title={CATALOG_TEXTS.hot}
+      query={(sort) => hotListQuery(api, sort)}
+      texts={{ empty: STATE_TEXTS.hotEmpty }}
+      replaceSearch={(update) => {
+        void navigate({ to: '/$tab/hot', params: { tab }, search: update, replace: true });
       }}
     />
   );

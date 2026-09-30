@@ -1,5 +1,6 @@
 // Данные историй списков группы «catalog» (этап 3.3): товары эталонов 9300 («Блузки и рубашки»),
-// 9318 («Акции») и 9448 («Аксессуары», этап 6.4), они же — выдача поиска в историях без эталона. Фото — фикстуры, вырезанные
+// 9318 («Акции»), 9448 («Аксессуары», этап 6.4) и 9455 («Горячие предложения», этап 6.5), они же —
+// выдача поиска в историях без эталона. Фото — фикстуры, вырезанные
 // из эталонов (visual/fixtures-manifest/product.ts); их оверлеи (сердце, Hot, скидка, точки)
 // стирает загрузчик `cardsLoader` до рендера, как в историях ProductGrid. Только для историй.
 import type { ComponentProps, ReactNode } from 'react';
@@ -101,6 +102,25 @@ export const PRODUCTS_9448: CardData[] = [
   { id: 'a3', photos: photos('product-acc-3', 4), price: '100 ₽', name: 'Бант' },
 ];
 
+/**
+ * «Горячие предложения» [9455]: сетка 9300, у всех Hot; у пижамы 2 фото, у остальных 3. Название
+ * первой — в 2 строки с «…». Названия второго ряда — под нав-баром, условные; третий ряд — полоса
+ * под нав-баром (Hot у обеих карточек), цены — ниже кадра, условные.
+ */
+export const PRODUCTS_9455: CardData[] = [
+  {
+    id: 'h1',
+    photos: photos('product-hot-1', 3),
+    price: '1 000 ₽',
+    name: 'Теплый костюм из футера молочного цвета',
+  },
+  { id: 'h2', photos: photos('product-hot-2', 3), price: '399 ₽', name: 'Худи' },
+  { id: 'h3', photos: photos('product-hot-3', 2), price: '499 ₽', name: 'Пижама' },
+  { id: 'h4', photos: photos('product-hot-4', 3), price: '600 ₽', name: 'Пиджак' },
+  { id: 'h5', photos: [], price: '800 ₽', name: 'Платье' },
+  { id: 'h6', photos: [], price: '900 ₽', name: 'Костюм' },
+].map((card) => ({ ...card, hot: 'Hot' }));
+
 /** Загрузчик истории: адреса фикстур без оверлеев эталона (`loaded.erased`). */
 export const cardsLoader = (items: readonly CardData[]) => async () => ({
   erased: await erasedFixtureUrls(items.flatMap((item) => item.photos)),
@@ -139,10 +159,11 @@ const ROW3_REASON =
 
 /**
  * Маски фото третьего ряда (с `top`): как у фото с фикстурой — открыты рамка, углы, сердце и
- * бейджи ± 6; `hot` — Hot у левой карточки (слева 8,33, сверху 8,67 от внешнего края фото).
+ * бейджи ± 6; `hot` — Hot у левой карточки (слева 8,33, сверху 8,67 от внешнего края фото),
+ * `'both'` — у обеих [9455].
  * `reason` — для ряда под нав-баром другого экрана (второй ряд страницы поставщика 9317).
  */
-export function row3Masks(top: number, hot: boolean, reason = ROW3_REASON): Masks {
+export function row3Masks(top: number, hot: boolean | 'both', reason = ROW3_REASON): Masks {
   const photo = (x: number) => ({ x, y: top, width: 180, height: 219.67, radius: 16 });
   const heart = (x: number) => ({ x: x + 180 - 9 - 35.67, y: top + 9, size: 35.67, ring: 0 });
   const cards: PhotoOverlays[] = [10, 200].map((x) => ({
@@ -150,7 +171,7 @@ export function row3Masks(top: number, hot: boolean, reason = ROW3_REASON): Mask
     photo: photo(x),
     heart: heart(x),
     badges:
-      hot && x === 10
+      hot === 'both' || (hot && x === 10)
         ? [{ x: x + 8.33, y: top + 8.67, width: 62.67, height: 25.67, radius: 12.83 }]
         : [],
   }));
