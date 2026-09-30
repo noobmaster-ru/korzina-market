@@ -22,7 +22,7 @@ import {
   SKIP_REASONS,
 } from './catalog/import/sadovod.ts';
 import { readXlsx } from './catalog/import/xlsx.ts';
-import { createCatalogWriter, pgBossCatalogJobs } from './catalog/writer.ts';
+import { createCatalogWriter, IMAGE_JOB_PRIORITY, pgBossCatalogJobs } from './catalog/writer.ts';
 import { loadMigrateConfig } from './config.ts';
 import { createLogger } from './logger.ts';
 
@@ -151,7 +151,11 @@ const boss = new PgBoss({
   schedule: false,
 });
 boss.on('error', (err) => logger.error({ err }, 'pg-boss: ошибка'));
-const writer = createCatalogWriter({ db, jobs: pgBossCatalogJobs(boss) });
+// Фото импорта обрабатываются после фото модераторов.
+const writer = createCatalogWriter({
+  db,
+  jobs: pgBossCatalogJobs(boss, { priority: IMAGE_JOB_PRIORITY.import }),
+});
 
 try {
   if (!dryRun) await boss.start();

@@ -29,17 +29,43 @@ export interface CatalogJobs {
 }
 
 /**
+ * Приоритеты `images.process`: pg-boss выбирает задачи по приоритету (больше — раньше), затем по
+ * времени постановки.
+ */
+export const IMAGE_JOB_PRIORITY = {
+  /** Загрузки админки — приоритет pg-boss по умолчанию. */
+  admin: 0,
+  /**
+   * Импорт каталога — после загрузок модераторов, иначе их фото ждали бы за всеми фото импорта
+   * (17 тыс. — часы).
+   */
+  import: -1,
+} as const;
+
+export interface CatalogJobsOptions {
+  /** Приоритет задач `images.process` (`IMAGE_JOB_PRIORITY`); без него — как у админки. */
+  readonly priority?: number;
+}
+
+/**
  * CatalogJobs поверх pg-boss. `boss` — запущенный экземпляр (`await boss.start()`): pg-boss
  * берёт настройки очереди (повторы, сроки) из своего кэша очередей, поэтому очередь должна
  * существовать — её создаёт worker при старте (apps/worker/src/jobs/images-process.ts).
  */
-export function pgBossCatalogJobs(boss: PgBossSender): CatalogJobs {
+export function pgBossCatalogJobs(
+  boss: PgBossSender,
+  options: CatalogJobsOptions = {},
+): CatalogJobs {
+  const { priority } = options;
   return {
     async enqueueImage(trx, job) {
       if (!trx.isTransaction) {
         throw new Error('images.process ставится только внутри транзакции CatalogWriter');
       }
-      const id = await boss.send(JOB_QUEUES.imagesProcess, job, { db: kyselyJobExecutor(trx) });
+      const id = await boss.send(JOB_QUEUES.imagesProcess, job, {
+        db: kyselyJobExecutor(trx),
+        ...(priority === undefined ? {} : { priority }),
+      });
       if (id === null) {
         // ON CONFLICT DO NOTHING в pg-boss: без singletonKey такого быть не должно.
         throw new Error('pg-boss не поставил задачу images.process');

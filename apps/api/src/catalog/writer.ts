@@ -84,6 +84,8 @@ export {
 } from './writer-errors.ts';
 export {
   type CatalogJobs,
+  type CatalogJobsOptions,
+  IMAGE_JOB_PRIORITY,
   kyselyJobExecutor,
   type PgBossExecutor,
   type PgBossSender,

@@ -8,7 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Адаптер постановки задач из CatalogWriter (apps/api). Импорт через границу приложений — только
 // в тесте: связку «API ставит задачу в своей транзакции → worker её выполняет» с настоящим
 // pg-boss можно проверить только здесь (в apps/api зависимости pg-boss пока нет).
-import { pgBossCatalogJobs } from '../../api/src/catalog/writer-jobs.ts';
+import {
+  type CatalogJobs,
+  IMAGE_JOB_PRIORITY,
+  pgBossCatalogJobs,
+} from '../../api/src/catalog/writer-jobs.ts';
 import type { ImagesProcessOutcome } from '../src/images/process-job.ts';
 import {
   attemptOf,
@@ -29,7 +33,8 @@ import {
 // images.process целиком: задача ставится в транзакции Kysely через pg-boss 12
 // (`send(..., { db })`), воркер pg-boss её забирает, фото становится ready, пресеты прогреты.
 // Ошибка в транзакции — ни строки фото, ни задачи. Задача, упавшая окончательно, уходит в
-// очередь недоставленных, и её обработчик дочищает цель.
+// очередь недоставленных, и её обработчик дочищает цель. Фото импорта ждут фото модераторов,
+// а очередь с запасом разбирается подряд, без пауз опроса.
 
 const queue = JOB_QUEUES.imagesProcess;
 let testDb: TestDatabase;
@@ -68,7 +73,17 @@ beforeAll(async () => {
   });
   boss.on('error', () => {});
   await boss.start();
-  await registerImagesProcess(boss, {
+  await registerImagesProcess(boss, imagesDeps());
+}, 60_000);
+
+afterAll(async () => {
+  await boss?.stop({ graceful: false }).catch(() => {});
+  await Promise.all([testDb?.destroy(), fake?.close(), imgcache?.close()]);
+}, 60_000);
+
+/** Обработчик images.process на одноразовой БД, fake-S3 и fake-imgcache. */
+function imagesDeps(): Parameters<typeof registerImagesProcess>[1] {
+  return {
     logger: pino({ level: 'silent' }),
     db: testDb.db,
     config: {
@@ -82,13 +97,8 @@ beforeAll(async () => {
       },
     },
     telegram: undefined,
-  });
-}, 60_000);
-
-afterAll(async () => {
-  await boss?.stop({ graceful: false }).catch(() => {});
-  await Promise.all([testDb?.destroy(), fake?.close(), imgcache?.close()]);
-}, 60_000);
+  };
+}
 
 async function imageStatus(id: string): Promise<string | undefined> {
   const row = await testDb.db
@@ -97,6 +107,32 @@ async function imageStatus(id: string): Promise<string | undefined> {
     .where('id', '=', id)
     .executeTakeFirst();
   return row?.status;
+}
+
+/** Фото товара и их задачи — одной транзакцией: после COMMIT воркер видит все задачи сразу. */
+async function enqueueImages(senders: readonly CatalogJobs[]): Promise<string[]> {
+  return testDb.db.transaction().execute(async (trx) => {
+    const ids: string[] = [];
+    for (const jobs of senders) {
+      const image = await trx
+        .insertInto('product_images')
+        .values({ product_id: productId, upload_key: 'uploads/e2e.jpg' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await jobs.enqueueImage(trx, { target: 'product_image', image_id: image.id });
+      ids.push(image.id);
+    }
+    return ids;
+  });
+}
+
+async function jobOf(pg: PgBoss, imageId: string) {
+  const [job] = await pg.findJobs<{ image_id: string }>(queue, { data: { image_id: imageId } });
+  return job;
+}
+
+async function jobStates(pg: PgBoss, imageIds: readonly string[]) {
+  return Promise.all(imageIds.map(async (id) => (await jobOf(pg, id))?.state));
 }
 
 describe('images.process через pg-boss', () => {
@@ -205,6 +241,69 @@ describe('images.process через pg-boss', () => {
       .poll(() => imageStatus(image.id), { timeout: 20_000, interval: 200 })
       .toBe('failed');
   }, 40_000);
+
+  it('фото модератора — раньше фото импорта, поставленных до него', async () => {
+    const imported = pgBossCatalogJobs(boss, { priority: IMAGE_JOB_PRIORITY.import });
+    const ids = await enqueueImages([imported, imported, pgBossCatalogJobs(boss)]);
+    await expect
+      .poll(() => jobStates(boss, ids), { timeout: 30_000, interval: 200 })
+      .toEqual(['completed', 'completed', 'completed']);
+
+    const jobs = await Promise.all(ids.map((id) => jobOf(boss, id)));
+    expect(jobs.map((job) => job?.priority)).toEqual([-1, -1, 0]);
+    const [first = Number.NaN, second = Number.NaN, admin = Number.NaN] = jobs.map(
+      (job) => job?.startedOn.getTime() ?? Number.NaN,
+    );
+    // Задача админки поставлена последней, а взята первой.
+    expect(admin).toBeLessThan(Math.min(first, second));
+  }, 60_000);
+});
+
+describe('очередь с запасом', () => {
+  // Свой pg-boss: сколько задач ждёт, pg-boss берёт из статистики очереди. Её обновляет
+  // супервизор — у worker раз в минуту (по умолчанию), здесь раз в секунду, как и кэш очередей.
+  let busy: PgBoss;
+
+  beforeAll(async () => {
+    busy = new PgBoss({
+      connectionString: testDb.connectionString,
+      schema: `pgboss_${randomUUID().replaceAll('-', '').slice(0, 8)}`,
+      schedule: false,
+      superviseIntervalSeconds: 1,
+      monitorIntervalSeconds: 1,
+      queueCacheIntervalSeconds: 1,
+    });
+    busy.on('error', () => {});
+    await busy.start();
+    await registerImagesProcess(busy, imagesDeps());
+  }, 60_000);
+
+  afterAll(async () => {
+    await busy?.stop({ graceful: false }).catch(() => {});
+  }, 60_000);
+
+  it('задачи идут подряд, без паузы опроса между ними', async () => {
+    const jobs = pgBossCatalogJobs(busy);
+    const ids = await enqueueImages(Array.from({ length: 8 }, () => jobs));
+    await expect
+      .poll(async () => (await jobStates(busy, ids)).every((state) => state === 'completed'), {
+        timeout: 40_000,
+        interval: 200,
+      })
+      .toBe(true);
+
+    const runs = (await Promise.all(ids.map((id) => jobOf(busy, id))))
+      .map((job) => ({
+        started: job?.startedOn.getTime() ?? Number.NaN,
+        completed: job?.completedOn?.getTime() ?? Number.NaN,
+      }))
+      .sort((a, b) => a.started - b.started);
+    // От конца задачи до начала следующей: с опросом раз в 2 с — почти 2 с (задача здесь идёт
+    // доли секунды), подряд — миллисекунды. Первая-вторая могут ждать опроса, пока статистика не
+    // увидела очередь, последняя — когда в ней осталась одна задача.
+    const gaps = runs.slice(1).map((run, i) => run.started - (runs[i]?.completed ?? Number.NaN));
+    expect(gaps.filter((gap) => gap < 500).length).toBeGreaterThanOrEqual(4);
+  }, 60_000);
 });
 
 describe('итог прошлой попытки', () => {
