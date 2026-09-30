@@ -1,5 +1,5 @@
-// Истории экрана «Список товаров» (этап 3.3): подкатегория [9300], «Акции» [9318] и шторка
-// сортировки поверх «Акций» [9320] — шаблон в ScreenStory (+ BottomNav, таб каталога), сверка
+// Истории экрана «Список товаров» (этап 3.3): подкатегория [9300; «Аксессуары» «Нового Года» —
+// 9448, этап 6.4], «Акции» [9318] и шторка сортировки поверх «Акций» [9320] — шаблон в ScreenStory (+ BottomNav, таб каталога), сверка
 // всего кадра. Тексты — TEXTS.md «Акции и сортировка», подпись кнопки — «Назад». Карточки и фото —
 // ./list-data.tsx (фикстуры эталонов со стёртыми оверлеями, как в историях ProductGrid).
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -11,6 +11,7 @@ import {
   cardsLoader,
   PRODUCTS_9300,
   PRODUCTS_9318,
+  PRODUCTS_9448,
   photoMasksOf,
   productCards,
   row3Masks,
@@ -90,6 +91,28 @@ export const Promo9318: Story = {
         ]),
         ...row3Masks(696, true),
       ],
+    }),
+  },
+};
+
+/**
+ * «Аксессуары» категории «Новый Год» [9448]: заголовок — название подкатегории (решение
+ * заказчика 30.09.2026), три товара в сетке 9300; справа от третьего — пусто. Маски фото —
+ * как у 9300.
+ */
+export const NewYear9448: Story = {
+  name: '«Аксессуары» категории «Новый Год» (9448)',
+  tags: ['visual'],
+  args: { title: 'Аксессуары' },
+  loaders: [cardsLoader(PRODUCTS_9448)],
+  render: (args, { loaded }) => (
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 4 }}>
+      <ProductListScreen {...args}>{productCards(PRODUCTS_9448, loaded)}</ProductListScreen>
+    </ScreenStory>
+  ),
+  parameters: {
+    visual: screenVisual('9448', {
+      masks: photoMasksOf(['product-acc-1', 'product-acc-2', 'product-acc-3']),
     }),
   },
 };

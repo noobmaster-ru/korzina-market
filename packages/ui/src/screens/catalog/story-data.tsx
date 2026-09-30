@@ -1,5 +1,5 @@
 // Данные историй группы «catalog» (этап 2, шаг 3): контент эталонов 9297/9328 (плитки)
-// и 9299/9298 (подкатегории). Тексты — TEXTS.md «Плитки (9294, 9297)» и «Категория (9298, 9299)»;
+// и 9299/9298, 9447 (подкатегории). Тексты — TEXTS.md «Плитки (9294, 9297)» и «Категория (9298, 9299)»;
 // картинки — фикстуры, вырезанные из эталонов (visual/fixtures.manifest.ts,
 // visual/fixtures-manifest/home-catalog.ts и screens-catalog.ts). Только для историй.
 import { CategoryTile } from '../../cards/CategoryTile.tsx';
@@ -57,6 +57,9 @@ export const MEN_ROWS: readonly Row[] = [
   ['Рубашки', 'subcat-shirts.png'],
   ['Толстовки, свитшоты, худи'],
 ];
+
+/** «Новый Год» [9447]: одна подкатегория, без картинки — плейсхолдер. */
+export const NEW_YEAR_ROWS: readonly Row[] = [['Аксессуары']];
 
 export const subcategoryRows = (rows: readonly Row[]) => [
   <SubcategoryRow key="all" variant="all">

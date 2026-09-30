@@ -52,6 +52,29 @@ export const fixtures: FixtureEntry[] = [
     format: 'webp',
     notes: '«Акции», 4-я карточка: красный костюм с сердцами; Hot и «-80%» впечатаны',
   },
+  // «Аксессуары» категории «Новый Год» [9448]: сетка — как у 9300 (ряд 2: рамка сверху
+  // 387,33–388,33).
+  {
+    name: 'product-acc-1',
+    ref: '9448',
+    rect: { x: 11, y: 81.67, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Аксессуары», 1-я карточка: ёлка',
+  },
+  {
+    name: 'product-acc-2',
+    ref: '9448',
+    rect: { x: 201, y: 81.67, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Аксессуары», 2-я карточка: бархатные шары',
+  },
+  {
+    name: 'product-acc-3',
+    ref: '9448',
+    rect: { x: 11, y: 388.33, ...GRID_PHOTO },
+    format: 'webp',
+    notes: '«Аксессуары», 3-я карточка: бант',
+  },
   {
     name: 'product-fav-1',
     ref: '9321',
@@ -192,6 +215,11 @@ const SM_4: ReadonlyArray<readonly [number, number]> = [
   [152.33, 158.67],
   [165, 171],
 ];
+/** Две фотографии [9448]: пилюля 43,33 (137,67–181), точки — последние две из ряда sm. */
+const SM_2: ReadonlyArray<readonly [number, number]> = [
+  [146.67, 159.67],
+  [165, 171],
+];
 /** Сдвиг ряда точек на соседнюю колонку (200 − 10 = 190). */
 const shift = (xs: ReadonlyArray<readonly [number, number]>, dx: number) =>
   xs.map(([a, b]) => [a + dx, b + dx] as const);
@@ -330,6 +358,35 @@ export const PHOTO_OVERLAYS: Record<string, PhotoOverlays> = {
         ],
       },
     ),
+  },
+  // «Аксессуары» 9448: сетка 9300; у ёлки и шаров по 2 фото — пилюля 43,33 × 23,33 (137,67 /
+  // 327,67), у банта 4 — пилюля 68 (113–181), как у product-grid-3.
+  'product-acc-1': {
+    ref: '9448',
+    photo: cardPhoto(10, 80.67),
+    heart: heartAt(cardPhoto(10, 80.67)),
+    badges: [],
+    pill: pill(
+      { x: 137.67, y: 268, width: 43.33, height: 23.33 },
+      { y: 276.67, height: 6, xs: SM_2 },
+    ),
+  },
+  'product-acc-2': {
+    ref: '9448',
+    photo: cardPhoto(200, 80.67),
+    heart: heartAt(cardPhoto(200, 80.67)),
+    badges: [],
+    pill: pill(
+      { x: 327.67, y: 268, width: 43.33, height: 23.33 },
+      { y: 276.67, height: 6, xs: shift(SM_2, 190) },
+    ),
+  },
+  'product-acc-3': {
+    ref: '9448',
+    photo: cardPhoto(10, 387.33),
+    heart: heartAt(cardPhoto(10, 387.33)),
+    badges: [],
+    pill: pill({ x: 113, y: 574.67, width: 68, height: 23.33 }, { y: 583.33, height: 6, xs: SM_4 }),
   },
   // Избранное 9321: фото 152,33–371,67 (219,33), сердца залиты — с кольцом 4 px.
   'product-fav-1': {

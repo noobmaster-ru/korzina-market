@@ -1,5 +1,5 @@
-// Данные историй списков группы «catalog» (этап 3.3): товары эталонов 9300 («Блузки и рубашки»)
-// и 9318 («Акции»), они же — выдача поиска в историях без эталона. Фото — фикстуры, вырезанные
+// Данные историй списков группы «catalog» (этап 3.3): товары эталонов 9300 («Блузки и рубашки»),
+// 9318 («Акции») и 9448 («Аксессуары», этап 6.4), они же — выдача поиска в историях без эталона. Фото — фикстуры, вырезанные
 // из эталонов (visual/fixtures-manifest/product.ts); их оверлеи (сердце, Hot, скидка, точки)
 // стирает загрузчик `cardsLoader` до рендера, как в историях ProductGrid. Только для историй.
 import type { ComponentProps, ReactNode } from 'react';
@@ -90,6 +90,16 @@ export const PRODUCTS_9318: CardData[] = [
   { id: 'p5', photos: [], price: '450 ₽', oldPrice: '1 000 ₽', name: 'Платье', hot: 'Hot' },
   { id: 'p6', photos: [], price: '700 ₽', oldPrice: '1 400 ₽', name: 'Костюм' },
 ].map((card) => ({ ...card, dots: 'xs' as const }));
+
+/**
+ * «Аксессуары» категории «Новый Год» [9448]: сетка 9300, три товара — у ёлки и шаров по 2 фото,
+ * у банта 4. Цена третьего — под нав-баром, название — ниже кадра, условное.
+ */
+export const PRODUCTS_9448: CardData[] = [
+  { id: 'a1', photos: photos('product-acc-1', 2), price: '5 400 ₽', name: 'Ёлка' },
+  { id: 'a2', photos: photos('product-acc-2', 2), price: '300 ₽', name: 'БАРХАТНЫЕ ШАРЫ' },
+  { id: 'a3', photos: photos('product-acc-3', 4), price: '100 ₽', name: 'Бант' },
+];
 
 /** Загрузчик истории: адреса фикстур без оверлеев эталона (`loaded.erased`). */
 export const cardsLoader = (items: readonly CardData[]) => async () => ({

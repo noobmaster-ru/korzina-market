@@ -1,5 +1,5 @@
-// Истории экрана «Категория» [9299 «Женщинам»; 9298 «Мужчинам» — прокручено на 72,67]
-// (этап 2, шаг 3): шаблон в ScreenStory (+ BottomNav, таб каталога), сверка всего кадра.
+// Истории экрана «Категория» [9299 «Женщинам»; 9298 «Мужчинам» — прокручено на 72,67; 9447
+// «Новый Год»] (этап 2, шаг 3; этап 6.4): шаблон в ScreenStory (+ BottomNav, таб каталога), сверка всего кадра.
 // Тексты — TEXTS.md «Категория», «Поиск»; подпись кнопки — «Назад». Поиск на месте и текст
 // состояния (этап 3.3) — без эталона.
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -7,7 +7,7 @@ import { ScreenStory } from '../_layout/ScreenStory.tsx';
 import { screenVisual } from '../_layout/screen-visual.ts';
 import { CategoryScreen } from './CategoryScreen.tsx';
 import { cardsLoader, PRODUCTS_9300, productCards } from './list-data.tsx';
-import { MEN_ROWS, subcategoryRows, WOMEN_ROWS } from './story-data.tsx';
+import { MEN_ROWS, NEW_YEAR_ROWS, subcategoryRows, WOMEN_ROWS } from './story-data.tsx';
 
 const meta = {
   title: 'Screens/Category',
@@ -58,6 +58,22 @@ export const Men9298: Story = {
     </ScreenStory>
   ),
   parameters: { visual: screenVisual('9298') },
+};
+
+/**
+ * Категория «Новый Год» [9447]: одна подкатегория «Аксессуары» без картинки (плейсхолдер) —
+ * карточка списка кончается над нав-баром.
+ */
+export const NewYear9447: Story = {
+  name: 'Категория «Новый Год» (9447)',
+  tags: ['visual'],
+  args: { title: 'Новый Год' },
+  render: (args) => (
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 4 }}>
+      <CategoryScreen {...args} content={{ mode: 'list', rows: subcategoryRows(NEW_YEAR_ROWS) }} />
+    </ScreenStory>
+  ),
+  parameters: { visual: screenVisual('9447') },
 };
 
 /**
