@@ -63,20 +63,22 @@ export const Search: Story = {
   ),
 };
 
-/** Пустая выдача (наша заглушка, TEXTS.md) — на высоте пустого «Избранного» [9295]. */
-export const SearchEmpty: Story = {
-  name: 'Поиск: пусто',
-  args: { search: { placeholder: 'Поиск', defaultValue: 'Шуба' } },
+/**
+ * Пустая выдача [9461]: «Мужские трусы» — «Товары не найдены» (cap 198) под полем, нав-бар над
+ * клавиатурой (низ 366,67 — отступ 16 + 336, как у 9319). Клавиатуру (ниже 382,33) манифест
+ * не сравнивает.
+ */
+export const SearchEmpty9461: Story = {
+  name: 'Поиск: пусто (9461)',
+  tags: ['visual'],
+  args: { search: { placeholder: 'Поиск', defaultValue: 'Мужские трусы' } },
   render: (args) => (
-    <ScreenStory nav={{ active: 'catalog', favoritesCount: 0 }}>
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 4, bottomOffset: 352 }}>
       <CatalogScreen
         {...args}
-        content={{
-          mode: 'search',
-          results: null,
-          stateText: 'Ничего не нашлось. Попробуйте другой запрос.',
-        }}
+        content={{ mode: 'search', results: null, stateText: 'Товары не найдены' }}
       />
     </ScreenStory>
   ),
+  parameters: { visual: screenVisual('9461') },
 };

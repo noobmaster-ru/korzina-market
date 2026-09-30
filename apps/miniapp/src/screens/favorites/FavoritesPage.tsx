@@ -121,10 +121,12 @@ export function FavoritesPage() {
     if (locked) preloadPaywall();
   }, [locked]);
 
-  // Пусто и с запросом — «ничего не нашлось»; избранное пусто вовсе — «пока пусто» [9295].
+  // Пусто и с запросом — «не найдены» [9461]; избранное пусто вовсе — «пока пусто» [9295].
   const emptyText =
     q !== undefined && count !== undefined && count > 0
-      ? STATE_TEXTS.searchEmpty
+      ? kind === 'suppliers'
+        ? STATE_TEXTS.suppliersSearchEmpty
+        : STATE_TEXTS.searchEmpty
       : FAVORITES_TEXTS.empty;
 
   // Скролл-контейнер экрана: для виртуализации и прокрутки к началу при смене таба и порядка.

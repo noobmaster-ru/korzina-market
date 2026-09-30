@@ -68,3 +68,34 @@ export const SEARCH_9319 = [
   { id: 'search-1', photos: photos('product-search-1', 4), price: '2 500 ₽', name: 'Штаны' },
   { id: 'search-2', photos: photos('product-search-2', 4), price: '1 500 ₽', name: 'Штаны' },
 ];
+
+/**
+ * Поиск «Трусы» [9459], клавиатура скрыта: ряд 1 — названия в две строки, у 2-й карточки одно
+ * фото; ряд 2 — под нав-баром от 628,67, цены и названия ниже кадра — условные.
+ */
+export const SEARCH_9459 = [
+  {
+    id: 'search-9459-1',
+    photos: photos('product-search-9459-1', 2),
+    price: '500 ₽',
+    name: 'Женские трусы (5 штук)',
+  },
+  {
+    id: 'search-9459-2',
+    photos: photos('product-search-9459-2', 1),
+    price: '300 ₽',
+    name: 'КОМПЛЕКТ ТОПИК +ТРУСЫ',
+  },
+  {
+    id: 'search-9459-3',
+    photos: photos('product-search-9459-3', 4),
+    price: '300 ₽',
+    name: 'Комплект',
+  },
+  {
+    id: 'search-9459-4',
+    photos: photos('product-search-9459-4', 4),
+    price: '300 ₽',
+    name: 'Комплект',
+  },
+];

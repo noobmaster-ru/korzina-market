@@ -190,7 +190,7 @@ describe('избранное: товары [9295, 9321]', () => {
     );
   });
 
-  it('«Найти в избранном»: ?q= с задержкой, запрос с q; пусто — «Ничего не нашлось»', async () => {
+  it('«Найти в избранном»: ?q= с задержкой, запрос с q; пусто — «Товары не найдены»', async () => {
     const app = await renderApp('/favorites', {
       boot: boot({ favorites: [SUIT.id, HOT_SUIT.id] }),
       api: favoritesServer({ products: [SUIT, HOT_SUIT] }),
@@ -353,6 +353,17 @@ describe('избранное: поставщики [9322]', () => {
     await vi.waitFor(() => expect(pane(app)?.textContent).toContain(MAZARINI.name));
     expect(pane(app)?.textContent).not.toContain(ISMAT.name);
     expect(listRequests(app, 'suppliers')).toEqual([{ q: 'maz' }]);
+  });
+
+  it('поиск у поставщиков без результатов — своя заглушка, не «Товары не найдены»', async () => {
+    const app = await renderApp('/favorites?kind=suppliers&q=пальто', {
+      boot: boot({ favoriteSuppliers: [ISMAT.id, MAZARINI.id] }),
+      api: favoritesServer({ suppliers: [ISMAT, MAZARINI] }),
+    });
+    await vi.waitFor(() =>
+      expect(pane(app)?.textContent).toContain(STATE_TEXTS.suppliersSearchEmpty),
+    );
+    expect(pane(app)?.textContent).not.toContain(STATE_TEXTS.searchEmpty);
   });
 
   it('снятое сердце поставщика — строка на месте, DELETE, счётчик −1', async () => {

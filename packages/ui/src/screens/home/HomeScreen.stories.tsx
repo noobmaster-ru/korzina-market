@@ -1,5 +1,5 @@
 // Истории экрана «Главная» (этап 3.2): с доступом [9294], без доступа [9326] и прокрученная [9325],
-// поиск на месте с клавиатурой [9319]. Шаблон в ScreenStory (+ BottomNav, активна главная), сверка
+// поиск на месте с клавиатурой [9319] и без неё [9459, этап 6.6]. Шаблон в ScreenStory (+ BottomNav, активна главная), сверка
 // всего кадра (README, раздел «Экраны»). Тексты — TEXTS.md с брендом эталона, данные —
 // ./story-data.tsx, карусель 9326 — общая с историей HotOffersCard.
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -14,7 +14,14 @@ import { ProductCard } from '../../cards/ProductCard.tsx';
 import { ScreenStory } from '../_layout/ScreenStory.tsx';
 import { NAV_OVER_LOCKED_GRID, screenVisual } from '../_layout/screen-visual.ts';
 import { HomeScreen } from './HomeScreen.tsx';
-import { HOME_HEADER, homeTiles, INFO_9294, SEARCH_9319, SUBSCRIBE_9326 } from './story-data.tsx';
+import {
+  HOME_HEADER,
+  homeTiles,
+  INFO_9294,
+  SEARCH_9319,
+  SEARCH_9459,
+  SUBSCRIBE_9326,
+} from './story-data.tsx';
 
 const meta = {
   title: 'Screens/Home',
@@ -25,6 +32,38 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+type SearchItem = (typeof SEARCH_9319)[number];
+
+/** Загрузчик выдачи: адреса фикстур без оверлеев эталона (`loaded.erased`). */
+const searchLoader = (items: readonly SearchItem[]) => async () => ({
+  erased: await erasedFixtureUrls(items.flatMap((item) => item.photos)),
+});
+
+/** Карточки выдачи; фото — стёртые загрузчиком адреса. */
+function searchCards(items: readonly SearchItem[], loaded: Record<string, unknown>) {
+  const erased = (loaded.erased ?? {}) as Record<string, string>;
+  return items.map((item) => (
+    <ProductCard
+      key={item.id}
+      href="#"
+      favorite={false}
+      favoriteLabel="В избранное"
+      price={item.price}
+      name={item.name}
+      photos={item.photos.map((url) => erased[url] ?? url)}
+    />
+  ));
+}
+
+/** Маски фото выдачи: внутренность закрыта, открыты рамки, углы и оверлеи (как у ProductGrid). */
+function searchMasks(fixtures: readonly string[]) {
+  return fixtures.flatMap((name) => {
+    const overlays = PHOTO_OVERLAYS[name];
+    if (!overlays) throw new Error(`Нет оверлеев фикстуры ${name}`);
+    return photoMasks(overlays);
+  });
+}
 
 /** Контент главной без доступа [9326]: карусель «Горячих» прокручена, как на эталоне. */
 function noAccessContent() {
@@ -96,41 +135,48 @@ export const Scrolled9325: Story = {
 export const Search9319: Story = {
   name: 'Поиск (9319)',
   tags: ['visual'],
-  loaders: [
-    async () => ({ erased: await erasedFixtureUrls(SEARCH_9319.flatMap((item) => item.photos)) }),
-  ],
-  render: (args, { loaded }) => {
-    const erased = (loaded.erased ?? {}) as Record<string, string>;
-    return (
-      <ScreenStory nav={{ active: 'home', favoritesCount: 0, bottomOffset: 352 }}>
-        <HomeScreen
-          {...args}
-          header={{ ...HOME_HEADER, search: { placeholder: 'Поиск', defaultValue: 'Штаны' } }}
-          content={{
-            mode: 'search',
-            results: SEARCH_9319.map((item) => (
-              <ProductCard
-                key={item.id}
-                href="#"
-                favorite={false}
-                favoriteLabel="В избранное"
-                price={item.price}
-                name={item.name}
-                photos={item.photos.map((url) => erased[url] ?? url)}
-              />
-            )),
-          }}
-        />
-      </ScreenStory>
-    );
-  },
+  loaders: [searchLoader(SEARCH_9319)],
+  render: (args, { loaded }) => (
+    <ScreenStory nav={{ active: 'home', favoritesCount: 0, bottomOffset: 352 }}>
+      <HomeScreen
+        {...args}
+        header={{ ...HOME_HEADER, search: { placeholder: 'Поиск', defaultValue: 'Штаны' } }}
+        content={{ mode: 'search', results: searchCards(SEARCH_9319, loaded) }}
+      />
+    </ScreenStory>
+  ),
   parameters: {
     visual: screenVisual('9319', {
-      masks: ['product-search-1', 'product-search-2'].flatMap((name) => {
-        const overlays = PHOTO_OVERLAYS[name];
-        if (!overlays) throw new Error(`Нет оверлеев фикстуры ${name}`);
-        return photoMasks(overlays);
-      }),
+      masks: searchMasks(['product-search-1', 'product-search-2']),
+    }),
+  },
+};
+
+/**
+ * Поиск на месте без клавиатуры [9459]: «Трусы», хедер не сворачивается, выдача с 166 (поля 12),
+ * ряд 2 — с 470,33; названия ряда 1 — в две строки. Ряд 2 уходит под нав-бар: внутренность фото
+ * под маской и там, открыты рамки, углы и сердца.
+ */
+export const Search9459: Story = {
+  name: 'Поиск, без клавиатуры (9459)',
+  tags: ['visual'],
+  loaders: [searchLoader(SEARCH_9459)],
+  render: (args, { loaded }) => (
+    <ScreenStory nav={{ active: 'home', favoritesCount: 4 }}>
+      <HomeScreen
+        {...args}
+        header={{
+          ...HOME_HEADER,
+          favoritesCount: 4,
+          search: { placeholder: 'Поиск', defaultValue: 'Трусы' },
+        }}
+        content={{ mode: 'search', results: searchCards(SEARCH_9459, loaded) }}
+      />
+    </ScreenStory>
+  ),
+  parameters: {
+    visual: screenVisual('9459', {
+      masks: searchMasks([1, 2, 3, 4].map((n) => `product-search-9459-${n}`)),
     }),
   },
 };

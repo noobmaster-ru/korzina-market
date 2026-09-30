@@ -98,7 +98,7 @@ describe('каталог [9297]', () => {
     expect(app.pane('catalog')?.querySelector('input')?.maxLength).toBe(100);
   });
 
-  it('пустая выдача — заглушка', async () => {
+  it('пустая выдача — «Товары не найдены» [9461]', async () => {
     const app = await renderApp('/catalog?q=Шуба', {
       boot: boot(),
       api: (path, options) =>

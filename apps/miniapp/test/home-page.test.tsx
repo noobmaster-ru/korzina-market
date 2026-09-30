@@ -94,7 +94,7 @@ describe('главная: поиск на месте [9319]', () => {
     expect(app.text()).not.toContain('-40%');
   });
 
-  it('пустая выдача — заглушка «Ничего не нашлось»', async () => {
+  it('пустая выдача — «Товары не найдены» [9461]', async () => {
     const app = await renderApp('/home?q=Штаны', {
       boot: boot(),
       api: (path, options) =>

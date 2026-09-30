@@ -26,9 +26,9 @@ export interface CatalogScreenProps extends Omit<TabScreenProps, 'children' | 'c
   /** Поле поиска: плейсхолдер «Поиск», значение и обработчики — от приложения. */
   search: SearchFieldProps;
   /**
-   * Плитки или выдача поиска на месте (`/catalog?q=`, §19 п. 38). Выдачи в каталоге на
-   * скриншотах нет [ждём скрин]: сетка — как у выдачи главной [9319] (поля 12), там же, где
-   * начинаются плитки.
+   * Плитки или выдача поиска на месте (`/catalog?q=`, §19 п. 38). Пустая выдача — [9461];
+   * выдачи с товарами в каталоге на скриншотах нет: сетка — как у выдачи главной [9319, 9459]
+   * (поля 12), там же, где начинаются плитки.
    */
   content: CatalogContent;
 }
@@ -44,14 +44,15 @@ export function CatalogScreen({ search, content, ...props }: CatalogScreenProps)
           {content.tiles}
         </CategoryGrid>
       ) : (
-        // Выдача — с того же места, что плитки (88,33); текст состояния — с 236 (167,67 под полем).
+        // Выдача — с того же места, что плитки (88,33). Текст состояния «Товары не найдены»
+        // [9461]: cap 198 — строка с 194, 125,67 под полем.
         <ProductResults
           gutter={12}
           footer={content.footer}
           stateText={content.stateText}
           busy={content.busy}
           className="mt-20"
-          stateClassName="mt-[167.67px]"
+          stateClassName="mt-[125.67px]"
         >
           {content.results}
         </ProductResults>

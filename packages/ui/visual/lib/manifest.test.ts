@@ -71,12 +71,12 @@ describe('refs.manifest', () => {
     }
   });
 
-  it('compareOnly — 9319 (над клавиатурой), 9325 и 9328 (хедер и поиск), scrollY по §18', () => {
+  it('compareOnly — 9319 и 9461 (над клавиатурой), 9325 и 9328 (хедер и поиск), scrollY по §18', () => {
     expect(
       Object.values(refsManifest)
         .filter((e) => e.compareOnly)
         .map((e) => e.id),
-    ).toEqual(['9319', '9325', '9328']);
+    ).toEqual(['9319', '9325', '9328', '9461']);
     expect(refsManifest['9298']?.scrollY).toBeCloseTo(72.7, 0);
     for (const id of ['9302', '9307', '9308', '9309', '9310', '9311', '9312', '9313']) {
       expect(refsManifest[id]?.scrollY, id).toBeGreaterThan(0);
