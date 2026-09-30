@@ -166,6 +166,18 @@ export const gradients = {
     base: 'linear-gradient(180deg, rgba(248, 248, 249, 0.97), rgba(245, 246, 246, 0.955) 26%, rgba(241, 243, 243, 0.95) 45%, rgba(234, 237, 240, 0.95))',
     where: 'шторка BottomSheet (рамка — sheet-border, блик — inset-shadow-sheet)',
   },
+  'sheet-confirm': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Шторки отмены подписки [9441, 9443] — светлее и голубее `sheet`, непрозрачные (под верхом
+     * #FFFFFE над подложкой #747B87): по вертикали от верха шторки до края вьюпорта R 255 → 241,
+     * G 255 → 246, B 254 → 252 линейно (9441: #FBFDFE на 400, #F8FAFE на 500, #F3F7FD на 660;
+     * 9443: #FCFDFE на 420, #F8FAFD на 540 — тот же градиент по своей высоте). Рамка и блик — как
+     * у `sheet`. В PLAN нет — [уточнить].
+     */
+    base: 'linear-gradient(180deg, #FFFFFE, #F1F6FC)',
+    where: 'шторки отмены подписки: BottomSheet `confirm` (ConfirmSheet, SuccessSheet)',
+  },
   nav: {
     plan: 'nav-bg',
     /**

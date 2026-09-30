@@ -37,6 +37,8 @@ import {
   spacingUnit,
   surfaceColors,
   textColors,
+  thirdBatchColors,
+  thirdBatchTypeStyles,
   typeStyles,
   viewport,
   zIndex,
@@ -85,6 +87,7 @@ describe('цвета §12.1', () => {
       textColors,
       secondBatchColors,
       noAccessColors,
+      thirdBatchColors,
       componentColors,
       measuredColors,
     ];
@@ -361,8 +364,12 @@ describe('типографика §12.3', () => {
     );
   });
 
-  it('имена стилей двух таблиц не пересекаются', () => {
-    const names = [...Object.keys(typeStyles), ...Object.keys(secondBatchTypeStyles)];
+  it('имена стилей трёх таблиц не пересекаются', () => {
+    const names = [
+      ...Object.keys(typeStyles),
+      ...Object.keys(secondBatchTypeStyles),
+      ...Object.keys(thirdBatchTypeStyles),
+    ];
     expect(new Set(names).size).toBe(names.length);
     expect(Object.keys(allTypeStyles)).toHaveLength(names.length);
   });

@@ -1,15 +1,16 @@
-// «Настройки» [9305 — оплачено, автопродление включено; 9327 — нет доступа] (PLAN §2.2, §8.1
-// «Экран «Настройки» по состояниям», §12.5 «Настройки»; этап 5.6): ScreenHeader C (круг 42 и
-// «Настройки» по центру) → SubscriptionCard → NoteCard. Шаблон презентационный: состояние
-// подписки (чип, цена или заголовок-состояние, строки, низ карточки) и тексты (TEXTS.md) —
-// пропсами, их собирает приложение из `GET /v1/billing`. Остальные состояния (триал, без
-// автопродления, `past_due`, Stars) — те же части по таблице §8.1 [ждём скрин]. Иконки строк —
-// здесь: у приложения нет lucide-react. BottomNav — в корневом лэйауте.
+// «Настройки» [9305, 9440 — оплачено, автопродление включено; 9444 — после отмены; 9327 — нет
+// доступа] (PLAN §2.2, §8.1 «Экран «Настройки» по состояниям», §12.5 «Настройки»; этапы 5.6, 6.2):
+// ScreenHeader C (круг 42 и «Настройки» по центру) → SubscriptionCard → NoteCard. Шаблон
+// презентационный: состояние подписки (чип, цена или заголовок-состояние, строки, низ карточки)
+// и тексты (TEXTS.md) — пропсами, их собирает приложение из `GET /v1/billing`. Остальные
+// состояния (триал, `past_due`, Stars) — те же части по таблице §8.1 [ждём скрин]. Иконки
+// строк — здесь: у приложения нет lucide-react. BottomNav — в корневом лэйауте.
 import { CalendarDays, Clock, type LucideIcon, RefreshCw } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { NoteCard } from '../../cards/NoteCard.tsx';
 import { InfoRow, SubscriptionCard } from '../../cards/SubscriptionCard.tsx';
 import { SecondaryButton } from '../../controls/SecondaryButton.tsx';
+import { cx } from '../../lib/cx.ts';
 import { EmptyState } from '../../misc/EmptyState.tsx';
 import { InfoPlaque } from '../../misc/InfoPlaque.tsx';
 import { Skeleton } from '../../misc/Skeleton.tsx';
@@ -45,6 +46,8 @@ export interface SettingsSubscription {
   /** Цена «499 ₽» и период «/мес» [9305]. Ни цены, ни заголовка — скелетон цены. */
   readonly price?: ReactNode;
   readonly period?: ReactNode;
+  /** Крупное состояние на месте цены, без периода: «Доступ активен» [9444]. */
+  readonly headline?: ReactNode;
   /** Заголовок-состояние вместо цены: «Нет активного доступа» [9327]. */
   readonly title?: ReactNode;
   /** Абзац под заголовком-состоянием [9327]. */
@@ -80,8 +83,9 @@ export interface SettingsScreenProps extends Omit<TabScreenProps, 'children' | '
 }
 
 function Card({ subscription, busy }: { subscription: SettingsSubscription; busy: boolean }) {
-  const { status, price, period, title, description, rows, action, plaque } = subscription;
-  const pricePending = price === undefined && title === undefined;
+  const { status, price, period, headline, title, description, rows, action, plaque } =
+    subscription;
+  const pricePending = price === undefined && headline === undefined && title === undefined;
   return (
     <SubscriptionCard
       aria-busy={busy || undefined}
@@ -97,10 +101,10 @@ function Card({ subscription, busy }: { subscription: SettingsSubscription; busy
         pricePending ? (
           <Skeleton className="inline-block h-22 w-79 rounded-12 align-baseline" />
         ) : (
-          price
+          (headline ?? price)
         )
       }
-      period={pricePending ? undefined : period}
+      period={pricePending || headline !== undefined ? undefined : period}
       title={title === undefined ? undefined : <StateTitle>{title}</StateTitle>}
       description={description === undefined ? undefined : <StateDesc>{description}</StateDesc>}
       footer={
@@ -138,7 +142,12 @@ export function SettingsScreen({
   ...props
 }: SettingsScreenProps) {
   return (
-    <TabScreen {...props}>
+    <TabScreen
+      {...props}
+      // Низ страницы — как у товара и FAQ: ещё 53,67 к 106 у TabScreen. Иначе 9444 (прокрутка
+      // 10) не прокрутить: NoteCard кончается на 593,67, с 106 страница короче кадра [уточнить].
+      contentClassName={cx('pb-[53.67px]', props.contentClassName)}
+    >
       {/* Шапка C: круг 42 в (16; 20), «Настройки» по центру (§12.5 «Настройки»). */}
       <ScreenHeader
         variant="C"

@@ -33,7 +33,12 @@ export const PaywallSheet = lazy(() =>
   loadSheets().then((sheets) => ({ default: sheets.PaywallSheet })),
 );
 
-/** Подтверждение «Отменить подписку» в «Настройках» [9305]. */
+/** «Уверены, что хотите уйти?» перед отменой подписки в «Настройках» [9441]. */
 export const ConfirmSheet = lazy(() =>
   loadSheets().then((sheets) => ({ default: sheets.ConfirmSheet })),
+);
+
+/** «Автопродление отключено» — итог отмены подписки [9443]. */
+export const SuccessSheet = lazy(() =>
+  loadSheets().then((sheets) => ({ default: sheets.SuccessSheet })),
 );

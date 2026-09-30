@@ -7,8 +7,9 @@ import { SETTINGS_TEXTS } from '../src/texts.ts';
 import { boot } from './data.ts';
 import { renderApp, unmountAll } from './render-app.tsx';
 
-// «Настройки» (PLAN §8.1, §6.2 `/v1/billing`; этап 5.6) [9305, 9327]: статус подписки по состояниям
-// и «Отменить подписку» с подтверждением (решение заказчика 29.09.2026) — отказ по 376-ФЗ.
+// «Настройки» (PLAN §8.1, §6.2 `/v1/billing`; этапы 5.6, 6.2) [9305, 9327, 9440–9444]: статус
+// подписки по состояниям и «Отменить подписку» — шторка «Уверены, что хотите уйти?» [9441], отказ
+// по 376-ФЗ и итог «Автопродление отключено» [9443].
 
 afterEach(unmountAll);
 
@@ -172,18 +173,26 @@ describe('состояния (§8.1)', () => {
     expect(card(app)?.textContent).toContain(T.plaque);
   });
 
-  it('оплачено без автопродления — «Не запланировано» и плашка; `past_due` — свой чип и кнопка', async () => {
+  it('после отмены автопродления [9444]: «Доступ активен» на месте цены, плашка до даты; `past_due` — свой чип и кнопка', async () => {
     const off = await renderApp('/profile/settings', {
       boot: boot({ access: 'paid' }),
       api: billingApi(status({ auto_renew: false, next_charge_at: null, next_charge_amount: null }))
         .handler,
     });
     await vi.waitFor(() => expect(rows(off)).toHaveLength(4));
-    expect(rows(off).slice(2)).toEqual([
+    expect(card(off)?.textContent).toContain(T.chips.paid);
+    expect(card(off)?.textContent).toContain(T.active);
+    expect(plain(card(off)?.textContent)).not.toContain('499 ₽');
+    expect(rows(off)).toEqual([
+      'Доступ активен до — 26 октября 2026',
+      'Осталось — 29 дней',
       'Автопродление — Выключено',
       'Следующее списание — Не запланировано',
     ]);
-    expect(card(off)?.textContent).toContain(T.plaque);
+    expect(card(off)?.textContent).toContain(
+      'Доступ сохранится до 26 октября 2026. Новых списаний не будет.',
+    );
+    expect(button(T.cancel)).toBeNull();
     unmountAll();
 
     const pastDue = await renderApp('/profile/settings', {
@@ -224,8 +233,8 @@ describe('состояния (§8.1)', () => {
   });
 });
 
-describe('«Отменить подписку» (376-ФЗ, решение заказчика 29.09.2026)', () => {
-  it('сначала подтверждение: «Оставить» — без запроса; «Отключить» — отказ, карточка без автопродления', async () => {
+describe('«Отменить подписку» (376-ФЗ; шторки 9441, 9443)', () => {
+  it('«Уверены, что хотите уйти?»: «ОСТАВИТЬ ДОСТУП» — без запроса; «Всё равно отменить» — отказ и итог «Автопродление отключено»', async () => {
     const api = billingApi(status());
     const app = await renderApp('/profile/settings', {
       boot: boot({ access: 'paid' }),
@@ -236,7 +245,7 @@ describe('«Отменить подписку» (376-ФЗ, решение зак
     await app.click(await enabled(T.cancel));
     expect(app.router.state.location.search).toMatchObject({ sheet: 'cancel' });
     await vi.waitFor(() => expect(dialog()?.textContent).toContain(T.confirm.title));
-    expect(dialog()?.textContent).toContain('доступ сохранится до 26 октября 2026');
+    expect(dialog()?.textContent).toContain(T.confirm.description);
     await app.click(button(T.confirm.keep));
     await vi.waitFor(() => expect(app.router.state.location.searchStr).toBe(''));
     expect(api.posts).toEqual([]);
@@ -244,12 +253,32 @@ describe('«Отменить подписку» (376-ФЗ, решение зак
     await app.click(await enabled(T.cancel));
     await act(async () => (await enabled(T.confirm.confirm)).click());
     await vi.waitFor(() => expect(api.posts).toEqual([{ enabled: false }]));
+    // Итог — поверх экрана в новом состоянии [9443, 9444].
+    await vi.waitFor(() =>
+      expect(app.router.state.location.search).toMatchObject({ sheet: 'cancelled' }),
+    );
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(T.done.title));
+    expect(dialog()?.textContent).toContain(
+      'Доступ к ТЕМЕ сохранится до 26 октября 2026. Новых списаний не будет.',
+    );
     await vi.waitFor(() => expect(rows(app)[2]).toBe('Автопродление — Выключено'));
-    expect(card(app)?.textContent).toContain(T.plaque);
+    expect(card(app)?.textContent).toContain(T.active);
     expect(button(T.cancel)).toBeNull();
+
+    await app.click(await enabled(T.done.ok));
     await vi.waitFor(() => expect(app.router.state.location.searchStr).toBe(''));
-    // Шторка открывалась и закрывалась заменой записи — история та же.
+    // Шторки открывались и закрывались заменой записи — история та же.
     expect(app.router.history.length).toBe(historyLength);
+  });
+
+  it('`?sheet=cancelled` по ссылке при включённом автопродлении — итога нет', async () => {
+    const app = await renderApp('/profile/settings?sheet=cancelled', {
+      boot: boot({ access: 'paid' }),
+      api: billingApi(status()).handler,
+    });
+    await vi.waitFor(() => expect(rows(app)).toHaveLength(4));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(dialog()).toBeNull();
   });
 
   it('отказ не прошёл — шторка закрыта, сообщение; автопродление по-прежнему включено', async () => {

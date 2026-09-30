@@ -11,14 +11,17 @@ import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { BACK_LABEL, SETTINGS_TEXTS } from '../../texts.ts';
 import { errorText } from '../../ui/error-text.ts';
-import { ConfirmSheet } from '../../ui/sheets.tsx';
+import { ConfirmSheet, SuccessSheet } from '../../ui/sheets.tsx';
 
-// «Настройки» (PLAN §2.2, §8.1, §6.2 `/v1/billing`; этап 5.6) [9305, 9327]: статус подписки — та
-// же функция, что у B2 в боте, — и «Отменить подписку»: отказ от автосписаний по 376-ФЗ. Перед
-// отменой — подтверждение (решение заказчика 29.09.2026: включить автопродление обратно можно
-// только новой оплатой), шторка `?sheet=cancel` открывается и закрывается заменой записи.
-// Провайдер сервер учитывает сам: ЮKassa — запрет в нашей БД, Stars — ещё и отмена у Telegram.
-// Кнопки оплаты на экране нет [9327]: оплата — из SubscribeCard и по 402 [решение 11].
+// «Настройки» (PLAN §2.2, §8.1, §6.2 `/v1/billing`; этапы 5.6, 6.2) [9305, 9327, 9440–9444]:
+// статус подписки — та же функция, что у B2 в боте, — и «Отменить подписку»: отказ от
+// автосписаний по 376-ФЗ. Перед отменой — шторка «⚠️ Уверены, что хотите уйти?» [9441]:
+// зелёная кнопка закрывает её, «Всё равно отменить» отключает автопродление, и приходит итог
+// «Автопродление отключено» [9443] поверх экрана в новом состоянии [9444]. Шаг удержания со своей
+// ценой [9442] не делаем (решение заказчика 30.09.2026). Шторки — `?sheet=cancel` и
+// `?sheet=cancelled`, открываются и закрываются заменой записи. Провайдера сервер учитывает сам:
+// ЮKassa — запрет в нашей БД, Stars — ещё и отмена у Telegram. Кнопки оплаты на экране нет
+// [9327]: оплата — из SubscribeCard и по 402 [решение 11].
 
 export function SettingsPage() {
   const screen = useScreen('/profile/settings');
@@ -30,11 +33,11 @@ export function SettingsPage() {
   const billing = useQuery(billingQuery(api));
   const [failed, setFailed] = useState(false);
 
-  const confirmOpen = screen.active && screen.search.sheet === 'cancel';
-  const setConfirm = (open: boolean) => {
+  const sheet = screen.active ? screen.search.sheet : undefined;
+  const setSheet = (next: 'cancel' | 'cancelled' | undefined) => {
     void navigate({
       to: '/profile/settings',
-      search: (prev) => ({ ...prev, sheet: open ? 'cancel' : undefined }),
+      search: (prev) => ({ ...prev, sheet: next }),
       replace: true,
     });
   };
@@ -43,10 +46,10 @@ export function SettingsPage() {
     mutationFn: () => cancelAutorenew(api),
     onSuccess: (status) => {
       queryClient.setQueryData(billingQueryKey, status);
-      setConfirm(false);
+      setSheet('cancelled');
     },
     onError: () => {
-      setConfirm(false);
+      setSheet(undefined);
       setFailed(true);
     },
   });
@@ -56,7 +59,7 @@ export function SettingsPage() {
     data !== undefined
       ? subscriptionView(data, () => {
           setFailed(false);
-          setConfirm(true);
+          setSheet('cancel');
         })
       : billing.isPending
         ? loadingView(plan?.title ?? '')
@@ -76,19 +79,30 @@ export function SettingsPage() {
       />
       <Suspense fallback={null}>
         <ConfirmSheet
-          open={confirmOpen}
+          open={sheet === 'cancel'}
           onOpenChange={(open) => {
-            if (!open) setConfirm(false);
+            if (!open && !cancel.isPending) setSheet(undefined);
           }}
           title={SETTINGS_TEXTS.confirm.title}
-          description={SETTINGS_TEXTS.confirm.description(
+          description={SETTINGS_TEXTS.confirm.description}
+          keepLabel={SETTINGS_TEXTS.confirm.keep}
+          confirmLabel={SETTINGS_TEXTS.confirm.confirm}
+          pending={cancel.isPending}
+          onKeep={() => setSheet(undefined)}
+          onConfirm={() => cancel.mutate()}
+        />
+        <SuccessSheet
+          // Итог — только когда отмена прошла: по ссылке `?sheet=cancelled` без неё шторки нет.
+          open={sheet === 'cancelled' && data !== undefined && !data.auto_renew}
+          onOpenChange={(open) => {
+            if (!open) setSheet(undefined);
+          }}
+          title={SETTINGS_TEXTS.done.title}
+          description={SETTINGS_TEXTS.done.description(
             data?.access_until == null ? '' : formatDate(data.access_until),
           )}
-          confirmLabel={SETTINGS_TEXTS.confirm.confirm}
-          cancelLabel={SETTINGS_TEXTS.confirm.keep}
-          pending={cancel.isPending}
-          onConfirm={() => cancel.mutate()}
-          onCancel={() => setConfirm(false)}
+          doneLabel={SETTINGS_TEXTS.done.ok}
+          onDone={() => setSheet(undefined)}
         />
       </Suspense>
       <Toast

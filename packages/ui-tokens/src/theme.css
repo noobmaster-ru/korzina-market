@@ -110,6 +110,10 @@
   --color-chip-inactive-bg: #edf0f4;
   --color-chip-inactive-fg: #697687;
   --color-text-state-desc: #627082;
+  --color-success: #168a5a;
+  --color-sheet-text: #59687a;
+  --color-sheet-note: #667486;
+  --color-btn-neutral-sheet-bg: #e7edf3;
   --color-icon-button-42: #233044;
   --color-icon-search-field: #98a2aa;
   --color-label-chip-fg: #8a8d98;
@@ -158,6 +162,7 @@
     rgba(241, 243, 243, 0.95) 45%,
     rgba(234, 237, 240, 0.95)
   );
+  --gradient-sheet-confirm: linear-gradient(180deg, #fffffe, #f1f6fc);
   --gradient-nav: linear-gradient(
     to bottom right,
     rgba(255, 255, 255, 0.975),
@@ -253,6 +258,7 @@
   --shadow-glow-nav: 0 11px 22px rgba(10, 128, 251, 0.3);
   --shadow-glow-badge: 0 8.5px 16px rgba(10, 128, 251, 0.3);
   --shadow-glow-cta: 0 12px 22px rgba(23, 128, 250, 0.24);
+  --shadow-glow-success: 0 10px 24px rgba(22, 138, 90, 0.3);
   --shadow-glow-counter-tab: 0 5px 10px rgba(22, 132, 254, 0.12);
   --shadow-glow-avatar: 0 12px 24px rgba(22, 132, 254, 0.27);
   --shadow-glow-favorite: 0 10px 24px rgba(254, 79, 120, 0.2);
@@ -345,6 +351,10 @@
 
 @utility bg-sheet {
   background-image: var(--gradient-sheet);
+}
+
+@utility bg-sheet-confirm {
+  background-image: var(--gradient-sheet-confirm);
 }
 
 @utility bg-nav {
@@ -600,7 +610,7 @@
 @utility type-price-lg {
   font-size: var(--type-price-lg-size, 30px);
   font-weight: var(--type-price-lg-weight, 900);
-  line-height: 1;
+  line-height: 31px;
   letter-spacing: var(--type-price-lg-tracking, normal);
 }
 
@@ -1029,6 +1039,27 @@
   letter-spacing: var(--type-sheet-subtitle-body-tracking, normal);
 }
 
+@utility type-confirm-title {
+  font-size: var(--type-confirm-title-size, 27px);
+  font-weight: var(--type-confirm-title-weight, 800);
+  line-height: 29px;
+  letter-spacing: var(--type-confirm-title-tracking, normal);
+}
+
+@utility type-confirm-text {
+  font-size: var(--type-confirm-text-size, 15px);
+  font-weight: var(--type-confirm-text-weight, 800);
+  line-height: 22px;
+  letter-spacing: var(--type-confirm-text-tracking, normal);
+}
+
+@utility type-confirm-note {
+  font-size: var(--type-confirm-note-size, 14.5px);
+  font-weight: var(--type-confirm-note-weight, 700);
+  line-height: 20px;
+  letter-spacing: var(--type-confirm-note-tracking, normal);
+}
+
 /* Маски прозрачности по замерам (в PLAN §12 их нет) */
 
 @utility mask-carousel-edge {
@@ -1116,6 +1147,7 @@
   .shadow-glow-nav,
   .shadow-glow-badge,
   .shadow-glow-cta,
+  .shadow-glow-success,
   .shadow-glow-counter-tab,
   .shadow-glow-avatar,
   .shadow-glow-favorite,

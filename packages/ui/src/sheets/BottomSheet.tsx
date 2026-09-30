@@ -1,5 +1,6 @@
 // BottomSheet (PLAN §5.1, §12.1, §12.5, §12.7): нижняя шторка поверх всего экрана — контакты
-// поставщика [9303], сортировка [9320], категории [9315]; на ней же будет PaywallSheet (§12.7).
+// поставщика [9303], сортировка [9320], категории [9315], шторки отмены подписки [9441, 9443];
+// на ней же PaywallSheet (§12.7).
 // Base UI Drawer: модальная, закрывается свайпом вниз, тапом по подложке и Escape. Портал —
 // в body, шторка и подложка позиционируются от вьюпорта (`fixed`) и перекрывают BottomNav
 // (`z-backdrop` 50 и `z-sheet` 60 выше `z-nav` 40, §5.1).
@@ -17,6 +18,12 @@ import { useMergedRef } from '../lib/use-merged-ref.ts';
  * hint — подсказка «Можно выбрать несколько» в «Категориях» [9315] (`sheet-subtitle`).
  */
 export type BottomSheetSubtitleVariant = 'body' | 'hint';
+
+/**
+ * Заголовок: default — `title-xl` [9303, 9315, 9320]; confirm — крупный `confirm-title` шторок
+ * отмены подписки [9441, 9443], обрезан до cap и базовой линии: отступы до соседей — по замеру.
+ */
+export type BottomSheetTitleVariant = 'default' | 'confirm';
 
 /**
  * Атрибуты `div` (aria-*, data-*, style), `className` и `ref` уходят на попап шторки
@@ -37,6 +44,11 @@ export interface BottomSheetProps extends Omit<ComponentProps<'div'>, 'title' | 
   /** Подзаголовок: имя поставщика или подсказка. */
   subtitle?: ReactNode;
   subtitleVariant?: BottomSheetSubtitleVariant;
+  titleVariant?: BottomSheetTitleVariant;
+  /** Шапка и содержимое по центру [9443]; по умолчанию — от левого края. */
+  align?: 'start' | 'center';
+  /** Знак над заголовком — круг с галочкой [9443]; по центру. */
+  leading?: ReactNode;
   /** Содержимое под шапкой; поля по бокам 19 уже заданы, нижний отступ — у содержимого. */
   children?: ReactNode;
   /**
@@ -76,6 +88,9 @@ export function BottomSheet({
   title,
   subtitle,
   subtitleVariant = 'body',
+  titleVariant = 'default',
+  align = 'start',
+  leading,
   children,
   footer,
   className,
@@ -83,6 +98,7 @@ export function BottomSheet({
   ref,
   ...props
 }: BottomSheetProps) {
+  const confirm = titleVariant === 'confirm';
   // Свой ref нужен для фокуса при открытии; ref снаружи получает тот же узел.
   const popupRef = useRef<HTMLDivElement>(null);
   const setPopupRef = useMergedRef(popupRef, ref);
@@ -93,15 +109,29 @@ export function BottomSheet({
           от верха шторки, 9315 — +19,33; внутри рамки 1 px — 18. Цвет #A7B2BE точно. */}
       <div aria-hidden className="mx-auto mt-18 h-5 w-42 shrink-0 rounded-pill bg-sheet-handle" />
       {/* Поля 19 от края шторки (строки 19–371, 9303/9320): 18 внутри рамки 1 px. */}
-      <Drawer.Content className="flex flex-col px-18">
+      <Drawer.Content className={cx('flex flex-col px-18', align === 'center' && 'text-center')}>
+        {/* Знак над заголовком [9443]: круг с 397,33 — через 20 после низа ручки (377,33). */}
+        {leading !== undefined && <div className="mt-20 flex justify-center">{leading}</div>}
         {/* Заголовок, `text-primary`, шаг строк 24, переносится (§12.3) [9320: 2 строки]. Cap — на
             29 ниже верха ручки на всех трёх шторках (9303: 463 → 492, 9320: 392,33 → 421,33,
             9315: 220,67 → 249,67), то есть строка — на 19,33 ниже ручки. Глифы с x 19,33–20:
             поле 19, как у строк. `title-xl` 23/900 (§12.3): cap 16 как у 23 px, но строки шире —
             «Контакты поставщика» 270 (в Chrome — 262,67), «Какие товары показать» 284 (276,67),
             то есть +0,37 на знак — трекинг только на стенде (компенсация рендера,
-            src/styles.css). */}
-        <Drawer.Title className="mt-[19.33px] type-title-xl text-text-primary">
+            src/styles.css).
+            Шторки отмены [9441, 9443] — `confirm-title`, `text-strong`, по cap: cap на 25,33 ниже
+            низа ручки (9441: 329,33 → 354,67), под знаком — на 21,33 ниже круга (9443: 459,33 →
+            480,67). */}
+        <Drawer.Title
+          className={cx(
+            confirm
+              ? cx(
+                  'type-confirm-title text-text-strong trim-cap',
+                  leading === undefined ? 'mt-[25.33px]' : 'mt-[21.33px]',
+                )
+              : 'mt-[19.33px] type-title-xl text-text-primary',
+          )}
+        >
           {title}
         </Drawer.Title>
         {subtitle !== undefined && (
@@ -109,8 +139,13 @@ export function BottomSheet({
         )}
         {/* До содержимого — 16,33 от низа подзаголовка: 9303 — строка контакта с 560 (cap
             подзаголовка 529), 9315 — чипы с 319,67 (cap 290). Без подзаголовка — 16,67 от низа
-            заголовка: 9320 — первая строка с 481,33 при cap 1-й строки 421,33. */}
-        <div className={subtitle === undefined ? 'mt-[16.67px]' : 'mt-[16.33px]'}>{children}</div>
+            заголовка: 9320 — первая строка с 481,33 при cap 1-й строки 421,33. У шторок отмены
+            заголовок обрезан до базовой линии — отступ задаёт содержимое. */}
+        <div
+          className={confirm ? undefined : subtitle === undefined ? 'mt-[16.67px]' : 'mt-[16.33px]'}
+        >
+          {children}
+        </div>
       </Drawer.Content>
     </>
   );
@@ -169,7 +204,9 @@ export function BottomSheet({
               // Рамка 1 px по верху и бокам (`sheet-border`) и светлая строка 1 px под ней
               // (`inset-shadow-sheet`) — непрозрачные: на всех трёх эталонах одинаковые, хотя
               // заливка под ними разная. Ни рамки, ни блика в §12.1 нет — [уточнить].
-              'bg-sheet bg-origin-border border border-b-0 border-sheet-border',
+              // Шторки отмены [9441, 9443] светлее и непрозрачные — `sheet-confirm`.
+              confirm ? 'bg-sheet-confirm' : 'bg-sheet',
+              'bg-origin-border border border-b-0 border-sheet-border',
               'inset-shadow-sheet',
               // Slide-up: сдвиг вслед за пальцем (`--drawer-swipe-movement-y`), вход и выход — со
               // всей высоты. При reduced motion — без анимации (§12.7).

@@ -3,9 +3,9 @@ import type { SettingsSubscription } from '@tema/ui/screens';
 import { formatPrice } from '../format.ts';
 import { SETTINGS_TEXTS } from '../texts.ts';
 
-// Карточка подписки в «Настройках» (PLAN §8.1 «Экран «Настройки» по состояниям»; этап 5.6):
-// статус из `GET /v1/billing` — та же `billingStatus`, что у B2 в боте, — в строки [9305, 9327].
-// Состояния без эталона (триал, без автопродления, `past_due`, Stars) — по таблице §8.1 из тех же
+// Карточка подписки в «Настройках» (PLAN §8.1 «Экран «Настройки» по состояниям»; этапы 5.6, 6.2):
+// статус из `GET /v1/billing` — та же `billingStatus`, что у B2 в боте, — в строки [9305, 9327,
+// 9440, 9444]. Состояния без эталона (триал, `past_due`, Stars) — по таблице §8.1 из тех же
 // частей [ждём скрин]. Лежит отдельно от format.ts: он в стартовом чанке, а «Настройки» — нет.
 
 const NBSP = ' ';
@@ -91,38 +91,48 @@ export function subscriptionView(
       plaque: T.plaque,
     };
   }
+  const status =
+    billing.status === 'past_due'
+      ? ({ text: T.chips.pastDue, variant: 'neutral' } as const)
+      : ({ text: T.chips.paid, variant: 'success' } as const);
+  if (!billing.auto_renew) {
+    // Автопродление отключено [9444]: на месте цены — «Доступ активен», плашка вместо кнопки.
+    return {
+      caption,
+      status,
+      headline: T.active,
+      rows: [
+        { icon: 'calendar', label: T.rows.accessUntil, value: until },
+        { icon: 'clock', label: T.rows.left, value: left },
+        { icon: 'renew', label: T.rows.autoRenew, value: T.values.off },
+        { icon: 'renew', label: T.rows.nextCharge, value: T.values.notScheduled },
+      ],
+      plaque: T.plaqueCanceled(until),
+    };
+  }
   // Оплачено или идут повторы списания: цена — зафиксированная у подписки (сумма следующего
-  // списания), без автопродления — тариф в валюте провайдера.
+  // списания), без неё — тариф в валюте провайдера.
   const price =
     billing.next_charge_amount ??
     (billing.provider === 'stars'
       ? { amount: plan.price_xtr, currency: 'XTR' as const }
       : { amount: plan.price_rub, currency: 'RUB' as const });
   const nextCharge =
-    billing.auto_renew && billing.next_charge_at !== null && billing.next_charge_amount !== null
+    billing.next_charge_at !== null && billing.next_charge_amount !== null
       ? `${formatDate(billing.next_charge_at)}, ${formatCharge(billing.next_charge_amount)}`
       : T.values.notScheduled;
   return {
     caption,
-    status:
-      billing.status === 'past_due'
-        ? { text: T.chips.pastDue, variant: 'neutral' }
-        : { text: T.chips.paid, variant: 'success' },
+    status,
     price: formatCharge(price),
     period: plan.period_label,
     rows: [
       { icon: 'calendar', label: T.rows.accessUntil, value: until },
       { icon: 'clock', label: T.rows.left, value: left },
-      {
-        icon: 'renew',
-        label: T.rows.autoRenew,
-        value: billing.auto_renew ? T.values.on : T.values.off,
-      },
+      { icon: 'renew', label: T.rows.autoRenew, value: T.values.on },
       { icon: 'renew', label: T.rows.nextCharge, value: nextCharge },
     ],
-    ...(billing.auto_renew
-      ? { action: { label: T.cancel, onClick: onCancel } }
-      : { plaque: T.plaque }),
+    action: { label: T.cancel, onClick: onCancel },
   };
 }
 

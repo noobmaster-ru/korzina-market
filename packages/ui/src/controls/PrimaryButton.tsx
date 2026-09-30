@@ -1,8 +1,9 @@
-// PrimaryButton (PLAN §12.1, §12.3, §12.7): синяя кнопка с белым текстом. Варианты: «Фильтры»
+// PrimaryButton (PLAN §12.1, §12.3, §12.7): кнопка с белым текстом. Синие варианты: «Фильтры»
 // в FilterCard [9314], «Оформить подписку» в SubscribeCard [9326] (тот же стиль — у кнопок
 // способов оплаты в PaywallSheet, §12.7) и «Применить» в шторке «Категории» (скриншота нет,
-// решение заказчика 28.09.2026). Ширина — по содержимому; растянуть на ширину родителя можно
-// снаружи (`className="w-full"`: своей ширины у кнопки нет).
+// решение заказчика 28.09.2026); зелёный — шторки отмены подписки [9441, 9443]. Ширина — по
+// содержимому; растянуть на ширину родителя можно снаружи (`className="w-full"`: своей ширины
+// у кнопки нет).
 import { iconStroke, icons } from '@tema/ui-tokens';
 import { SlidersHorizontal } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -10,9 +11,9 @@ import { cx } from '../lib/cx.ts';
 
 /**
  * filter — «Фильтры» с иконкой [9314]; cta — «Оформить подписку» [9326]; sheet — «Применить»
- * внизу шторки (без иконки).
+ * внизу шторки (без иконки); success — зелёная «👉 ОСТАВИТЬ ДОСТУП» / «Готово» [9441, 9443].
  */
-export type PrimaryButtonVariant = 'filter' | 'cta' | 'sheet';
+export type PrimaryButtonVariant = 'filter' | 'cta' | 'sheet' | 'success';
 
 export interface PrimaryButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
   /** Текст кнопки (TEXTS.md): «Фильтры», «Оформить подписку». */
@@ -50,6 +51,15 @@ const VARIANTS = {
   // (h 48, r ≈17, `recipe-button-primary`, `type-btn-primary`) без иконки, поля 16.
   sheet: {
     box: 'h-48 rounded-button-primary recipe-button-primary px-16 type-btn-primary',
+    icon: false,
+  },
+  // Зелёная [9441: 19–371 × 551,33–603,33; 9443: 603,33–655,33] — 52 в высоту, r ≈17 по профилю
+  // угла (`rounded-button-primary`), заливка `success` ровная, без рамки. Текст белый
+  // `type-btn-primary`: «ОСТАВИТЬ ДОСТУП» — cap 572,67–582,33 (у 14,4/900 — 10,2), «Готово» —
+  // 624,67–634; по центру заливки. Свечение `glow-success` ложится и на кнопку под ней —
+  // слой задаёт шторка (ConfirmSheet).
+  success: {
+    box: 'h-52 rounded-button-primary bg-success px-16 text-white shadow-glow-success type-btn-primary',
     icon: false,
   },
 } as const satisfies Record<PrimaryButtonVariant, { box: string; icon: boolean }>;

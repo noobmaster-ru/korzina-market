@@ -150,11 +150,15 @@ export const typeStyles = {
     clamp: { lines: 1 },
     example: '«telegram»',
   },
-  /** PriceCard [9301]: строка шире на 2 % при той же высоте цифр — на стенде трекинг 0,25. */
+  /**
+   * PriceCard [9301]: строка шире на 2 % при той же высоте цифр — на стенде трекинг 0,25.
+   * Шаг строк 31 — замер 9444: «Доступ / активен» на месте цены переносится, x-высота строк с
+   * 121,33 и 152,33. У однострочной цены lh не виден (`trim-cap`). PLAN lh 1 — [уточнить].
+   */
   'price-lg': {
     size: 30,
     weight: 900,
-    lineHeight: 1,
+    lineHeight: '31px',
     colors: ['text-primary'],
     example: '«1 700 ₽»',
   },
@@ -799,8 +803,53 @@ export const secondBatchTypeStyles = {
   },
 } as const satisfies Record<string, TypeStyle>;
 
+/** Стили третьей партии, 9440–9468 (этап 6). Замеры — в JSDoc, в PLAN §12.3 — [уточнить]. */
+export const thirdBatchTypeStyles = {
+  /**
+   * Заголовок шторок отмены [9441, 9443]: cap 18,67 (9441: 354,67 → 373,33; 9443: 480,67 →
+   * 499,33), x-высота 14,33, шаг строк 29 (9441: базовые линии 373,33 / 402,33; 9443: 499,33 /
+   * 528,33) — 27 px. Вес — 800: строки эталона уже, чем 900 в Chrome («Уверены, что хотите»
+   * 32,33–324 — у 900 до 332,67). Цвет #182232 — `text-strong`.
+   */
+  'confirm-title': {
+    size: 27,
+    weight: 800,
+    lineHeight: '29px',
+    colors: ['text-strong'],
+    example: '«⚠️ Уверены, что хотите уйти?» [9441], «Автопродление отключено» [9443]',
+  },
+  /**
+   * Абзац шторки «Уверены, что хотите уйти?» [9441]: cap 10,67 (426,67 → 437,33), x-высота 8,
+   * шаг 22 (базовые линии 437,33 / 459,33 / …) — 15 px. Вес — 800: у 700 в Chrome строки уже
+   * эталона на 3,5 % («Отменяя подписку, вы возвращаетесь к» 20–336, у 700 — до 325) [уточнить].
+   */
+  'confirm-text': {
+    size: 15,
+    weight: 800,
+    lineHeight: '22px',
+    colors: ['sheet-text'],
+    example: '«Отменяя подписку, вы возвращаетесь к рознице…» [9441]',
+  },
+  /**
+   * Абзац шторки «Автопродление отключено» [9443], по центру: cap 10 (548,33 → 558,33),
+   * x-высота 7,67, шаг 20 (базовые линии 558,33 / 578,33) — 14,5 px [уточнить].
+   */
+  'confirm-note': {
+    size: 14.5,
+    weight: 700,
+    lineHeight: '20px',
+    colors: ['sheet-note'],
+    align: 'center',
+    example: '«Доступ к {BRAND} сохранится до 26 октября 2026. Новых списаний не будет.» [9443]',
+  },
+} as const satisfies Record<string, TypeStyle>;
+
 /** Все стили одним словарём: ключ — имя стиля из PLAN, в CSS — утилита `type-<ключ>`. */
-export const allTypeStyles = { ...typeStyles, ...secondBatchTypeStyles } as const;
+export const allTypeStyles = {
+  ...typeStyles,
+  ...secondBatchTypeStyles,
+  ...thirdBatchTypeStyles,
+} as const;
 
 export type TypeStyleName = keyof typeof allTypeStyles;
 

@@ -258,6 +258,11 @@ export const icons = {
    * (14,0 и 1,75); у size 20 — 13,3 и 1,67. [уточнить] внести в PLAN §12.6.
    */
   iconButton42: { names: ['arrow-left'], size: 21, color: 'icon-button-42' },
+  /**
+   * Галочка в круге шторки «Автопродление отключено» [9443]: охват 23,67×17,33 (183,67–207,33 ×
+   * 419,67–437), штрих ≈3,33 px — `check` 30,5 со штрихом 2,62. Цвет — `success`. В PLAN нет.
+   */
+  successCheck: { names: ['check'], size: 30.5, strokeWidth: 2.62, color: 'success' },
 } as const satisfies Record<string, IconSpec>;
 
 export type IconPlace = keyof typeof icons;

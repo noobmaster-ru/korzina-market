@@ -104,7 +104,7 @@ test('фото профиля (§5.4) — грузится с нашего origi
   expect(loaded).toBe('/img/avatar@3x');
 });
 
-test('«Настройки» [9305]: подписка оплачена; «Отменить подписку» — подтверждение, автопродление выключено', async ({
+test('«Настройки» [9305, 9440]: «Отменить подписку» — «Уверены, что хотите уйти?» [9441], итог [9443], экран после отмены [9444]', async ({
   page,
 }) => {
   const calls = await mockApi(page, { access: 'paid' });
@@ -116,17 +116,34 @@ test('«Настройки» [9305]: подписка оплачена; «Отм
   await expect(pane.getByText('Оплачен', { exact: true })).toBeVisible();
   await expect(pane.getByText('Включено', { exact: true })).toBeVisible();
 
+  // «ОСТАВИТЬ ДОСТУП» закрывает шторку без запроса.
   await pane.getByRole('button', { name: 'Отменить подписку' }).click();
   await expect(page).toHaveURL(/\/profile\/settings\?sheet=cancel$/);
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByText('Отключить автопродление?')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Отключить' }).click();
-
+  await expect(sheet.getByText('Уверены, что хотите уйти?')).toBeVisible();
+  await sheet.getByRole('button', { name: '👉 ОСТАВИТЬ ДОСТУП' }).click();
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/profile\/settings$/);
-  await expect(pane.getByText('Выключено', { exact: true })).toBeVisible();
+  expect(calls).not.toContain('POST /api/v1/billing/autorenew');
+
+  // «Всё равно отменить» — отказ от автосписаний и итог поверх экрана в новом состоянии.
+  await pane.getByRole('button', { name: 'Отменить подписку' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Всё равно отменить' }).click();
+  await expect(page).toHaveURL(/\/profile\/settings\?sheet=cancelled$/);
+  const done = page.getByRole('dialog');
+  await expect(done.getByRole('heading', { name: 'Автопродление отключено' })).toBeVisible();
   await expect(
-    pane.getByText('Автопродление выключено. Текущий доступ не изменится.'),
+    done.getByText(/^Доступ к ТЕМЕ сохранится до .+\. Новых списаний не будет\.$/),
+  ).toBeVisible();
+  await done.getByRole('button', { name: 'Готово' }).click();
+  await expect(done).toBeHidden();
+  await expect(page).toHaveURL(/\/profile\/settings$/);
+
+  await expect(pane.getByText('Доступ активен', { exact: true })).toBeVisible();
+  await expect(pane.getByText('Выключено', { exact: true })).toBeVisible();
+  await expect(pane.getByText('Не запланировано', { exact: true })).toBeVisible();
+  await expect(
+    pane.getByText(/^Доступ сохранится до .+\. Новых списаний не будет\.$/),
   ).toBeVisible();
   await expect(pane.getByRole('button', { name: 'Отменить подписку' })).toBeHidden();
   expect(calls).toContain('POST /api/v1/billing/autorenew');

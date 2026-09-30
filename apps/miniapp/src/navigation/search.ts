@@ -2,9 +2,10 @@
 
 /**
  * Шторки открываются поверх текущего экрана через `?sheet=` (§5.1): оплата [решение 11],
- * контакты, сортировка, фильтр поставщиков, подтверждение «Отменить подписку» в «Настройках».
+ * контакты, сортировка, фильтр поставщиков, в «Настройках» — «Уверены, что хотите уйти?» перед
+ * отменой подписки [9441] и её итог «Автопродление отключено» [9443].
  */
-export const SHEETS = ['payment', 'contacts', 'sort', 'filter', 'cancel'] as const;
+export const SHEETS = ['payment', 'contacts', 'sort', 'filter', 'cancel', 'cancelled'] as const;
 export type Sheet = (typeof SHEETS)[number];
 
 export interface SheetSearch {

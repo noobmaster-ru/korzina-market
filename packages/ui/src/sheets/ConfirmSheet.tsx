@@ -1,65 +1,69 @@
-// ConfirmSheet (PLAN §8.3 «Отключение автопродления», §12.7): шторка подтверждения действия —
-// «Отменить подписку» в «Настройках» [9305] (решение заказчика 29.09.2026: с подтверждением,
-// включить обратно можно только новой оплатой). Скриншота нет [уточнить]: собрана из готовых
-// частей — BottomSheet [9303, 9320], абзац StateDesc [9327] и полоса кнопок внизу, как у шторки
-// «Категории» (SecondaryButton + PrimaryButton `sheet`, решение заказчика 28.09.2026). Тексты —
-// пропсами (заглушки приложения, TEXTS.md).
+// ConfirmSheet (PLAN §8.3 «Отключение автопродления», §12.7): шторка перед отменой подписки —
+// «Отменить подписку» в «Настройках» [9305, 9440] открывает «⚠️ Уверены, что хотите уйти?»
+// [9441]. Зелёная кнопка оставляет всё как есть и закрывает шторку, серая — подтверждает отмену.
+// Шаг удержания конкурента со своей ценой [9442] не делаем (решение заказчика 30.09.2026).
+// Тексты — пропсами (TEXTS.md «Настройки»). Итог отмены — SuccessSheet [9443].
 import type { ReactNode } from 'react';
 import { PrimaryButton } from '../controls/PrimaryButton.tsx';
 import { SecondaryButton } from '../controls/SecondaryButton.tsx';
-import { StateDesc } from '../misc/StateText.tsx';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 
 export interface ConfirmSheetProps
-  extends Omit<BottomSheetProps, 'children' | 'footer' | 'subtitle' | 'subtitleVariant'> {
-  /** Заголовок-вопрос: «Отключить автопродление?» */
+  extends Omit<
+    BottomSheetProps,
+    'children' | 'footer' | 'subtitle' | 'subtitleVariant' | 'titleVariant' | 'align' | 'leading'
+  > {
+  /** Заголовок-вопрос: «⚠️ Уверены, что хотите уйти?» */
   title: ReactNode;
-  /** Что будет после подтверждения. */
+  /** Что человек теряет, если продолжит. */
   description: ReactNode;
-  /** Подтвердить: «Отключить». */
+  /** Зелёная кнопка — передумать: «👉 ОСТАВИТЬ ДОСТУП». */
+  keepLabel: ReactNode;
+  /** Серая кнопка — подтвердить: «Всё равно отменить». */
   confirmLabel: ReactNode;
-  /** Передумать: «Оставить». */
-  cancelLabel: ReactNode;
+  onKeep?: () => void;
   onConfirm?: () => void;
-  onCancel?: () => void;
   /** Идёт запрос: кнопки недоступны, подтверждение — `aria-busy`. */
   pending?: boolean;
 }
 
 export function ConfirmSheet({
   description,
+  keepLabel,
   confirmLabel,
-  cancelLabel,
+  onKeep,
   onConfirm,
-  onCancel,
   pending = false,
   ...props
 }: ConfirmSheetProps) {
   return (
-    <BottomSheet
-      {...props}
-      aria-busy={pending || undefined}
-      footer={
-        // Как у «Категорий» [уточнить]: две колонки, зазор 9, поля 18 внутри рамки, высота 48,
-        // снизу 16; разделителя нет — содержимое короткое и не прокручивается под кнопки.
-        <div className="grid shrink-0 grid-cols-2 gap-9 px-18 pt-12 pb-16">
-          <SecondaryButton variant="sheet" className="w-full" onClick={onCancel} disabled={pending}>
-            {cancelLabel}
-          </SecondaryButton>
-          <PrimaryButton
-            variant="sheet"
-            className="w-full"
-            onClick={onConfirm}
-            disabled={pending}
-            aria-busy={pending || undefined}
-          >
-            {confirmLabel}
-          </PrimaryButton>
-        </div>
-      }
-    >
-      {/* Абзац — как на 9327 (StateDesc), до кнопок — 16 [уточнить]. */}
-      <StateDesc className="pb-16">{description}</StateDesc>
+    <BottomSheet {...props} titleVariant="confirm" aria-busy={pending || undefined}>
+      {/* Низ: 63,33 до края вьюпорта (9441: низ серой кнопки 655,33), как у сортировки [9320]. */}
+      <div className="flex min-w-0 flex-col pb-[63.33px]">
+        {/* Абзац [9441]: cap 426,67 — через 24,33 после базовой линии заголовка (402,33); пять
+            строк по 22, последняя базовая линия 525,33. `confirm-text` 15/700 `sheet-text`. */}
+        <p className="mt-[24.33px] type-confirm-text text-sheet-text trim-cap">{description}</p>
+        {/* Зелёная 19–371 × 551,33–603,33 — через 26 после абзаца. Слой выше серой кнопки: её
+            свечение лежит поверх верха серой (9441: #CDDFDE у верха, #E7EDF3 у низа). */}
+        <PrimaryButton
+          variant="success"
+          className="relative z-[1] mt-26 w-full"
+          onClick={onKeep}
+          disabled={pending}
+        >
+          {keepLabel}
+        </PrimaryButton>
+        {/* Серая 611,33–655,33 — через 8 после зелёной. */}
+        <SecondaryButton
+          variant="confirm"
+          className="mt-8 w-full"
+          onClick={onConfirm}
+          disabled={pending}
+          aria-busy={pending || undefined}
+        >
+          {confirmLabel}
+        </SecondaryButton>
+      </div>
     </BottomSheet>
   );
 }
