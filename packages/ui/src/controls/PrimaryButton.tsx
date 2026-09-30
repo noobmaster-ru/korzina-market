@@ -1,19 +1,18 @@
 // PrimaryButton (PLAN §12.1, §12.3, §12.7): кнопка с белым текстом. Синие варианты: «Фильтры»
-// в FilterCard [9314], «Оформить подписку» в SubscribeCard [9326] (тот же стиль — у кнопок
-// способов оплаты в PaywallSheet, §12.7) и «Применить» в шторке «Категории» (скриншота нет,
-// решение заказчика 28.09.2026); зелёный — шторки отмены подписки [9441, 9443]. Ширина — по
-// содержимому; растянуть на ширину родителя можно снаружи (`className="w-full"`: своей ширины
-// у кнопки нет).
+// в FilterCard [9314] и «Оформить подписку» в SubscribeCard [9326] (тот же стиль — у кнопок
+// способов оплаты в PaywallSheet, §12.7); зелёный — шторки отмены подписки [9441, 9443].
+// Ширина — по содержимому; растянуть на ширину родителя можно снаружи (`className="w-full"`:
+// своей ширины у кнопки нет).
 import { iconStroke, icons } from '@tema/ui-tokens';
 import { SlidersHorizontal } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
 
 /**
- * filter — «Фильтры» с иконкой [9314]; cta — «Оформить подписку» [9326]; sheet — «Применить»
- * внизу шторки (без иконки); success — зелёная «👉 ОСТАВИТЬ ДОСТУП» / «Готово» [9441, 9443].
+ * filter — «Фильтры» с иконкой [9314]; cta — «Оформить подписку» [9326]; success — зелёная
+ * «👉 ОСТАВИТЬ ДОСТУП» / «Готово» [9441, 9443].
  */
-export type PrimaryButtonVariant = 'filter' | 'cta' | 'sheet' | 'success';
+export type PrimaryButtonVariant = 'filter' | 'cta' | 'success';
 
 export interface PrimaryButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
   /** Текст кнопки (TEXTS.md): «Фильтры», «Оформить подписку». */
@@ -45,12 +44,6 @@ const VARIANTS = {
   // Поля 17 / 17,5: глиф с 44,67, правый край рамки — 229.
   cta: {
     box: 'h-47 rounded-cta recipe-cta pr-[17.5px] pl-[17px] type-cta',
-    icon: false,
-  },
-  // «Применить» в шторке «Категории»: скриншота нет [уточнить] — геометрия и рецепт «Фильтров»
-  // (h 48, r ≈17, `recipe-button-primary`, `type-btn-primary`) без иконки, поля 16.
-  sheet: {
-    box: 'h-48 rounded-button-primary recipe-button-primary px-16 type-btn-primary',
     icon: false,
   },
   // Зелёная [9441: 19–371 × 551,33–603,33; 9443: 603,33–655,33] — 52 в высоту, r ≈17 по профилю

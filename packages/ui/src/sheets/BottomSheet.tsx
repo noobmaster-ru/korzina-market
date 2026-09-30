@@ -49,13 +49,13 @@ export interface BottomSheetProps extends Omit<ComponentProps<'div'>, 'title' | 
   align?: 'start' | 'center';
   /** Знак над заголовком — круг с галочкой [9443]; по центру. */
   leading?: ReactNode;
+  /**
+   * Кнопка справа от заголовка — «Сбросить» в «Категориях» [9445]: верх — на 0,67 ниже верха
+   * строки заголовка, правый край — по полю содержимого; высота строки от неё не растёт.
+   */
+  action?: ReactNode;
   /** Содержимое под шапкой; поля по бокам 19 уже заданы, нижний отступ — у содержимого. */
   children?: ReactNode;
-  /**
-   * Полоса внизу шторки (кнопки «Сбросить» / «Применить» в «Категориях»): не прокручивается —
-   * прокручиваются шапка и содержимое над ней. Скриншота нет (решение заказчика 28.09.2026).
-   */
-  footer?: ReactNode;
   /** Контейнер портала; по умолчанию body. */
   container?: HTMLElement | null;
 }
@@ -91,8 +91,8 @@ export function BottomSheet({
   titleVariant = 'default',
   align = 'start',
   leading,
+  action,
   children,
-  footer,
   className,
   container,
   ref,
@@ -102,53 +102,6 @@ export function BottomSheet({
   // Свой ref нужен для фокуса при открытии; ref снаружи получает тот же узел.
   const popupRef = useRef<HTMLDivElement>(null);
   const setPopupRef = useMergedRef(popupRef, ref);
-  // Шапка шторки и содержимое: с полосой `footer` они прокручиваются над ней.
-  const body = (
-    <>
-      {/* Ручка 42×5 `sheet-handle` (§12.1, §12.5): 9303 — 174,67–216 × 463–468, 9320 — на +19
-          от верха шторки, 9315 — +19,33; внутри рамки 1 px — 18. Цвет #A7B2BE точно. */}
-      <div aria-hidden className="mx-auto mt-18 h-5 w-42 shrink-0 rounded-pill bg-sheet-handle" />
-      {/* Поля 19 от края шторки (строки 19–371, 9303/9320): 18 внутри рамки 1 px. */}
-      <Drawer.Content className={cx('flex flex-col px-18', align === 'center' && 'text-center')}>
-        {/* Знак над заголовком [9443]: круг с 397,33 — через 20 после низа ручки (377,33). */}
-        {leading !== undefined && <div className="mt-20 flex justify-center">{leading}</div>}
-        {/* Заголовок, `text-primary`, шаг строк 24, переносится (§12.3) [9320: 2 строки]. Cap — на
-            29 ниже верха ручки на всех трёх шторках (9303: 463 → 492, 9320: 392,33 → 421,33,
-            9315: 220,67 → 249,67), то есть строка — на 19,33 ниже ручки. Глифы с x 19,33–20:
-            поле 19, как у строк. `title-xl` 23/900 (§12.3): cap 16 как у 23 px, но строки шире —
-            «Контакты поставщика» 270 (в Chrome — 262,67), «Какие товары показать» 284 (276,67),
-            то есть +0,37 на знак — трекинг только на стенде (компенсация рендера,
-            src/styles.css).
-            Шторки отмены [9441, 9443] — `confirm-title`, `text-strong`, по cap: cap на 25,33 ниже
-            низа ручки (9441: 329,33 → 354,67), под знаком — на 21,33 ниже круга (9443: 459,33 →
-            480,67). */}
-        <Drawer.Title
-          className={cx(
-            confirm
-              ? cx(
-                  'type-confirm-title text-text-strong trim-cap',
-                  leading === undefined ? 'mt-[25.33px]' : 'mt-[21.33px]',
-                )
-              : 'mt-[19.33px] type-title-xl text-text-primary',
-          )}
-        >
-          {title}
-        </Drawer.Title>
-        {subtitle !== undefined && (
-          <Drawer.Description className={SUBTITLES[subtitleVariant]}>{subtitle}</Drawer.Description>
-        )}
-        {/* До содержимого — 16,33 от низа подзаголовка: 9303 — строка контакта с 560 (cap
-            подзаголовка 529), 9315 — чипы с 319,67 (cap 290). Без подзаголовка — 16,67 от низа
-            заголовка: 9320 — первая строка с 481,33 при cap 1-й строки 421,33. У шторок отмены
-            заголовок обрезан до базовой линии — отступ задаёт содержимое. */}
-        <div
-          className={confirm ? undefined : subtitle === undefined ? 'mt-[16.67px]' : 'mt-[16.33px]'}
-        >
-          {children}
-        </div>
-      </Drawer.Content>
-    </>
-  );
   return (
     <Drawer.Root
       open={open}
@@ -185,11 +138,11 @@ export function BottomSheet({
               // 9303 ложится на радиус 32 точно, §12.4).
               'relative flex w-full flex-col rounded-t-32 outline-none',
               // Высота — по содержимому (9303 — 274,33, 9320 — 345,33); длинное содержимое
-              // прокручивается внутри. Предел — 72 % высоты вьюпорта: верх шторки «Категории»
-              // [9315] — 201,33 при вьюпорте 718,67 (517,33 = 0,72 · 718,67) — [уточнить].
-              // С полосой `footer` прокручивается не шторка, а область над полосой.
+              // прокручивается внутри вместе с шапкой [9445: ручка ушла за верх]. Предел — 72 %
+              // высоты вьюпорта: верх шторки «Категории» [9315] — 201,33 при вьюпорте 718,67
+              // (517,33 = 0,72 · 718,67) — [уточнить].
               'max-h-[72dvh]',
-              footer === undefined ? SCROLL_AREA : 'overflow-hidden',
+              SCROLL_AREA,
               // Фон полупрозрачный: сквозь шторку просвечивает экран под ней. На 9315 под шторкой
               // незатемнённый список поставщиков, и он читается: текст #202A36 на белом даёт на
               // шторке перепад 6–8 уровней (#F8F8F9 → #F1F1F3…#F0F1F2 у «К Б 2А-34 Женская», тот
@@ -216,16 +169,71 @@ export function BottomSheet({
               className,
             )}
           >
-            {footer === undefined ? (
-              body
-            ) : (
-              <>
-                {/* Прокрутка — над полосой: свайп по списку прокручивает его, по полосе —
-                    закрывает шторку (Base UI ищет прокручиваемого предка от точки касания). */}
-                <div className={cx('flex min-h-0 flex-1 flex-col', SCROLL_AREA)}>{body}</div>
-                {footer}
-              </>
-            )}
+            {/* Ручка 42×5 `sheet-handle` (§12.1, §12.5): 9303 — 174,67–216 × 463–468, 9320 — на +19
+                от верха шторки, 9315 — +19,33; внутри рамки 1 px — 18. Цвет #A7B2BE точно. */}
+            <div
+              aria-hidden
+              className="mx-auto mt-18 h-5 w-42 shrink-0 rounded-pill bg-sheet-handle"
+            />
+            {/* Поля 19 от края шторки (строки 19–371, 9303/9320): 18 внутри рамки 1 px. */}
+            <Drawer.Content
+              className={cx('flex flex-col px-18', align === 'center' && 'text-center')}
+            >
+              {/* Знак над заголовком [9443]: круг с 397,33 — через 20 после низа ручки (377,33). */}
+              {leading !== undefined && <div className="mt-20 flex justify-center">{leading}</div>}
+              {/* Заголовок, `text-primary`, шаг строк 24, переносится (§12.3) [9320: 2 строки]. Cap — на
+                  29 ниже верха ручки на всех трёх шторках (9303: 463 → 492, 9320: 392,33 → 421,33,
+                  9315: 220,67 → 249,67), то есть строка — на 19,33 ниже ручки. Глифы с x 19,33–20:
+                  поле 19, как у строк. `title-xl` 23/900 (§12.3): cap 16 как у 23 px, но строки шире —
+                  «Контакты поставщика» 270 (в Chrome — 262,67), «Какие товары показать» 284 (276,67),
+                  то есть +0,37 на знак — трекинг только на стенде (компенсация рендера,
+                  src/styles.css).
+                  Шторки отмены [9441, 9443] — `confirm-title`, `text-strong`, по cap: cap на 25,33 ниже
+                  низа ручки (9441: 329,33 → 354,67), под знаком — на 21,33 ниже круга (9443: 459,33 →
+                  480,67). */}
+              {action === undefined ? (
+                <Drawer.Title
+                  className={cx(
+                    confirm
+                      ? cx(
+                          'type-confirm-title text-text-strong trim-cap',
+                          leading === undefined ? 'mt-[25.33px]' : 'mt-[21.33px]',
+                        )
+                      : 'mt-[19.33px] type-title-xl text-text-primary',
+                  )}
+                >
+                  {title}
+                </Drawer.Title>
+              ) : (
+                // С кнопкой [9445]: строка заголовка 204,67–228,67 (cap 209,33 — содержимое
+                // прокручено на 40,33), кнопка «Сбросить» — с 205,33, правый край — по полю
+                // содержимого (371). Кнопка выше строки (36 против 24) и свисает под неё: высота
+                // обёртки — до низа строки, подзаголовок и чипы стоят там же, где без кнопки
+                // (cap 249 и 279,33 — на 40,33 выше, чем на 9315).
+                <div className="mt-[19.33px] flex min-w-0 items-start gap-12">
+                  <Drawer.Title className="min-w-0 flex-1 type-title-xl text-text-primary">
+                    {title}
+                  </Drawer.Title>
+                  <div className="mt-[0.67px] h-[23.33px] shrink-0">{action}</div>
+                </div>
+              )}
+              {subtitle !== undefined && (
+                <Drawer.Description className={SUBTITLES[subtitleVariant]}>
+                  {subtitle}
+                </Drawer.Description>
+              )}
+              {/* До содержимого — 16,33 от низа подзаголовка: 9303 — строка контакта с 560 (cap
+                  подзаголовка 529), 9315 — чипы с 319,67 (cap 290). Без подзаголовка — 16,67 от низа
+                  заголовка: 9320 — первая строка с 481,33 при cap 1-й строки 421,33. У шторок отмены
+                  заголовок обрезан до базовой линии — отступ задаёт содержимое. */}
+              <div
+                className={
+                  confirm ? undefined : subtitle === undefined ? 'mt-[16.67px]' : 'mt-[16.33px]'
+                }
+              >
+                {children}
+              </div>
+            </Drawer.Content>
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>

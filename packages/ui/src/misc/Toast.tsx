@@ -1,25 +1,17 @@
-// Toast (PLAN §5.1 «Шкала z-index»: toast 70; §12.7): короткое уведомление над нав-баром.
-// Первое применение — фильтр поставщиков закрыли, не нажав «Применить» (решение заказчика
-// 28.09.2026). Скриншота нет [уточнить]: тёмная плашка на токенах пилюли «ВАЖНО!» [9294] —
-// фон `important-bg`, текст белый, действие — `important-fg`. Портал в body, слой `z-toast`
-// выше шторок; скрывается сам через `duration`. Скринридер объявляет его вежливо (`status`).
+// Toast (PLAN §5.1 «Шкала z-index»: toast 70; §12.7): короткое уведомление над нав-баром —
+// валюта не сохранилась («Профиль»), автопродление не отключилось («Настройки»), исход нажатия
+// в шторке оплаты. Скриншота нет [уточнить]: тёмная плашка на токенах пилюли «ВАЖНО!» [9294] —
+// фон `important-bg`, текст белый. Портал в body, слой `z-toast` выше шторок; скрывается сам
+// через `duration`. Скринридер объявляет его вежливо (`status`).
 import { type ComponentProps, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '../lib/cx.ts';
 
-export interface ToastAction {
-  /** Подпись кнопки: «Применить». */
-  label: ReactNode;
-  onClick: () => void;
-}
-
 export interface ToastProps extends Omit<ComponentProps<'div'>, 'children'> {
   /** Показан ли. */
   open: boolean;
-  /** Текст уведомления: «Фильтр не применён». */
+  /** Текст уведомления: «Не удалось сохранить валюту. Попробуйте ещё раз.» */
   children: ReactNode;
-  /** Кнопка справа: исправить то, о чём уведомление. */
-  action?: ToastAction;
   /** Через сколько мс уведомление просит скрыть себя (`onDismiss`); 0 — не скрывается само. */
   duration?: number;
   onDismiss?: () => void;
@@ -27,13 +19,12 @@ export interface ToastProps extends Omit<ComponentProps<'div'>, 'children'> {
   container?: HTMLElement | null;
 }
 
-/** 5 с — успеть прочитать строку и нажать кнопку [уточнить]. */
+/** 5 с — успеть прочитать строку [уточнить]. */
 const DEFAULT_DURATION_MS = 5000;
 
 export function Toast({
   open,
   children,
-  action,
   duration = DEFAULT_DURATION_MS,
   onDismiss,
   container,
@@ -57,8 +48,8 @@ export function Toast({
       className={cx(
         // Над нав-баром: его верх — 16 + 74 от низа вьюпорта (§12.5 BottomNav), зазор 12. Поля
         // 10 — как у карточек (10–380).
-        'fixed inset-x-10 bottom-[102px] z-toast flex items-center gap-12',
-        'rounded-20 bg-important-bg py-10 pr-10 pl-16 shadow-card',
+        'fixed inset-x-10 bottom-[102px] z-toast',
+        'rounded-20 bg-important-bg px-16 py-10 shadow-card',
         // Появление — подъём и проявление (системная кривая, §12.7 Motion); reduced motion —
         // без анимации.
         'transition-[opacity,translate] duration-200 ease-standard',
@@ -67,16 +58,7 @@ export function Toast({
       )}
       {...props}
     >
-      <p className="min-w-0 flex-1 type-body text-surface">{children}</p>
-      {action && (
-        <button
-          type="button"
-          onClick={action.onClick}
-          className="h-38 shrink-0 rounded-pill px-12 type-btn-primary text-important-fg pressable"
-        >
-          {action.label}
-        </button>
-      )}
+      <p className="type-body text-surface">{children}</p>
     </div>,
     container ?? document.body,
   );

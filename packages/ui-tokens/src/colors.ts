@@ -242,6 +242,12 @@ export const thirdBatchColors = {
    * зелёной кнопки) — светлее `btn-neutral-bg` «Отменить подписку» (#E3EAF3) на 3–4 уровня.
    */
   'btn-neutral-sheet-bg': '#E7EDF3',
+  /**
+   * «Сбросить» в шапке шторки «Категории» [9445]: заливка #E6EFF9 (пилюля 276,67–371 ×
+   * 205,33–241,33, заливка ровная), кайма 1 px #C9E0FA; текст — `accent`.
+   */
+  'reset-pill-bg': '#E6EFF9',
+  'reset-pill-border': '#C9E0FA',
 } as const satisfies Record<string, Color>;
 
 /**

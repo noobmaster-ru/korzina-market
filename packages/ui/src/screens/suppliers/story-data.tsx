@@ -2,6 +2,7 @@
 // (шторка категорий) и 9317 (страница поставщика), тексты TEXTS.md «Поставщики». Поставщики
 // и аватары — те же, что в историях SupplierList и SupplierHeaderCard (фикстуры этих эталонов).
 // Только для историй: в пакет не экспортируется.
+import type { FilterCardProps } from '../../cards/FilterCard.tsx';
 import type { SupplierRowProps } from '../../cards/SupplierList.tsx';
 import type { CategoryOption } from '../../sheets/CategoryPickerSheet.tsx';
 import type { CardData } from '../catalog/list-data.tsx';
@@ -18,9 +19,11 @@ export const SUPPLIERS_TEXTS = {
   },
   sheetTitle: 'Категории',
   sheetSubtitle: 'Можно выбрать несколько',
-  /** Кнопки шторки — решение заказчика 28.09.2026 (на 9315 их нет). */
+  /** «Сбросить» — в шапке шторки и последним чипом карточки [9445, 9446]. */
   reset: 'Сбросить',
-  apply: 'Применить',
+  /** Выбран фильтр [9445, 9446]: заголовок карточки и подзаголовок шторки, подзаголовок карточки. */
+  selected: '3 выбрано',
+  selectedSubtitle: 'Поставщики с товарами выбранных категорий',
   /** Без доступа — заглушки приложения (TEXTS.md), кнопка — как на 9326. */
   locked: {
     title: 'Поставщики доступны по подписке',
@@ -123,6 +126,32 @@ export const CATEGORIES_9315: CategoryOption[] = [
   'Косметика и парфюмерия',
   'Канцтовары',
 ].map((label, index) => ({ id: String(index + 1), label }));
+
+/** Фильтр 9445/9446: «Новый Год», «Одежда для детей», «Обувь» — id из CATEGORIES_9315. */
+export const SELECTED_9446 = ['1', '4', '5'];
+
+/** Карточка фильтра с выбором [9445, 9446]: «3 выбрано», чипы категорий и «Сбросить». */
+export const FILTER_9446: FilterCardProps = {
+  ...SUPPLIERS_TEXTS.filter,
+  title: SUPPLIERS_TEXTS.selected,
+  subtitle: SUPPLIERS_TEXTS.selectedSubtitle,
+  chips: CATEGORIES_9315.filter((category) => SELECTED_9446.includes(category.id)).map(
+    (category) => ({ key: category.id, label: category.label }),
+  ),
+  reset: { label: SUPPLIERS_TEXTS.reset },
+};
+
+/**
+ * Строки 9446 (фильтр по трём категориям): ISMAT — в избранном (сердце залито), 4-я уходит под
+ * нав-бар: видно 30 px её аватара — плейсхолдер под маской.
+ */
+export const SUPPLIERS_9446: (SupplierData & { favorite: boolean })[] = [
+  { ...(SUPPLIERS_9314[0] as SupplierData), favorite: true },
+  { ...(SUPPLIERS_9314[3] as SupplierData), favorite: false },
+  { id: 'k3', name: 'KIDS_SAD', avatarSrc: fixture('supplier-avatar-9446-3'), favorite: false },
+  { id: 'k4', name: 'Нижнее бельё для всей семьи', avatarSrc: null, favorite: false },
+  { id: 'k5', name: 'Товары для дома', avatarSrc: null, favorite: false },
+];
 
 /** Шапка страницы поставщика [9317]: тот же ISMAT, портрет — фикстура 9317. */
 export const SUPPLIER_9317 = {

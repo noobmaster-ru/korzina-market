@@ -1,19 +1,15 @@
 // SecondaryButton (PLAN §12.1, §12.6, §12.7): нейтральная кнопка. Варианты: пилюля «Отменить
-// подписку» в SubscriptionCard «Настроек» [9305], «Сбросить» внизу шторки «Категории» —
-// рядом с «Применить» (PrimaryButton sheet; скриншота нет, решение заказчика 28.09.2026) — и
-// «Всё равно отменить» в шторке отмены подписки [9441].
+// подписку» в SubscriptionCard «Настроек» [9305] и «Всё равно отменить» в шторке отмены
+// подписки [9441].
 // Ширина — по содержимому; растянуть — снаружи (`className="w-full"`).
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx.ts';
 
-/**
- * pill — «Отменить подписку» [9305]; sheet — «Сбросить» в шторке; confirm — «Всё равно
- * отменить» [9441].
- */
-export type SecondaryButtonVariant = 'pill' | 'sheet' | 'confirm';
+/** pill — «Отменить подписку» [9305]; confirm — «Всё равно отменить» [9441]. */
+export type SecondaryButtonVariant = 'pill' | 'confirm';
 
 export interface SecondaryButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
-  /** Текст кнопки (TEXTS.md): «Отменить подписку», «Сбросить». */
+  /** Текст кнопки (TEXTS.md): «Отменить подписку», «Всё равно отменить». */
   children: ReactNode;
   variant?: SecondaryButtonVariant;
 }
@@ -24,9 +20,6 @@ const VARIANTS = {
   // 129,33–260,33 (131), cap 415–426. Поля 16,67 / 17,33 (глиф с 129,33 при боковом поле «О»
   // ≈0,7); текст на 0,67 ниже центра заливки — pt 1,33.
   pill: 'h-44 rounded-pill bg-btn-neutral-bg pt-[1.33px] pr-[17.33px] pl-[16.67px] type-btn-sm',
-  // «Сбросить» в шторке: скриншота нет [уточнить] — геометрия соседней «Применить»
-  // (PrimaryButton sheet: h 48, r ≈17, `type-btn-primary`), цвета — «Отменить подписку».
-  sheet: 'h-48 rounded-button-primary bg-btn-neutral-bg px-16 type-btn-primary',
   // «Всё равно отменить» [9441]: 19–371 × 611,33–655,33 — 44 в высоту, r ≈17 по профилю угла,
   // заливка `btn-neutral-sheet-bg` (светлее «Отменить подписку»). Текст — как у «Отменить
   // подписку»: глиф 129,33–260,67 (131,33), cap 628,67–638 — по центру заливки.

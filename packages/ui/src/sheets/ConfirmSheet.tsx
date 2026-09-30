@@ -11,7 +11,7 @@ import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 export interface ConfirmSheetProps
   extends Omit<
     BottomSheetProps,
-    'children' | 'footer' | 'subtitle' | 'subtitleVariant' | 'titleVariant' | 'align' | 'leading'
+    'children' | 'subtitle' | 'subtitleVariant' | 'titleVariant' | 'align' | 'leading'
   > {
   /** Заголовок-вопрос: «⚠️ Уверены, что хотите уйти?» */
   title: ReactNode;

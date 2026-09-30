@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Toast } from '../src/misc/Toast.tsx';
 
@@ -8,22 +8,19 @@ afterEach(() => {
 });
 
 describe('Toast', () => {
-  it('закрыт — ничего не рисует; открыт — статус с текстом и кнопкой, порталом в body', () => {
-    const { rerender, container } = render(<Toast open={false}>Фильтр не применён</Toast>);
+  it('закрыт — ничего не рисует; открыт — статус с текстом, порталом в body', () => {
+    const { rerender, container } = render(<Toast open={false}>Подписка уже оформлена</Toast>);
     expect(screen.queryByRole('status')).toBeNull();
-    const onClick = vi.fn();
     rerender(
-      <Toast open action={{ label: 'Применить', onClick }} className="mt-4">
-        Фильтр не применён
+      <Toast open className="mt-4">
+        Подписка уже оформлена
       </Toast>,
     );
     const status = screen.getByRole('status');
-    expect(status.textContent).toContain('Фильтр не применён');
+    expect(status.textContent).toBe('Подписка уже оформлена');
     expect(container.contains(status)).toBe(false);
     expect(status.className).toContain('z-toast');
     expect(status.className).toContain('mt-4');
-    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
-    expect(onClick).toHaveBeenCalledOnce();
   });
 
   it('просит скрыть себя через duration; 0 — не скрывается сам', () => {
@@ -31,7 +28,7 @@ describe('Toast', () => {
     const onDismiss = vi.fn();
     const { rerender } = render(
       <Toast open duration={3000} onDismiss={onDismiss}>
-        Фильтр не применён
+        Подписка уже оформлена
       </Toast>,
     );
     act(() => vi.advanceTimersByTime(2999));
@@ -41,12 +38,12 @@ describe('Toast', () => {
 
     rerender(
       <Toast open={false} duration={0} onDismiss={onDismiss}>
-        Фильтр не применён
+        Подписка уже оформлена
       </Toast>,
     );
     rerender(
       <Toast open duration={0} onDismiss={onDismiss}>
-        Фильтр не применён
+        Подписка уже оформлена
       </Toast>,
     );
     act(() => vi.advanceTimersByTime(60_000));
@@ -58,12 +55,12 @@ describe('Toast', () => {
     const onDismiss = vi.fn();
     const { rerender } = render(
       <Toast open duration={1000} onDismiss={onDismiss}>
-        Фильтр не применён
+        Подписка уже оформлена
       </Toast>,
     );
     rerender(
       <Toast open={false} duration={1000} onDismiss={onDismiss}>
-        Фильтр не применён
+        Подписка уже оформлена
       </Toast>,
     );
     act(() => vi.advanceTimersByTime(5000));

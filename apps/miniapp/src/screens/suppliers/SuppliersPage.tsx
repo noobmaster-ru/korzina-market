@@ -1,17 +1,9 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { SupplierDto } from '@tema/contracts';
-import { EmptyState, SupplierRow, SupplierRowSkeleton, Toast } from '@tema/ui';
+import { EmptyState, SupplierRow, SupplierRowSkeleton } from '@tema/ui';
 import { SuppliersScreen } from '@tema/ui/screens';
-import {
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { hasAccessNow, isPaymentRequired } from '../../api/access.ts';
 import { useBootstrap } from '../../api/bootstrap.ts';
 import { useApi } from '../../api/catalog.ts';
@@ -31,10 +23,10 @@ import { CategoryPickerSheet } from '../../ui/sheets.tsx';
 
 // Поставщики (PLAN §2.2, этап 3.5) [9314; прокручено — 9316]: шапка, карточка фильтра и список —
 // 400–500 строк, виртуализирован (§5.1, suppliers/virtual-rows.tsx), страницы по 30 (§6.2).
-// Фильтр — корневые категории из дерева bootstrap, шторка «Категории» `?sheet=filter` [9315],
-// логика ИЛИ. Чипы меняют черновик выбора, список фильтрует кнопка «Применить», «Сбросить»
-// снимает выбор в шторке; закрыли шторку, не применив, — напоминание (решение заказчика
-// 28.09.2026). Применённый фильтр живёт в адресе `?categories=`.
+// Фильтр — корневые категории из дерева bootstrap, шторка «Категории» `?sheet=filter` [9315;
+// с выбором — 9445], логика ИЛИ. Выбор применяется сразу, как у конкурента (решение заказчика
+// 30.09.2026): чип шторки меняет адрес `?categories=`, список под шторкой уже отфильтрован.
+// «Сбросить» — в шапке шторки и последним чипом карточки [9446]: снимает весь фильтр.
 // Закрыто доступом (решение 5): без доступа (по данным старта или по ответу 402) вместо фильтра
 // и списка — карточка подписки, её кнопка открывает шторку оплаты.
 
@@ -47,11 +39,6 @@ const FIRST_SCREEN_ROWS = 5;
 interface SuppliersSearch {
   categories?: string | undefined;
   sheet?: Sheet | undefined;
-}
-
-/** Один и тот же набор категорий (порядок у обоих — каталожный). */
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id) => b.includes(id));
 }
 
 export function SuppliersPage() {
@@ -92,35 +79,13 @@ export function SuppliersPage() {
     void navigate({ to: '/$tab/suppliers', params: { tab }, search: update, replace: true });
   };
 
-  // Черновик выбора в шторке: `null` — черновика нет, шторка показывает применённый фильтр.
-  const [draft, setDraft] = useState<string[] | null>(null);
-  // Шторку закрыли, не нажав «Применить», — напоминание с той же кнопкой, черновик цел.
-  const [reminder, setReminder] = useState(false);
+  // Шторка скрытого таба закрыта (shell/screen-context.tsx).
   const sheetOpen = active && !locked && screen.search.sheet === 'filter';
-  const picked = draft ?? selectedIds;
-
-  const apply = (ids: readonly string[]) => {
-    setDraft(null);
-    setReminder(false);
-    replaceSearch((prev) => ({
-      ...prev,
-      categories: ids.length > 0 ? ids.join(',') : undefined,
-      sheet: undefined,
-    }));
+  const setCategories = (ids: readonly string[]) => {
+    replaceSearch((prev) => ({ ...prev, categories: ids.length > 0 ? ids.join(',') : undefined }));
   };
-  const openSheet = () => {
-    setReminder(false);
-    replaceSearch((prev) => ({ ...prev, sheet: 'filter' }));
-  };
-  const closeSheet = () => {
-    if (draft !== null && !sameIds(draft, selectedIds)) setReminder(true);
-    else setDraft(null);
-    replaceSearch((prev) => ({ ...prev, sheet: undefined }));
-  };
-  const dismissReminder = () => {
-    setReminder(false);
-    setDraft(null);
-  };
+  const openSheet = () => replaceSearch((prev) => ({ ...prev, sheet: 'filter' }));
+  const closeSheet = () => replaceSearch((prev) => ({ ...prev, sheet: undefined }));
 
   // Скролл-контейнер экрана: для виртуализации и прокрутки к началу при смене фильтра.
   const element = useRef<HTMLElement | null>(null);
@@ -213,17 +178,20 @@ export function SuppliersPage() {
         onBack={back}
         filter={{
           label: SUPPLIERS_TEXTS.filter.label,
-          // Выбранный фильтр — [ждём скрин]: названия категорий и наша подпись (TEXTS.md).
-          title:
-            selected.length === 0
-              ? SUPPLIERS_TEXTS.filter.all
-              : selected.map((category) => category.title).join(', '),
-          subtitle:
-            selected.length === 0
-              ? SUPPLIERS_TEXTS.filter.allSubtitle
-              : SUPPLIERS_TEXTS.filter.selectedSubtitle,
           buttonLabel: SUPPLIERS_TEXTS.filter.button,
           onFiltersClick: openSheet,
+          ...(selected.length === 0
+            ? {
+                title: SUPPLIERS_TEXTS.filter.all,
+                subtitle: SUPPLIERS_TEXTS.filter.allSubtitle,
+              }
+            : {
+                // С выбором [9446]: «3 выбрано», под текстом — чипы категорий и «Сбросить».
+                title: SUPPLIERS_TEXTS.filter.selected(selected.length),
+                subtitle: SUPPLIERS_TEXTS.filter.selectedSubtitle,
+                chips: selected.map((category) => ({ key: category.id, label: category.title })),
+                reset: { label: SUPPLIERS_TEXTS.reset, onClick: () => setCategories([]) },
+              }),
         }}
         locked={
           locked
@@ -244,32 +212,24 @@ export function SuppliersPage() {
       {/* Шторка — отдельным чанком (ui/sheets.tsx): список уже на экране, пока она грузится. */}
       <Suspense fallback={null}>
         <CategoryPickerSheet
-          // Шторка скрытого таба закрыта (shell/screen-context.tsx).
           open={sheetOpen}
           onOpenChange={(open) => {
             if (!open) closeSheet();
           }}
           title={SUPPLIERS_TEXTS.sheet.title}
-          subtitle={SUPPLIERS_TEXTS.sheet.subtitle}
+          subtitle={
+            selectedIds.length === 0
+              ? SUPPLIERS_TEXTS.sheet.subtitle
+              : SUPPLIERS_TEXTS.filter.selected(selectedIds.length)
+          }
           // Чипы — корневые категории каталога [9315]: «Поставщики» и «Акции» — плитки, не категории.
           categories={roots.map((category) => ({ id: category.id, label: category.title }))}
-          selectedIds={picked}
-          onChange={setDraft}
-          resetLabel={SUPPLIERS_TEXTS.sheet.reset}
-          onReset={() => setDraft([])}
-          resetDisabled={picked.length === 0}
-          applyLabel={SUPPLIERS_TEXTS.sheet.apply}
-          onApply={() => apply(picked)}
+          selectedIds={selectedIds}
+          onChange={setCategories}
+          resetLabel={SUPPLIERS_TEXTS.reset}
+          onReset={() => setCategories([])}
         />
       </Suspense>
-      <Toast
-        // Только у видимого экрана и не поверх открытой шторки.
-        open={active && reminder && !sheetOpen}
-        action={{ label: SUPPLIERS_TEXTS.filterReminder.action, onClick: () => apply(picked) }}
-        onDismiss={dismissReminder}
-      >
-        {SUPPLIERS_TEXTS.filterReminder.text}
-      </Toast>
     </>
   );
 }

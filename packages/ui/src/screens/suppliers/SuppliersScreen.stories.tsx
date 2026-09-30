@@ -1,12 +1,13 @@
-// Истории экрана «Поставщики» (этап 3.5): список [9314], он же прокручен [9316] и шторка
-// «Категории» поверх [9315] — шаблон в ScreenStory (+ BottomNav, таб каталога), сверка всего
-// кадра. Тексты — TEXTS.md «Поставщики», подпись кнопки — «Назад». Строки и аватары —
-// ./story-data.tsx (фикстуры эталонов, как в историях SupplierList). В приложении список
+// Истории экрана «Поставщики» (этапы 3.5, 6.3): список [9314], он же прокручен [9316], шторка
+// «Категории» поверх [9315], фильтр по трём категориям [9446] и шторка с выбором [9445] — шаблон
+// в ScreenStory (+ BottomNav, таб каталога), сверка всего кадра. Тексты — TEXTS.md «Поставщики»,
+// подпись кнопки — «Назад». Строки и аватары — ./story-data.tsx (фикстуры эталонов, как в историях SupplierList). В приложении список
 // виртуализирован (§5.1) — здесь строки обычные: виртуализация не меняет раскладку.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   FIRST_NAME_THROUGH_SHEET_9315,
   SheetUnderlay9315,
+  SheetUnderlay9445,
 } from '../../_fixtures/suppliers-9315.tsx';
 import { SupplierRow, SupplierRowSkeleton } from '../../cards/SupplierList.tsx';
 import { CategoryPickerSheet } from '../../sheets/CategoryPickerSheet.tsx';
@@ -15,8 +16,11 @@ import { screenVisual } from '../_layout/screen-visual.ts';
 import { SuppliersScreen } from './SuppliersScreen.tsx';
 import {
   CATEGORIES_9315,
+  FILTER_9446,
+  SELECTED_9446,
   SUPPLIERS_9314,
   SUPPLIERS_9316,
+  SUPPLIERS_9446,
   SUPPLIERS_TEXTS,
   type SupplierData,
 } from './story-data.tsx';
@@ -34,9 +38,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function rows(list: readonly SupplierData[]) {
-  return list.map(({ id, ...row }) => (
-    <SupplierRow key={id} {...row} favorite={false} favoriteLabel={SUPPLIERS_TEXTS.favoriteLabel} />
+function rows(list: readonly (SupplierData & { favorite?: boolean })[]) {
+  return list.map(({ id, favorite = false, ...row }) => (
+    <SupplierRow
+      key={id}
+      {...row}
+      favorite={favorite}
+      favoriteLabel={SUPPLIERS_TEXTS.favoriteLabel}
+    />
   ));
 }
 
@@ -164,9 +173,6 @@ export const Filter9315: Story = {
           onChange={() => {}}
           resetLabel={SUPPLIERS_TEXTS.reset}
           onReset={() => {}}
-          resetDisabled
-          applyLabel={SUPPLIERS_TEXTS.apply}
-          onApply={() => {}}
         />
       }
     >
@@ -217,22 +223,95 @@ export const Loading: Story = {
 };
 
 /**
- * Выбран фильтр: тексты карточки — заглушки приложения (TEXTS.md), вид тот же [ждём скрин].
+ * Фильтр по трём категориям [9446]: карточка 72,67–272 с чипами «Новый Год», «Одежда для
+ * детей», «Обувь» и «Сбросить», список с 284,67 (ISMAT в избранном). Эталон снят в отскоке
+ * прокрутки у верха: весь экран на 1,33 ниже 9314 (шапка 16,67, карточка 74) — прокрутить вверх
+ * за край стенд не может, сдвиг в допуске.
  */
-export const Filtered: Story = {
-  name: 'Выбран фильтр',
-  args: {
-    filter: {
-      ...SUPPLIERS_TEXTS.filter,
-      title: 'Женщинам, Обувь',
-      subtitle: 'Показаны поставщики выбранных категорий',
-    },
-  },
+export const Filtered9446: Story = {
+  name: 'Фильтр по трём категориям (9446)',
+  tags: ['visual'],
+  args: { filter: FILTER_9446 },
   render: (args) => (
-    <ScreenStory nav={{ active: 'catalog', favoritesCount: 0 }}>
-      <SuppliersScreen {...args}>{rows(SUPPLIERS_9314.slice(0, 3))}</SuppliersScreen>
+    <ScreenStory nav={{ active: 'catalog', favoritesCount: 4 }}>
+      <SuppliersScreen {...args}>{rows(SUPPLIERS_9446)}</SuppliersScreen>
     </ScreenStory>
   ),
+  parameters: {
+    visual: screenVisual('9446', {
+      masks: [
+        // 4-я строка с 594,67 (список 286 + 98 + 2 × 96 + 1,33) — рамка аватара с 598,67.
+        avatarMask(
+          596.67,
+          NAV_TOP,
+          'Аватар 4-й строки («Нижнее бельё для всей семьи») над нав-баром: фикстуры нет — у нас плейсхолдер',
+        ),
+        avatarMask(
+          NAV_BOTTOM,
+          FRAME_BOTTOM,
+          'Аватар 5-й строки под нав-баром: поставщика нет на других скриншотах, фикстуры нет',
+        ),
+      ],
+    }),
+  },
+};
+
+/**
+ * Шторка с выбором поверх экрана с фильтром [9445]: выбор применяется сразу — карточка под
+ * шторкой уже «3 выбрано» (решение заказчика 30.09.2026). Содержимое шторки прокручено на 40,33
+ * (ручка ушла за верх): cap заголовка 209,33 против 249,67 на 9315. Слои — как у Filter9315:
+ * под шторкой — незатемнённая копия экрана (SheetUnderlay9445), экран над шторкой и нав-бар —
+ * под масками.
+ */
+export const Filter9445: Story = {
+  name: 'Шторка «Категории», выбрано 3 (9445)',
+  tags: ['visual'],
+  args: { filter: FILTER_9446 },
+  render: (args) => (
+    <ScreenStory
+      nav={{ active: 'catalog', favoritesCount: 4 }}
+      sheet={
+        <CategoryPickerSheet
+          open
+          data-visual-scroll
+          title={SUPPLIERS_TEXTS.sheetTitle}
+          subtitle={SUPPLIERS_TEXTS.selected}
+          categories={CATEGORIES_9315}
+          selectedIds={SELECTED_9446}
+          onChange={() => {}}
+          resetLabel={SUPPLIERS_TEXTS.reset}
+          onReset={() => {}}
+        />
+      }
+    >
+      <SuppliersScreen {...args}>{rows(SUPPLIERS_9446)}</SuppliersScreen>
+      <SheetUnderlay9445 />
+    </ScreenStory>
+  ),
+  parameters: {
+    visual: screenVisual('9445', {
+      masks: [
+        {
+          x: 0,
+          y: 0,
+          width: 390,
+          height: 198.33,
+          reason:
+            'Экран над шторкой под подложкой: у конкурента без blur, у нас с blur (единое ' +
+            'поведение 9303/9320, §5.1, §19 п. 39)',
+        },
+        {
+          x: 0,
+          y: 622,
+          width: 390,
+          height: FRAME_BOTTOM - 622,
+          reason:
+            'Нав-бар (с 628,67) и его тень: у конкурента поверх шторки, у нас шторка поверх ' +
+            'нав-бара (§5.1, §19 п. 39)',
+        },
+      ],
+    }),
+  },
 };
 
 /** Поставщиков нет (наша заглушка, TEXTS.md) — на высоте пустого «Избранного» [9295]. */

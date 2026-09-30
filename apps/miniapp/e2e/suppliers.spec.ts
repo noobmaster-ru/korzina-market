@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { LIST, mockApi, SUPPLIER, SUPPLIERS, WOMEN } from './mock-api.ts';
 
 // Поставщики (этап 3.5, PLAN §2.2): список [9314, 9316] — виртуализирован (§5.1) и грузится
-// страницами по 30, фильтр по категориям [9315], страница поставщика [9317] с контактами [9303],
-// закрытые разделы без доступа (решение 5).
+// страницами по 30, фильтр по категориям [9315; с выбором — 9445, 9446], страница поставщика
+// [9317] с контактами [9303], закрытые разделы без доступа (решение 5).
 
 const catalogScreen = '[data-tab-pane="catalog"] [data-tab-screen]';
 const rows = `${catalogScreen} li[data-index]`;
@@ -37,7 +37,12 @@ test('плитка «Поставщики» → список: виртуализ
   await expect(page.getByText(SUPPLIER.name)).toHaveCount(0);
 });
 
-test('фильтр [9315]: чипы — выбор в шторке, «Применить» фильтрует список', async ({ page }) => {
+/** Параметры адреса без учёта порядка: шторка и фильтр пишутся в разном порядке. */
+const searchOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
+
+test('фильтр [9445, 9446]: чип сразу фильтрует список под шторкой, «Сбросить» снимает выбор', async ({
+  page,
+}) => {
   const calls = await mockApi(page);
   await page.goto('/catalog/suppliers');
   await expect(page.getByText(SUPPLIERS[6]?.name ?? '', { exact: true })).toBeVisible();
@@ -46,43 +51,56 @@ test('фильтр [9315]: чипы — выбор в шторке, «Приме
   await expect(page).toHaveURL(/\/catalog\/suppliers\?sheet=filter$/);
   const sheet = page.getByRole('dialog', { name: 'Категории' });
   await expect(sheet.getByText('Можно выбрать несколько')).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Сбросить' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Сбросить' })).toHaveCount(0);
+
+  // Выбор применяется сразу (решение заказчика 30.09.2026): адрес, запрос, список под шторкой.
   await sheet.getByRole('button', { name: 'Женщинам' }).click();
   await expect(sheet.getByRole('button', { name: 'Женщинам' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  // До «Применить» список прежний.
-  await expect(page).toHaveURL(/\/catalog\/suppliers\?sheet=filter$/);
-  expect(calls).not.toContain(`GET /api/v1/suppliers?categories=${WOMEN}`);
-
-  await sheet.getByRole('button', { name: 'Применить' }).click();
-  await expect(sheet).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`/catalog/suppliers\\?categories=${WOMEN}$`));
+  await expect.poll(() => searchOf(page.url())).toEqual({ sheet: 'filter', categories: WOMEN });
   await expect.poll(() => calls).toContain(`GET /api/v1/suppliers?categories=${WOMEN}`);
-  await expect(page.locator(`${catalogScreen} h2`)).toHaveText('Женщинам');
   await expect(page.locator(rows)).toHaveCount(5);
-  await expect(page.getByText(SUPPLIERS[6]?.name ?? '', { exact: true })).toHaveCount(0);
-});
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText('1 выбрано')).toBeVisible();
+  const card = page.locator(`${catalogScreen} section`);
+  await expect(card.locator('h2')).toHaveText('1 выбрано');
+  await expect(card.getByText('Поставщики с товарами выбранных категорий')).toBeAttached();
 
-test('фильтр: закрыли без «Применить» — напоминание, его «Применить» применяет выбор', async ({
-  page,
-}) => {
-  await mockApi(page);
-  await page.goto('/catalog/suppliers');
-  await page.getByRole('button', { name: 'Фильтры' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Категории' });
-  await sheet.getByRole('button', { name: 'Женщинам' }).click();
+  // «Сбросить» в шапке [9445]: выбор снят, шторка открыта, снова все поставщики.
+  await sheet.getByRole('button', { name: 'Сбросить' }).click();
+  await expect(page).toHaveURL(/\/catalog\/suppliers\?sheet=filter$/);
+  await expect(sheet.getByRole('button', { name: 'Женщинам' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(sheet.getByRole('button', { name: 'Сбросить' })).toHaveCount(0);
+  await expect(card.locator('h2')).toHaveText('Все категории');
+
+  // Закрыли — ни «Применить», ни напоминания нет.
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/catalog\/suppliers$/);
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByText(SUPPLIERS[6]?.name ?? '', { exact: true })).toBeVisible();
+});
 
-  const reminder = page.getByRole('status');
-  await expect(reminder).toContainText('Фильтр не применён');
-  await reminder.getByRole('button', { name: 'Применить' }).click();
-  await expect(reminder).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`/catalog/suppliers\\?categories=${WOMEN}$`));
+test('фильтр [9446]: карточка — «N выбрано» и чипы, её «Сбросить» снимает фильтр', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto(`/catalog/suppliers?categories=${WOMEN}`);
+  const card = page.locator(`${catalogScreen} section`);
+  await expect(card.locator('h2')).toHaveText('1 выбрано');
+  await expect(card.getByText('Женщинам', { exact: true })).toBeVisible();
   await expect(page.locator(rows)).toHaveCount(5);
+
+  await card.getByRole('button', { name: 'Сбросить' }).click();
+  await expect(page).toHaveURL(/\/catalog\/suppliers$/);
+  await expect(card.locator('h2')).toHaveText('Все категории');
+  await expect(card.getByRole('button', { name: 'Сбросить' })).toHaveCount(0);
+  await expect(page.getByText(SUPPLIERS[6]?.name ?? '', { exact: true })).toBeVisible();
 });
 
 test('поставщик [9317]: из списка, контакты [9303], «назад» — список на той же прокрутке', async ({

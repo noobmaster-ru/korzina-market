@@ -30,6 +30,33 @@ describe('FilterCard', () => {
     expect(onFiltersClick).toHaveBeenCalledOnce();
   });
 
+  it('с выбором [9446]: чипы категорий списком, «Сбросить» последним — onClick', () => {
+    const onReset = vi.fn();
+    render(
+      <FilterCard
+        {...TEXTS}
+        title="3 выбрано"
+        subtitle="Поставщики с товарами выбранных категорий"
+        chips={[
+          { key: 'ny', label: 'Новый Год' },
+          { key: 'kids', label: 'Одежда для детей' },
+        ]}
+        reset={{ label: 'Сбросить', onClick: onReset }}
+      />,
+    );
+    const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(items).toEqual(['Новый Год', 'Одежда для детей', 'Сбросить']);
+    // Чипы категорий — не кнопки, «Сбросить» — кнопка.
+    expect(screen.queryByRole('button', { name: 'Новый Год' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(onReset).toHaveBeenCalledOnce();
+  });
+
+  it('без выбора [9314] — чипов нет', () => {
+    render(<FilterCard {...TEXTS} />);
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
   it('ref, className и атрибуты пробрасываются на корень', () => {
     const ref = createRef<HTMLElement>();
     const { container } = render(

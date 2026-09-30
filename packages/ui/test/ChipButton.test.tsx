@@ -22,10 +22,10 @@ describe('ChipButton', () => {
     expect(chip.className).toContain('pressable');
   });
 
-  it('выбран: aria-pressed=true, стиль выбранного — через вариант aria-pressed', () => {
+  it('выбран [9445]: aria-pressed=true, синий рецепт — через вариант aria-pressed', () => {
     render(<ChipButton pressed>Женщинам</ChipButton>);
     const chip = screen.getByRole('button', { name: 'Женщинам', pressed: true });
-    expect(chip.className).toContain('aria-pressed:border-accent');
+    expect(chip.className).toContain('aria-pressed:recipe-choice-chip-selected');
   });
 
   it('клик переключает снаружи: компонент не хранит состояние', () => {

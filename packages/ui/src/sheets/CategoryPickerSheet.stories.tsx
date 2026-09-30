@@ -1,7 +1,6 @@
-// Истории CategoryPickerSheet (§12.7): шторка «Категории» [9315] — со сверкой; мультивыбор —
-// интерактивная история без тега. Вид выбранного чипа — [ждём скрин]. Кнопок «Сбросить» и
-// «Применить» на 9315 нет (решение заказчика 28.09.2026, скриншота нет): полоса с ними — внизу
-// шторки, там, где у эталона нав-бар, и в область сверки не попадает.
+// Истории CategoryPickerSheet (§12.7): шторка «Категории» [9315] и с выбором [9445: синие чипы,
+// «Сбросить» в шапке, «3 выбрано»] — со сверкой; мультивыбор — интерактивная история без тега.
+// Кнопки «Применить» нет: выбор применяется сразу (решение заказчика 30.09.2026).
 //
 // Остаток: ручка и заголовок у нас на 0,33 выше (от верха шторки у эталонов ручка на 18,67 /
 // 19 / 19,33 — 9303 / 9320 / 9315, у нас 19); верхняя кайма чипов 1-го ряда на пороге границ;
@@ -9,7 +8,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { VisualParams } from '../../visual/harness/shared.ts';
-import { FIRST_NAME_THROUGH_SHEET_9315, SheetUnderlay9315 } from '../_fixtures/suppliers-9315.tsx';
+import {
+  FIRST_NAME_THROUGH_SHEET_9315,
+  Filtered9445,
+  SheetUnderlay9315,
+  SheetUnderlay9445,
+} from '../_fixtures/suppliers-9315.tsx';
 import { List9314 } from '../cards/SupplierList.stories.tsx';
 import { SupplierList } from '../cards/SupplierList.tsx';
 import { type CategoryOption, CategoryPickerSheet } from './CategoryPickerSheet.tsx';
@@ -43,9 +47,6 @@ const meta = {
     onChange: () => {},
     resetLabel: 'Сбросить',
     onReset: () => {},
-    resetDisabled: true,
-    applyLabel: 'Применить',
-    onApply: () => {},
   },
 } satisfies Meta<typeof CategoryPickerSheet>;
 
@@ -121,23 +122,69 @@ export const Default9315: Story = {
 };
 
 /**
- * Мультивыбор: чип — переключатель (aria-pressed); вид выбранного — [ждём скрин]. «Сбросить»
- * снимает выбор в шторке, «Применить» передаёт его наружу (здесь — в заголовок истории).
+ * Выбрано 3 [9445]: верх шторки 201,33, содержимое прокручено на 40,33 (ручка за верхом): cap
+ * заголовка 209,33, «Сбросить» 276,67–371 × 205,33–241,33, подзаголовок «3 выбрано» (cap 249),
+ * чипы с 279,33 — «Новый Год», «Одежда для детей», «Обувь» синие. Прокрутку шторки задаёт
+ * `data-visual-scroll` со `scrollY` 40,33 (как в refs.manifest). Окружение — как у 9315: под
+ * шторкой незатемнённый экран, уже с фильтром (выбор применяется сразу): копия между подложкой и
+ * шторкой (SheetUnderlay9445) и экран в кадре под подложкой — харнесс дожидается его картинок.
+ * Область и маски — как у 9315.
  */
+export const Selected9445: Story = {
+  name: 'Выбрано 3 (9445)',
+  tags: ['visual'],
+  args: {
+    subtitle: '3 выбрано',
+    selectedIds: ['1', '4', '5'],
+    'data-visual-scroll': true,
+  } as never,
+  render: (args) => (
+    <>
+      <Filtered9445 />
+      <SheetUnderlay9445 />
+      <CategoryPickerSheet {...args} />
+    </>
+  ),
+  parameters: {
+    visual: {
+      ref: '9445',
+      scrollY: 40.33,
+      region: { x: 0, y: 195.33, width: 390, height: 626 - 195.33 },
+      masks: [
+        {
+          x: 0,
+          y: 195.33,
+          width: 390,
+          height: 3,
+          reason:
+            'Подложка над шторкой: на эталоне без blur, у нас с blur (единое поведение 9303/9320, §5.1)',
+        },
+        {
+          x: 0,
+          y: 622,
+          width: 390,
+          height: 4,
+          reason:
+            'Тень нав-бара (верх 628,67) над шторкой на эталоне; у нас шторка поверх нав-бара ' +
+            '(единое поведение 9303/9320, §5.1)',
+        },
+      ],
+    } satisfies VisualParams,
+  },
+};
+
+/** Мультивыбор: чип — переключатель (aria-pressed), «Сбросить» в шапке снимает выбор. */
 export const Interactive: Story = {
   name: 'Мультивыбор',
   render: (args) => {
     const [selected, setSelected] = useState<string[]>(['2', '4']);
-    const [applied, setApplied] = useState<string[]>([]);
     return (
       <CategoryPickerSheet
         {...args}
-        title={`Категории (применено: ${applied.length})`}
+        subtitle={selected.length > 0 ? `${selected.length} выбрано` : 'Можно выбрать несколько'}
         selectedIds={selected}
         onChange={setSelected}
-        resetDisabled={selected.length === 0}
         onReset={() => setSelected([])}
-        onApply={() => setApplied(selected)}
       />
     );
   },

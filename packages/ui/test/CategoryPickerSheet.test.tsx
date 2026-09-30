@@ -11,12 +11,10 @@ const CATEGORIES: CategoryOption[] = [
   { id: 'men', label: 'Мужчинам' },
 ];
 
-/** Кнопки шторки (решение заказчика 28.09.2026). */
+/** «Сбросить» в шапке [9445]. */
 const BUTTONS = {
   resetLabel: 'Сбросить',
   onReset: () => {},
-  applyLabel: 'Применить',
-  onApply: () => {},
 };
 
 describe('CategoryPickerSheet', () => {
@@ -70,44 +68,39 @@ describe('CategoryPickerSheet', () => {
     expect(onChange).toHaveBeenLastCalledWith(['ny']);
   });
 
-  it('«Сбросить» и «Применить» под сеткой — вне списка чипов; «Сбросить» можно выключить', async () => {
+  it('«Сбросить» — в шапке рядом с заголовком, пока что-то выбрано [9445]; «Применить» нет', async () => {
     const onReset = vi.fn();
-    const onApply = vi.fn();
     const { rerender } = render(
       <CategoryPickerSheet
         defaultOpen
         title="Категории"
+        subtitle="1 выбрано"
         categories={CATEGORIES}
         selectedIds={['women']}
         onChange={() => {}}
         {...BUTTONS}
         onReset={onReset}
-        onApply={onApply}
       />,
     );
     const dialog = await screen.findByRole('dialog', { name: 'Категории' });
     const reset = within(dialog).getByRole('button', { name: 'Сбросить' });
-    const apply = within(dialog).getByRole('button', { name: 'Применить' });
-    expect(within(dialog).getByRole('list').contains(apply)).toBe(false);
+    expect(within(dialog).getByRole('list').contains(reset)).toBe(false);
+    expect(within(dialog).queryByRole('button', { name: 'Применить' })).toBeNull();
     fireEvent.click(reset);
-    fireEvent.click(apply);
     expect(onReset).toHaveBeenCalledOnce();
-    expect(onApply).toHaveBeenCalledOnce();
 
     rerender(
       <CategoryPickerSheet
         defaultOpen
         title="Категории"
+        subtitle="Можно выбрать несколько"
         categories={CATEGORIES}
         selectedIds={[]}
         onChange={() => {}}
         {...BUTTONS}
-        resetDisabled
         onReset={onReset}
       />,
     );
-    expect((screen.getByRole('button', { name: 'Сбросить' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(screen.queryByRole('button', { name: 'Сбросить' })).toBeNull();
   });
 });

@@ -188,7 +188,7 @@ export {
   type StateTitleProps,
 } from './misc/StateText.tsx';
 export { StatusChip, type StatusChipProps, type StatusChipVariant } from './misc/StatusChip.tsx';
-export { Toast, type ToastAction, type ToastProps } from './misc/Toast.tsx';
+export { Toast, type ToastProps } from './misc/Toast.tsx';
 // ── navigation/ ──────────────────────────────────────────────────────────────────────────────
 export {
   AppHeader,

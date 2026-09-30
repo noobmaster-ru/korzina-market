@@ -97,13 +97,15 @@ function isScrollable(el: HTMLElement): boolean {
 }
 
 /**
- * Скролл-контейнер кадра: явно помеченный `data-visual-scroll`, затем скролл-контейнер экранного
+ * Скролл-контейнер кадра: явно помеченный `data-visual-scroll` — в кадре или в портале (шторка
+ * BottomSheet рендерится в body, вне вьюпорта [9445]), затем скролл-контейнер экранного
  * шаблона — корень TabScreen (`data-tab-screen`, у каждого таба свой, §5.1), иначе первый
  * прокручиваемый элемент сверху вниз — сам «вьюпорт» кадра (история выше кадра) или вложенный.
  */
 function findScroller(viewport: HTMLElement): HTMLElement {
   const marked =
     viewport.querySelector<HTMLElement>(`[${SCROLL_ATTR}]`) ??
+    viewport.ownerDocument.querySelector<HTMLElement>(`[${SCROLL_ATTR}]`) ??
     viewport.querySelector<HTMLElement>(`[${TAB_SCREEN_ATTR}]`);
   if (marked) return marked;
   if (isScrollable(viewport)) return viewport;

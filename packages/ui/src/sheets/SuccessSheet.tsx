@@ -11,7 +11,7 @@ import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 export interface SuccessSheetProps
   extends Omit<
     BottomSheetProps,
-    'children' | 'footer' | 'subtitle' | 'subtitleVariant' | 'titleVariant' | 'align' | 'leading'
+    'children' | 'subtitle' | 'subtitleVariant' | 'titleVariant' | 'align' | 'leading'
   > {
   /** «Автопродление отключено». */
   title: ReactNode;

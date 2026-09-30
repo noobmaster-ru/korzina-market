@@ -5,8 +5,8 @@ import { STATE_TEXTS, SUPPLIERS_TEXTS } from '../src/texts.ts';
 import { boot, supplier, uuid, WOMEN } from './data.ts';
 import { renderApp, unmountAll } from './render-app.tsx';
 
-// Поставщики (этап 3.5, PLAN §2.2) [9314, 9316], фильтр по категориям [9315], paywall
-// (решение 5, §6.2: список только с доступом).
+// Поставщики (этап 3.5, PLAN §2.2) [9314, 9316], фильтр по категориям [9315; с выбором — 9445,
+// 9446], paywall (решение 5, §6.2: список только с доступом).
 
 afterEach(unmountAll);
 
@@ -71,8 +71,12 @@ const listRequests = (app: App) =>
 
 const dialog = () => document.querySelector('[role="dialog"]');
 
-/** Кнопка шторки по тексту: «Сбросить», «Применить». */
-const chipButton = (name: string) => button(dialog(), name);
+/** Карточка фильтра над списком [9314, 9446]. */
+const filterCard = (app: App) => app.pane('catalog')?.querySelector('section') ?? null;
+
+/** Чипы карточки с выбором [9446]: выбранные категории и последним — «Сбросить». */
+const cardChips = (app: App) =>
+  [...(filterCard(app)?.querySelectorAll('ul li') ?? [])].map((li) => li.textContent);
 
 /** Закрыть шторку, как пользователь: Escape (свайп и тап по подложке — тот же onOpenChange). */
 async function closeSheet(app: App) {
@@ -151,61 +155,54 @@ describe('поставщики [9314]', () => {
   });
 });
 
-describe('фильтр по категориям [9315]', () => {
-  it('«Фильтры» — шторка ?sheet=filter; чипы — черновик, список фильтрует «Применить»', async () => {
+describe('фильтр по категориям [9315, 9445, 9446]', () => {
+  it('«Фильтры» — шторка ?sheet=filter; чип сразу фильтрует список, шторка остаётся открытой', async () => {
     const app = await renderApp('/catalog/suppliers', { boot: boot(), api: suppliersApi });
     await vi.waitFor(() => expect(button(app.pane('catalog'), 'Фильтры')).not.toBeNull());
     await app.click(button(app.pane('catalog'), SUPPLIERS_TEXTS.filter.button));
     expect(app.router.state.location.search).toMatchObject({ sheet: 'filter' });
-    // Чипы — корни дерева bootstrap в порядке каталога [9315].
+    // Чипы — корни дерева bootstrap в порядке каталога [9315]; без выбора «Сбросить» нет.
     await vi.waitFor(() => expect(button(dialog(), 'Женщинам')).not.toBeNull());
     expect(dialog()?.textContent).toContain(SUPPLIERS_TEXTS.sheet.subtitle);
     const chips = [...(dialog()?.querySelectorAll('li button') ?? [])].map((b) => b.textContent);
     expect(chips).toEqual(['Женщинам', 'Новый Год']);
-    expect(chipButton(SUPPLIERS_TEXTS.sheet.reset)?.disabled).toBe(true);
+    expect(button(dialog(), SUPPLIERS_TEXTS.reset)).toBeNull();
 
-    // Чип меняет только выбор в шторке: адрес и список прежние.
+    // Чип — фильтр сразу в адрес и в запрос (решение заказчика 30.09.2026), шторка открыта.
     await app.click(button(dialog(), 'Женщинам'));
     expect(button(dialog(), 'Женщинам')?.getAttribute('aria-pressed')).toBe('true');
-    expect(app.router.state.location.search).not.toHaveProperty('categories');
-    expect(listRequests(app)).toEqual([null]);
-
-    // «Применить» — фильтр в адрес и в запрос, шторка закрыта.
-    await app.click(chipButton(SUPPLIERS_TEXTS.sheet.apply));
-    expect(app.router.state.location.search).toMatchObject({ categories: WOMEN });
-    expect(app.router.state.location.search).not.toHaveProperty('sheet');
+    expect(app.router.state.location.search).toMatchObject({ categories: WOMEN, sheet: 'filter' });
     await vi.waitFor(() => expect(listRequests(app)).toEqual([null, WOMEN]));
-    // Выбранный фильтр — наши тексты карточки [ждём скрин].
-    const card = app.pane('catalog')?.querySelector('section');
-    expect(card?.querySelector('h2')?.textContent).toBe('Женщинам');
-    expect(card?.textContent).toContain(SUPPLIERS_TEXTS.filter.selectedSubtitle);
+    // Шторка [9445]: «1 выбрано» и «Сбросить» в шапке; карточка под ней [9446] — уже с выбором.
+    expect(dialog()?.textContent).toContain(SUPPLIERS_TEXTS.filter.selected(1));
+    expect(button(dialog(), SUPPLIERS_TEXTS.reset)).not.toBeNull();
+    expect(filterCard(app)?.querySelector('h2')?.textContent).toBe('1 выбрано');
+    expect(filterCard(app)?.textContent).toContain(SUPPLIERS_TEXTS.filter.selectedSubtitle);
+    expect(cardChips(app)).toEqual(['Женщинам', SUPPLIERS_TEXTS.reset]);
     await vi.waitFor(() => expect(app.pane('catalog')?.textContent).not.toContain(VIBESHOP.name));
 
-    // Снова «Фильтры»: в шторке применённый выбор; второй чип — логика ИЛИ, порядок каталога.
-    await app.click(button(app.pane('catalog'), SUPPLIERS_TEXTS.filter.button));
-    await vi.waitFor(() =>
-      expect(button(dialog(), 'Женщинам')?.getAttribute('aria-pressed')).toBe('true'),
-    );
+    // Второй чип — логика ИЛИ, порядок каталога.
     await app.click(button(dialog(), 'Новый Год'));
-    await app.click(chipButton(SUPPLIERS_TEXTS.sheet.apply));
     expect(app.router.state.location.search).toMatchObject({
       categories: `${WOMEN},${NEW_YEAR}`,
+      sheet: 'filter',
     });
-    expect(card?.querySelector('h2')?.textContent).toBe('Женщинам, Новый Год');
+    expect(filterCard(app)?.querySelector('h2')?.textContent).toBe('2 выбрано');
+    expect(cardChips(app)).toEqual(['Женщинам', 'Новый Год', SUPPLIERS_TEXTS.reset]);
 
-    // «Сбросить» снимает выбор в шторке; применить пустой — снова все поставщики.
-    await app.click(button(app.pane('catalog'), SUPPLIERS_TEXTS.filter.button));
-    await vi.waitFor(() => expect(chipButton(SUPPLIERS_TEXTS.sheet.reset)?.disabled).toBe(false));
-    await app.click(chipButton(SUPPLIERS_TEXTS.sheet.reset));
-    expect(button(dialog(), 'Женщинам')?.getAttribute('aria-pressed')).toBe('false');
-    expect(chipButton(SUPPLIERS_TEXTS.sheet.reset)?.disabled).toBe(true);
-    expect(app.router.state.location.search).toMatchObject({ categories: `${WOMEN},${NEW_YEAR}` });
-    await app.click(chipButton(SUPPLIERS_TEXTS.sheet.apply));
+    // «Сбросить» в шапке — весь выбор снят, шторка открыта, снова все поставщики.
+    await app.click(button(dialog(), SUPPLIERS_TEXTS.reset));
     expect(app.router.state.location.search).not.toHaveProperty('categories');
-    expect(card?.querySelector('h2')?.textContent).toBe(SUPPLIERS_TEXTS.filter.all);
+    expect(app.router.state.location.search).toMatchObject({ sheet: 'filter' });
+    expect(button(dialog(), 'Женщинам')?.getAttribute('aria-pressed')).toBe('false');
+    expect(button(dialog(), SUPPLIERS_TEXTS.reset)).toBeNull();
+    expect(dialog()?.textContent).toContain(SUPPLIERS_TEXTS.sheet.subtitle);
+    expect(filterCard(app)?.querySelector('h2')?.textContent).toBe(SUPPLIERS_TEXTS.filter.all);
+    expect(cardChips(app)).toEqual([]);
+    await vi.waitFor(() => expect(app.pane('catalog')?.textContent).toContain(VIBESHOP.name));
   });
 
-  it('закрыли шторку, не нажав «Применить», — напоминание; его «Применить» применяет выбор', async () => {
+  it('закрыть шторку — выбор остаётся, напоминания нет', async () => {
     const app = await renderApp('/catalog/suppliers?sheet=filter', {
       boot: boot(),
       api: suppliersApi,
@@ -213,39 +210,24 @@ describe('фильтр по категориям [9315]', () => {
     await vi.waitFor(() => expect(button(dialog(), 'Женщинам')).not.toBeNull());
     await app.click(button(dialog(), 'Женщинам'));
     await closeSheet(app);
-    expect(app.router.state.location.search).not.toHaveProperty('categories');
-    const status = () => document.body.querySelector('[role="status"]');
-    await vi.waitFor(() =>
-      expect(status()?.textContent).toContain(SUPPLIERS_TEXTS.filterReminder.text),
-    );
-
-    await app.click(button(status(), SUPPLIERS_TEXTS.filterReminder.action));
     expect(app.router.state.location.search).toMatchObject({ categories: WOMEN });
-    expect(status()).toBeNull();
-    await vi.waitFor(() => expect(listRequests(app)).toEqual([null, WOMEN]));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.body.querySelector('[role="status"]')).toBeNull();
+    expect(cardChips(app)).toEqual(['Женщинам', SUPPLIERS_TEXTS.reset]);
   });
 
-  it('напоминание: снова «Фильтры» — черновик на месте; закрыли без изменений — напоминания нет', async () => {
-    const app = await renderApp('/catalog/suppliers?sheet=filter', {
+  it('«Сбросить» в карточке [9446] снимает фильтр', async () => {
+    const app = await renderApp(`/catalog/suppliers?categories=${WOMEN},${NEW_YEAR}`, {
       boot: boot(),
       api: suppliersApi,
     });
-    await vi.waitFor(() => expect(button(dialog(), 'Новый Год')).not.toBeNull());
-    await app.click(button(dialog(), 'Новый Год'));
-    await closeSheet(app);
-    const status = () => document.body.querySelector('[role="status"]');
-    await vi.waitFor(() => expect(status()).not.toBeNull());
-
-    await app.click(button(app.pane('catalog'), SUPPLIERS_TEXTS.filter.button));
-    expect(status()).toBeNull();
     await vi.waitFor(() =>
-      expect(button(dialog(), 'Новый Год')?.getAttribute('aria-pressed')).toBe('true'),
+      expect(cardChips(app)).toEqual(['Женщинам', 'Новый Год', SUPPLIERS_TEXTS.reset]),
     );
-    // Вернули как было — закрыть можно без напоминания.
-    await app.click(button(dialog(), 'Новый Год'));
-    await closeSheet(app);
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(status()).toBeNull();
+    await app.click(button(filterCard(app), SUPPLIERS_TEXTS.reset));
+    expect(app.router.state.location.search).not.toHaveProperty('categories');
+    await vi.waitFor(() => expect(listRequests(app)).toEqual([`${WOMEN},${NEW_YEAR}`, null]));
+    expect(filterCard(app)?.querySelector('h2')?.textContent).toBe(SUPPLIERS_TEXTS.filter.all);
   });
 
   it('фильтр из ссылки: действующие корневые категории применяются, лишние id — нет', async () => {
@@ -255,7 +237,8 @@ describe('фильтр по категориям [9315]', () => {
     });
     await vi.waitFor(() => expect(app.pane('catalog')?.textContent).toContain(ISMAT.name));
     expect(listRequests(app)).toEqual([WOMEN]);
-    expect(app.pane('catalog')?.querySelector('h2')?.textContent).toBe('Женщинам');
+    expect(filterCard(app)?.querySelector('h2')?.textContent).toBe('1 выбрано');
+    expect(cardChips(app)).toEqual(['Женщинам', SUPPLIERS_TEXTS.reset]);
   });
 
   it('в выбранных категориях никого — заглушка вместо списка', async () => {
@@ -264,7 +247,9 @@ describe('фильтр по категориям [9315]', () => {
       api: suppliersApi,
     });
     await vi.waitFor(() => expect(app.text()).toContain(STATE_TEXTS.suppliersFilterEmpty));
-    expect(app.pane('catalog')?.querySelector('ul')).toBeNull();
+    // Списка нет — есть только чипы карточки фильтра.
+    const lists = [...(app.pane('catalog')?.querySelectorAll('ul') ?? [])];
+    expect(lists.filter((list) => !filterCard(app)?.contains(list))).toEqual([]);
   });
 });
 

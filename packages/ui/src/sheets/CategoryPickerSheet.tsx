@@ -1,13 +1,11 @@
-// CategoryPickerSheet (PLAN §12.5, §12.7): шторка «Категории» с мультивыбором [9315] — фильтр
-// списка поставщиков (кнопка «Фильтры» в FilterCard). Сетка чипов ChipButton в 2 колонки,
-// каждый чип — переключатель (aria-pressed); изменение — `onChange(selectedIds)`. Внизу —
-// «Сбросить» и «Применить» (решение заказчика 28.09.2026; на 9315 их нет, скриншота нет):
-// чипы меняют только выбор в шторке, список фильтрует «Применить». Вид выбранного чипа —
-// [ждём скрин], минимальное решение ChipButton.
+// CategoryPickerSheet (PLAN §12.5, §12.7): шторка «Категории» с мультивыбором [9315; с выбором —
+// 9445] — фильтр списка поставщиков (кнопка «Фильтры» в FilterCard). Сетка чипов ChipButton в
+// 2 колонки, каждый чип — переключатель (aria-pressed); изменение — `onChange(selectedIds)`,
+// список фильтруется сразу, как у конкурента (решение заказчика 30.09.2026: кнопки «Применить»
+// нет). Пока выбрано хоть что-то, справа от заголовка — «Сбросить» [9445], подзаголовок —
+// «N выбрано» (задаёт приложение); без выбора — «Можно выбрать несколько» [9315].
 import type { ReactNode } from 'react';
 import { ChipButton } from '../controls/ChipButton.tsx';
-import { PrimaryButton } from '../controls/PrimaryButton.tsx';
-import { SecondaryButton } from '../controls/SecondaryButton.tsx';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 
 export interface CategoryOption {
@@ -17,18 +15,17 @@ export interface CategoryOption {
 }
 
 export interface CategoryPickerSheetProps
-  extends Omit<BottomSheetProps, 'children' | 'subtitleVariant' | 'onChange' | 'footer'> {
+  extends Omit<
+    BottomSheetProps,
+    'children' | 'subtitleVariant' | 'onChange' | 'action' | 'titleVariant'
+  > {
   categories: readonly CategoryOption[];
   selectedIds: readonly string[];
+  /** Выбор изменился — список фильтруется сразу. */
   onChange: (selectedIds: string[]) => void;
-  /** «Сбросить» (решение заказчика): снять выбор в шторке; список меняет «Применить». */
+  /** «Сбросить» в шапке [9445]: снять весь выбор. Кнопка есть, пока что-то выбрано. */
   resetLabel: ReactNode;
   onReset: () => void;
-  /** Снимать нечего: ни один чип не выбран. */
-  resetDisabled?: boolean;
-  /** «Применить» (решение заказчика): отфильтровать список выбранным и закрыть шторку. */
-  applyLabel: ReactNode;
-  onApply: () => void;
 }
 
 export function CategoryPickerSheet({
@@ -37,9 +34,6 @@ export function CategoryPickerSheet({
   onChange,
   resetLabel,
   onReset,
-  resetDisabled,
-  applyLabel,
-  onApply,
   ...props
 }: CategoryPickerSheetProps) {
   const selected = new Set(selectedIds);
@@ -56,29 +50,26 @@ export function CategoryPickerSheet({
     <BottomSheet
       {...props}
       subtitleVariant="hint"
-      footer={
-        // Скриншота нет [уточнить]: кнопки по колонкам сетки чипов (2 × 171,5, зазор 9, поля 19),
-        // высота 48, как у «Фильтров»; разделитель сверху — `divider-sheet` (строки сортировки
-        // 9320): чипы уходят под него при прокрутке. Снизу 16 — как у нав-бара (§12.5).
-        <div className="grid shrink-0 grid-cols-2 gap-9 border-t border-divider-sheet px-18 pt-12 pb-16">
-          <SecondaryButton
-            variant="sheet"
+      action={
+        selected.size === 0 ? undefined : (
+          // «Сбросить» [9445]: 276,67–371 × 205,33–241,33 — пилюля 94,33×36 с каймой 1
+          // `reset-pill-border` (#C9E0FA), заливка `reset-pill-bg` (#E6EFF9). Текст `accent`:
+          // глифы 290–357,33 (поля 12 внутри каймы), cap 218, базовая линия 227,67, x-высота 7 —
+          // `type-row-value` 13,4/900: по ширине, как «Включено» в «Настройках» [9305].
+          <button
+            type="button"
             onClick={onReset}
-            disabled={resetDisabled}
-            className="w-full"
+            className="inline-flex h-36 items-center rounded-pill border border-reset-pill-border bg-reset-pill-bg px-12 text-accent type-row-value pressable"
           >
             {resetLabel}
-          </SecondaryButton>
-          <PrimaryButton variant="sheet" onClick={onApply} className="w-full">
-            {applyLabel}
-          </PrimaryButton>
-        </div>
+          </button>
+        )
       }
     >
       {/* Сетка [9315]: 2 колонки по 171,5 (19–190,67 и 199,67–371), зазоры 9, поля 19 (§12.5);
           ряды 58, с двумя строками — 60 (ряд растягивает оба чипа). Шторка упирается в предел
-          высоты, сетка прокручивается вместе с шапкой над кнопками; низ — 16 после последнего
-          ряда [уточнить]: конец списка на скриншоте закрыт нав-баром.
+          высоты, сетка прокручивается вместе с шапкой; низ — 16 после последнего ряда
+          [уточнить]: конец списка на скриншоте закрыт нав-баром.
           role="list": у `ul` без маркеров (preflight Tailwind) WebKit снимает роль списка для
           VoiceOver — в Telegram на iOS это WKWebView. */}
       {/* biome-ignore lint/a11y/noRedundantRoles: WebKit без role не объявляет список без маркеров */}

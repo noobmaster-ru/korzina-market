@@ -94,13 +94,3 @@ export const CtaPressed: Story = {
   args: { className: 'scale-97 brightness-96' },
   parameters: { frame: SUBSCRIBE_CARD_FRAME, visual: { place: { x: 25.67, y: 309.67 } } },
 };
-
-/**
- * «Применить» внизу шторки «Категории» (вариант sheet): скриншота нет [уточнить] — геометрия
- * и рецепт «Фильтров» без иконки. Ширина — колонка сетки чипов 171,5.
- */
-export const Sheet: Story = {
-  name: 'В шторке: «Применить»',
-  args: { children: 'Применить', variant: 'sheet', className: 'w-[171.5px]' },
-  parameters: { visual: { place: { x: 199.67, y: 650 } } satisfies VisualParams },
-};

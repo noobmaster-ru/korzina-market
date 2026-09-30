@@ -1,5 +1,5 @@
-// Истории Toast (§12.7): уведомление над нав-баром — скриншота нет, без тега visual. Текст —
-// заглушка приложения (TEXTS.md «Поставщики»: фильтр закрыли, не нажав «Применить»).
+// Истории Toast (§12.7): уведомление над нав-баром — скриншота нет, без тега visual. Тексты —
+// заглушки приложения (TEXTS.md, «Заглушки до текстов заказчика»).
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Toast } from './Toast.tsx';
 
@@ -8,8 +8,7 @@ const meta = {
   component: Toast,
   args: {
     open: true,
-    children: 'Фильтр не применён',
-    action: { label: 'Применить', onClick: () => {} },
+    children: 'Не удалось сохранить валюту. Попробуйте ещё раз.',
     duration: 0,
   },
 } satisfies Meta<typeof Toast>;
@@ -17,14 +16,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Фильтр поставщиков закрыли без «Применить»: текст и кнопка. [уточнить] Скриншота нет. */
-export const Default: Story = { name: 'С кнопкой' };
+/** Валюта не сохранилась («Профиль»). [уточнить] Скриншота нет. */
+export const Default: Story = { name: 'Сбой сохранения' };
 
-/** Без кнопки — только текст. */
-export const TextOnly: Story = { name: 'Только текст', args: { action: undefined } };
-
-/** Длинный текст переносится, кнопка остаётся справа. */
-export const LongText: Story = {
-  name: 'Длинный текст',
-  args: { children: 'Фильтр не применён: выбранные категории не показаны в списке' },
-};
+/** Короткий текст — исход нажатия в шторке оплаты. */
+export const Short: Story = { name: 'Короткий', args: { children: 'Подписка уже оформлена' } };

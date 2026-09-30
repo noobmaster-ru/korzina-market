@@ -53,20 +53,3 @@ export const Pressed: Story = {
   args: { className: 'scale-97 brightness-96' },
   parameters: { frame: SUBSCRIPTION_CARD_FRAME, visual: { place: PLACE } },
 };
-
-/**
- * «Сбросить» внизу шторки «Категории» (вариант sheet): скриншота нет [уточнить] — геометрия
- * «Применить» (h 48, r ≈17), цвета «Отменить подписку». Ширина — колонка сетки чипов 171,5.
- */
-export const Sheet: Story = {
-  name: 'В шторке: «Сбросить»',
-  args: { children: 'Сбросить', variant: 'sheet', className: 'w-[171.5px]' },
-  parameters: { visual: { place: { x: 19, y: 650 } } satisfies VisualParams },
-};
-
-/** «Сбросить», когда снимать нечего: disabled. */
-export const SheetDisabled: Story = {
-  name: 'В шторке: «Сбросить», недоступна',
-  args: { ...Sheet.args, disabled: true },
-  parameters: Sheet.parameters,
-};

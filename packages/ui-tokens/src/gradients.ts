@@ -286,6 +286,17 @@ export const gradients = {
     base: 'linear-gradient(147deg, #FCFDFE, #EEF4FB)',
     where: 'чипы шторки категорий [9315] (кайма — recipe-choice-chip)',
   },
+  'choice-chip-selected': {
+    plan: '— (замер вне PLAN)',
+    /**
+     * Выбранный чип шторки «Категории» [9445]: темнеет от верха-лева к низу-праву — #339BFE
+     * (30; 300), #3197FB (60; 305), #2D94FC (100; 284), #228AFB (100; 333), #1A82F8 (185; 310),
+     * #1981FA (170; 325). Строка под каймой светлее — inset в recipe-choice-chip-selected.
+     * В PLAN нет — [уточнить].
+     */
+    base: 'linear-gradient(145deg, #38A0FE, #1880F8)',
+    where: 'ChipButton выбранный (recipe-choice-chip-selected)',
+  },
   'avatar-placeholder': {
     plan: 'avatar-placeholder',
     /**
@@ -583,6 +594,22 @@ export const recipes = {
     shadow: 'choice-chip',
     color: 'choice-chip-fg',
     where: 'ChipButton шторки категорий [9315]',
+  },
+  'choice-chip-selected': {
+    plan: '— (замер вне PLAN)',
+    gradient: 'choice-chip-selected',
+    /** Кайма светло-голубая [9445: #D6E8FD слева, #D8EBFD справа, #D7EBFE сверху]. */
+    border: '#D7EAFE',
+    /** Под каймой сверху — светлая строка 1px: #89C5FE над #339BFE — белый α ≈0,42. */
+    inset: ['0 1px 0 rgba(255, 255, 255, 0.42)'],
+    /**
+     * Голубое свечение вниз и в стороны: под чипом #C6DDF8 у края, #CEE1F6 через 8 (под
+     * невыбранным — #E6EBF0), слева от чипа #E3EDF8 против #EDF2F7 у края шторки — как у
+     * «Фильтров» [9314].
+     */
+    shadow: 'glow-button-primary',
+    color: 'white',
+    where: 'ChipButton выбранный: шторка «Категории» [9445]',
   },
   'contact-row': {
     plan: 'gradient-contact-row',
