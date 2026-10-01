@@ -43,7 +43,7 @@ async function holdBootstrap(page: Page): Promise<() => void> {
   return release;
 }
 
-test('скелетон повторяет каркас главной и уходит с данными старта', async ({ page }) => {
+async function expectBootLayout(page: Page, font?: string): Promise<void> {
   await mockApi(page, { access: 'trial' });
   const release = await holdBootstrap(page);
   await page.goto('/home');
@@ -51,6 +51,14 @@ test('скелетон повторяет каркас главной и ухо�
   // Данных ещё нет: каркас под скелетом уже нарисован, скелетон — поверх.
   await expect(page.locator(`${app} header`)).toBeAttached();
   await expect(page.locator(boot)).toBeVisible();
+
+  if (font !== undefined) {
+    // Системные шрифты macOS и Linux имеют разную cap-высоту. Проверяем геометрию с другим
+    // шрифтом и у каркаса, и у скелетона: фиксированная высота блока, снятая на Mac, не подходит.
+    await page.addStyleTag({
+      content: `:root { --font-sans: ${font}; } #boot { font-family: ${font}; }`,
+    });
+  }
 
   const pairs: [string, string, string][] = [
     ['хедер', '.boot-header', `${app} header > div:first-child`],
@@ -103,6 +111,14 @@ test('скелетон повторяет каркас главной и ухо�
     if (skeleton === undefined) throw new Error('нет плитки скелетона');
     expectSameBox(real, { ...skeleton, y: skeleton.y + shift }, `плитка ${index + 1}`);
   }
+}
+
+test('скелетон повторяет каркас главной и уходит с данными старта', async ({ page }) => {
+  await expectBootLayout(page);
+});
+
+test('скелетон: высота блока «ТОП товары» учитывает метрики шрифта', async ({ page }) => {
+  await expectBootLayout(page, '"Times New Roman", serif');
 });
 
 test('старт без данных (bootstrap отказал) — скелетон тоже уходит', async ({ page }) => {

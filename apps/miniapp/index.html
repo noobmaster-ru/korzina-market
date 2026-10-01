@@ -193,20 +193,28 @@
         height: 203px;
         border-radius: 22px;
       }
+      /* Строка цены ProductCardCompact — price-sm 21/800, trim-cap (§12.3). Единица cap
+         берёт высоту прописной у того же системного шрифта: на Linux она отличается от macOS. */
+      .boot-block,
+      .boot-tiles {
+        font-size: 21px;
+        font-weight: 800;
+      }
       /* Блок «ТОП товары недели» (HomeSection с каруселью): 6–384, через 14 под карточкой, r 24
-         [9451]; высота в Chrome — 329,125 (строка цены обрезана по cap шрифта платформы) */
+         [9451]. Высота = рамка и поля 30 + заголовок 30 + зазоры 24 + фото 151 + отступ цены
+         8,33 + строка цены 1cap + отступ названия 7 + две строки 28 + отступ полосы 31 + полоса 5. */
       .boot-block {
         position: absolute;
         top: 365px;
         right: 6px;
         left: 6px;
-        height: 329.13px;
+        height: calc(314.33px + 1cap);
         border-radius: 24px;
       }
       /* CategoryGrid home: через 14 под блоком, поля 10, 3 колонки, зазоры 7 × 8; плитка 5:6, r 16 */
       .boot-tiles {
         position: absolute;
-        top: 708.13px;
+        top: calc(693.33px + 1cap);
         right: 10px;
         left: 10px;
         display: grid;
