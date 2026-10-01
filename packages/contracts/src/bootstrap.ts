@@ -95,6 +95,7 @@ export type FxDto = z.infer<typeof fxSchema>;
  *   включённые способы (§8.2), нужна ли форма email.
  */
 export const bootstrapResponseSchema = z.object({
+  features: z.object({ marketplace_search: z.boolean() }).optional(),
   session: sessionSchema,
   user: bootstrapUserSchema,
   bot_started: z.boolean(),

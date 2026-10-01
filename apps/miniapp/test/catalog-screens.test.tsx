@@ -93,10 +93,10 @@ describe('каталог [9297]', () => {
     ).not.toBeNull();
   });
 
-  it('поле поиска не даёт набрать больше 100 символов: длиннее API ответит 400', async () => {
+  it('поле принимает URL до 2048 символов; текст ограничивается отдельно (§6.5.7)', async () => {
     const app = await renderApp('/catalog', { boot: boot(), api: catalogApi });
     await vi.waitFor(() => expect(app.pane('catalog')?.querySelector('input')).not.toBeNull());
-    expect(app.pane('catalog')?.querySelector('input')?.maxLength).toBe(100);
+    expect(app.pane('catalog')?.querySelector('input')?.maxLength).toBe(2048);
   });
 
   it('пустая выдача — «Товары не найдены» [9461]', async () => {

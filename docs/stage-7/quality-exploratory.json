@@ -1,0 +1,556 @@
+{
+  "measured_at": "2026-10-01T18:13:19.611Z",
+  "ranking_version": "2",
+  "scope": "Исследовательский прогон на снимке 6310 товаров; без фотографий, не held-out, Ozon не извлечён. Проценты качества не рассчитаны.",
+  "products": 6310,
+  "unique_titles": 3285,
+  "descriptions_under_50_chars": 391,
+  "descriptions_with_sales_noise": 3067,
+  "cases": [
+    {
+      "source": "wildberries",
+      "product_id": "201304460",
+      "title": "Протеин растительный с высоким содержанием белка и витаминов",
+      "ranked_count": 0,
+      "elapsed_ms": 45.81458299999997,
+      "top5": []
+    },
+    {
+      "source": "wildberries",
+      "product_id": "179114961",
+      "title": "Кроссовки белые 550",
+      "ranked_count": 130,
+      "elapsed_ms": 17.403958999999986,
+      "top5": [
+        {
+          "id": "01a0f185-7b44-7b21-aa46-dcb77013bdd9",
+          "score": 21,
+          "title": "Женские мужские Кроссовки Nike Blazer Mid '77. Высокие кеды в классическом стиле с",
+          "category_id": "01a0f181-22fe-78c1-86fe-14f290b2cfed"
+        },
+        {
+          "id": "01a0f184-e69a-7824-be96-0041df4ee886",
+          "score": 19,
+          "title": "Мужские кроссовки Adidas Terrex Freehiker 3 Low GORE-TEX",
+          "category_id": "01a0f181-22fe-78c1-86fe-14f290b2cfed"
+        },
+        {
+          "id": "01a0f185-7cb4-7cb2-b0fe-08c4159bca38",
+          "score": 17,
+          "title": "Мужские кеды Christian Louboutin — стиль и роскошь в каждом шаге",
+          "category_id": "01a0f181-22fe-78c1-86fe-14f290b2cfed"
+        },
+        {
+          "id": "01a0f185-7cb3-739b-aef6-6a6c60e74472",
+          "score": 17,
+          "title": "Мужские кеды Christian Louboutin — стиль и роскошь в каждом шаге",
+          "category_id": "01a0f181-22fe-78c1-86fe-14f290b2cfed"
+        },
+        {
+          "id": "01a0f185-7c9e-7f8f-a48b-093af2081781",
+          "score": 17,
+          "title": "Мужские кеды Christian Louboutin — стиль и роскошь в каждом шаге",
+          "category_id": "01a0f181-22fe-78c1-86fe-14f290b2cfed"
+        }
+      ]
+    },
+    {
+      "source": "wildberries",
+      "product_id": "95056260",
+      "title": "Краска для обуви белая водостойкая для кожи подошвы",
+      "ranked_count": 0,
+      "elapsed_ms": 28.173417000000086,
+      "top5": []
+    },
+    {
+      "source": "wildberries",
+      "product_id": "28696396",
+      "title": "Рубашка куртка оверсайз джинсовая с карманами",
+      "ranked_count": 84,
+      "elapsed_ms": 7.14754199999993,
+      "top5": [
+        {
+          "id": "01a0f186-fa56-7745-a161-dc0612f303b4",
+          "score": 20,
+          "title": "Джинсовые рубашки (код 6386)",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-692d-7395-bd06-a289b46fbd60",
+          "score": 18,
+          "title": "Шикарный шелковый костюм с гипюром: рубашка и юбка макси",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6822-7eff-99d6-0bf12bdec310",
+          "score": 18,
+          "title": "Рубашка с кармашком",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-663a-76d1-990b-78f913c12db9",
+          "score": 18,
+          "title": "Стильная рубашка",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6553-70dd-ab06-f3c6ed86e97c",
+          "score": 18,
+          "title": "Рубашка горох",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        }
+      ]
+    },
+    {
+      "source": "wildberries",
+      "product_id": "28696395",
+      "title": "Рубашка куртка оверсайз джинсовая с карманами",
+      "ranked_count": 84,
+      "elapsed_ms": 5.853207999999995,
+      "top5": [
+        {
+          "id": "01a0f186-fa56-7745-a161-dc0612f303b4",
+          "score": 20,
+          "title": "Джинсовые рубашки (код 6386)",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6553-70dd-ab06-f3c6ed86e97c",
+          "score": 19,
+          "title": "Рубашка горох",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6822-7eff-99d6-0bf12bdec310",
+          "score": 18,
+          "title": "Рубашка с кармашком",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-663a-76d1-990b-78f913c12db9",
+          "score": 18,
+          "title": "Стильная рубашка",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6529-7384-ba17-2bee9e834392",
+          "score": 18,
+          "title": "Стильная рубашка в клетку",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        }
+      ]
+    },
+    {
+      "source": "wildberries",
+      "product_id": "25689928",
+      "title": "Рубашка оверсайз джинсовая",
+      "ranked_count": 84,
+      "elapsed_ms": 6.010416999999961,
+      "top5": [
+        {
+          "id": "01a0f184-6822-7eff-99d6-0bf12bdec310",
+          "score": 19,
+          "title": "Рубашка с кармашком",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-663a-76d1-990b-78f913c12db9",
+          "score": 19,
+          "title": "Стильная рубашка",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-fa56-7745-a161-dc0612f303b4",
+          "score": 18,
+          "title": "Джинсовые рубашки (код 6386)",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6553-70dd-ab06-f3c6ed86e97c",
+          "score": 18,
+          "title": "Рубашка горох",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-6529-7384-ba17-2bee9e834392",
+          "score": 18,
+          "title": "Стильная рубашка в клетку",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        }
+      ]
+    },
+    {
+      "source": "wildberries",
+      "product_id": "176572788",
+      "title": "Кроссовки с мехом зимние",
+      "ranked_count": 130,
+      "elapsed_ms": 9.879666000000043,
+      "top5": [
+        {
+          "id": "01a0f185-91db-7c4c-8985-faaf27f9e640",
+          "score": 17,
+          "title": "Лимитированные Кроссовки THE NORTH Face Gore TeX -27 зима",
+          "category_id": "01a0f181-2308-728e-9122-fcda38538d06"
+        },
+        {
+          "id": "01a0f185-91ac-77c0-81ba-1ca557e2db5a",
+          "score": 17,
+          "title": "Лимитированные Кроссовки THE NORTH Face Gore TeX -27 зима",
+          "category_id": "01a0f181-2308-728e-9122-fcda38538d06"
+        },
+        {
+          "id": "01a0f185-918b-7c51-b9f1-5040065f8376",
+          "score": 17,
+          "title": "Лимитированные Кроссовки THE NORTH Face Gore TeX -27 зима",
+          "category_id": "01a0f181-2308-728e-9122-fcda38538d06"
+        },
+        {
+          "id": "01a0f185-9162-768d-8749-0d73a2965fc6",
+          "score": 17,
+          "title": "Лимитированные Кроссовки THE NORTH Face Gore TeX -27 зима",
+          "category_id": "01a0f181-2308-728e-9122-fcda38538d06"
+        },
+        {
+          "id": "01a0f185-9147-7afd-8449-a1f50df4c3f7",
+          "score": 17,
+          "title": "Лимитированные Кроссовки THE NORTH Face Gore TeX -27 зима",
+          "category_id": "01a0f181-2308-728e-9122-fcda38538d06"
+        }
+      ]
+    },
+    {
+      "source": "wildberries",
+      "product_id": "219933023",
+      "title": "Озонатор бытовой для дома и холодильника",
+      "ranked_count": 0,
+      "elapsed_ms": 42.9240420000001,
+      "top5": []
+    },
+    {
+      "source": "wildberries",
+      "product_id": "173121919",
+      "title": "Коктейль овсяный для похудения без сахара напиток детокс",
+      "ranked_count": 0,
+      "elapsed_ms": 7.137166999999863,
+      "top5": []
+    },
+    {
+      "source": "wildberries",
+      "product_id": "199298871",
+      "title": "Овсяный смарт коктейль для похудения без сахара",
+      "ranked_count": 0,
+      "elapsed_ms": 7.150083999999879,
+      "top5": []
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "103741720860",
+      "title": "Сумка шоппер",
+      "ranked_count": 144,
+      "elapsed_ms": 6.223292000000129,
+      "top5": [
+        {
+          "id": "01a0f184-ac0e-7705-ba93-c10b09ca8155",
+          "score": 15,
+          "title": "СУМКА YVES SAINT LAURENT",
+          "category_id": "01a0f181-22d9-79b6-a7bf-7e07be192a17"
+        },
+        {
+          "id": "01a0f185-112c-7d8e-9938-451840c2b3b0",
+          "score": 14,
+          "title": "Мини-сумка в стильном дизайне",
+          "category_id": "01a0f181-22d9-79b6-a7bf-7e07be192a17"
+        },
+        {
+          "id": "01a0f185-10f6-77d6-ad6e-76ed38856b92",
+          "score": 14,
+          "title": "Сумка PINKO",
+          "category_id": "01a0f181-22d9-79b6-a7bf-7e07be192a17"
+        },
+        {
+          "id": "01a0f185-10c5-76af-84b7-560c91fbcc49",
+          "score": 14,
+          "title": "Стильная сумка",
+          "category_id": "01a0f181-22d9-79b6-a7bf-7e07be192a17"
+        },
+        {
+          "id": "01a0f185-10be-71cb-9a78-be298c4ff936",
+          "score": 14,
+          "title": "Сумка MIU MIU",
+          "category_id": "01a0f181-22d9-79b6-a7bf-7e07be192a17"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "4715107147",
+      "title": "Пижама",
+      "ranked_count": 127,
+      "elapsed_ms": 6.637541999999939,
+      "top5": [
+        {
+          "id": "01a0f186-5022-7e3e-94de-782bfb8dae73",
+          "score": 13,
+          "title": "НОВЕНЬКИЙ ЖЕНСКИЙ ПИЖАМА С ДЛИННЫМИ ШТАНАМИ ПОЛУЧИЛ",
+          "category_id": "01a0f181-231e-73b8-800c-22cb26193dc1"
+        },
+        {
+          "id": "01a0f186-4fc2-7264-bb84-7cfbc9f56576",
+          "score": 13,
+          "title": "НОВЕНЬКИЙ ЖЕНСКИЙ ПИЖАМА С ДЛИННЫМИ ШТАНАМИ ПОЛУЧИЛ",
+          "category_id": "01a0f181-231e-73b8-800c-22cb26193dc1"
+        },
+        {
+          "id": "01a0f186-4ec0-762c-b7ed-a9fd45ff25c7",
+          "score": 13,
+          "title": "НОВЕНЬКИЙ ЖЕНСКИЙ ПИЖАМА С ДЛИННЫМИ ШТАНАМИ ПОЛУЧИЛ",
+          "category_id": "01a0f181-231e-73b8-800c-22cb26193dc1"
+        },
+        {
+          "id": "01a0f186-4eb2-7a32-b164-f6b46cf9297a",
+          "score": 13,
+          "title": "НОВЕНЬКИЙ ЖЕНСКИЙ ПИЖАМА С ДЛИННЫМИ ШТАНАМИ ПОЛУЧИЛ",
+          "category_id": "01a0f181-231e-73b8-800c-22cb26193dc1"
+        },
+        {
+          "id": "01a0f186-4e4d-7ca5-a557-a8b7a5a96c13",
+          "score": 13,
+          "title": "НОВИНИКИ ЖЕНСКИЕ ПИЖАМА ДЛИННЫЕ РУКАВА И ДЛИННЫМИ ШТАНАМИ ПОЛУЧИЛ",
+          "category_id": "01a0f181-231e-73b8-800c-22cb26193dc1"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "4339578391",
+      "title": "Microsoft Windows 11 Pro (Professional) / электронный ключ активации / бессрочная лицензия/онлайн активация",
+      "ranked_count": 0,
+      "elapsed_ms": 6.805458000000044,
+      "top5": []
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "226316657893974016",
+      "title": "Жилет",
+      "ranked_count": 51,
+      "elapsed_ms": 4.746457999999848,
+      "top5": [
+        {
+          "id": "01a0f187-0523-7d69-8dda-ecb910be9175",
+          "score": 13,
+          "title": "Жилет, холлофайбер",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-bd2b-7c8a-947b-70dfe584e314",
+          "score": 13,
+          "title": "Тактический разгрузочный жилет с быстросъемным креплением, газовый",
+          "category_id": "01a0f181-22c5-7699-ab61-aa79b9b27b12"
+        },
+        {
+          "id": "01a0f186-b79b-7bc3-b4e9-5f57da00c98e",
+          "score": 13,
+          "title": "Тактический разгрузочный жилет с быстросъемным",
+          "category_id": "01a0f181-22c5-7699-ab61-aa79b9b27b12"
+        },
+        {
+          "id": "01a0f184-d03b-78cb-a7eb-52a7170f585e",
+          "score": 13,
+          "title": "Женский жилет",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f184-ccb8-705c-a628-c5deacd8b7d8",
+          "score": 13,
+          "title": "Женский жилет",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "6265559148",
+      "title": "Комод Leset Линкс с полкой 4 ящика, узоры",
+      "ranked_count": 0,
+      "elapsed_ms": 4.857915999999932,
+      "top5": []
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "5709578393",
+      "title": "Супервпитывающий и быстросохнущий коврик для ванной комнаты с резиновым нескользящим дном, легко чистящийся, простой коврик для кухонной двери (прямоугольный светло-серый, 60 х 90 см)",
+      "ranked_count": 2,
+      "elapsed_ms": 3.603458000000046,
+      "top5": [
+        {
+          "id": "01a0f185-f03c-7bfa-b16c-84a30521f8ab",
+          "score": 16,
+          "title": "Набор ковриков для ванной и туалета",
+          "category_id": "01a0f181-232e-79ad-bdf5-1940885bbafb"
+        },
+        {
+          "id": "01a0f185-b315-78bf-be86-cc34241842ba",
+          "score": 13,
+          "title": "Коврик для обуви, придверный, влаговпитывающий. Размер:81х41 см",
+          "category_id": "01a0f181-2313-7688-b518-0e4c41aad993"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "103508126210",
+      "title": "Легинсы-колготки PANTACOLLANT TERMO SOFT 260",
+      "ranked_count": 30,
+      "elapsed_ms": 4.027332999999999,
+      "top5": [
+        {
+          "id": "01a0f184-a94f-7b38-ad3d-1dcd788743ea",
+          "score": 11,
+          "title": "Распродажа эко кожа Легинсый",
+          "category_id": "01a0f181-22cd-74c3-9d45-3a6fa19f0819"
+        },
+        {
+          "id": "01a0f184-9fd0-7971-a4bb-ef24319a8ef6",
+          "score": 11,
+          "title": "Распродажа эко кожа Легинсый",
+          "category_id": "01a0f181-22cd-74c3-9d45-3a6fa19f0819"
+        },
+        {
+          "id": "01a0f187-23c3-7cb1-b0b9-3f594369b5e8",
+          "score": 10,
+          "title": "Trend Flare лосины-клеш",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-f8f8-751e-a545-c07a7fd03137",
+          "score": 10,
+          "title": "Так же получили Лосины КЛЁШ с утяжкой",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-3f1c-7a1c-b54b-b0e4003ae12d",
+          "score": 10,
+          "title": "Лосины со штрипками",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "6164047332",
+      "title": "Рубашка",
+      "ranked_count": 93,
+      "elapsed_ms": 4.481874999999945,
+      "top5": [
+        {
+          "id": "01a0f186-bee7-71be-8b3c-63bd2e082630",
+          "score": 13,
+          "title": "Боевая Рубашка Зимняя",
+          "category_id": "01a0f181-22c5-7699-ab61-aa79b9b27b12"
+        },
+        {
+          "id": "01a0f186-42fa-7ca3-a41e-156c69aba44f",
+          "score": 13,
+          "title": "Рубашка шифон",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-427d-71db-a4af-6ea5395a8fe2",
+          "score": 13,
+          "title": "Рубашка ассемитричная с поясом",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f186-3f1a-75ed-b93b-c6fc8237eb3b",
+          "score": 13,
+          "title": "Рубашка кимоно",
+          "category_id": "01a0f181-22d4-71aa-a961-49ba737cfff3"
+        },
+        {
+          "id": "01a0f185-9c0c-77e0-a350-d21e39bd5921",
+          "score": 13,
+          "title": "Рубашка из хлопка — стиль и комфорт каждый день",
+          "category_id": "01a0f181-22e7-7e37-acf3-1a5a9c192148"
+        }
+      ]
+    },
+    {
+      "source": "yandex-market",
+      "product_id": "103000619683",
+      "title": "Рулонные шторы на присосках / Солнцезащитные жалюзи/ размеры 68 х 125 см",
+      "ranked_count": 0,
+      "elapsed_ms": 4.183999999999969,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Microsoft Windows электронный ключ активации",
+      "ranked_count": 0,
+      "elapsed_ms": 4.392333000000008,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Смартфон Honor 600 Lite",
+      "ranked_count": 0,
+      "elapsed_ms": 4.00995799999987,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Овсяный коктейль для похудения",
+      "ranked_count": 0,
+      "elapsed_ms": 3.562249999999949,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Процессор Intel Core i7",
+      "ranked_count": 0,
+      "elapsed_ms": 3.555125000000089,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Автомобильная шина зимняя",
+      "ranked_count": 0,
+      "elapsed_ms": 7.386874999999918,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Кофеварка рожковая электрическая",
+      "ranked_count": 0,
+      "elapsed_ms": 4.39325000000008,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Беспроводной маршрутизатор Wi-Fi",
+      "ranked_count": 0,
+      "elapsed_ms": 4.069709000000103,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Видеокарта NVIDIA RTX",
+      "ranked_count": 0,
+      "elapsed_ms": 4.327041000000008,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Крем для обуви из гладкой кожи",
+      "ranked_count": 0,
+      "elapsed_ms": 5.360583000000133,
+      "top5": []
+    },
+    {
+      "source": "synthetic-negative",
+      "title": "Рулонные шторы на присосках",
+      "ranked_count": 0,
+      "elapsed_ms": 3.451791999999841,
+      "top5": []
+    }
+  ]
+}

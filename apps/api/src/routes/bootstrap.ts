@@ -116,6 +116,7 @@ export const bootstrapRoutes: RouteModule = (app, ctx) => {
         catalog,
         fx,
         payments,
+        features: { marketplace_search: ctx.marketplace !== null },
       };
     },
   });

@@ -49,6 +49,18 @@ describe('search-параметры', () => {
     expect(validateQuerySearch({ q: '' })).toEqual({ q: undefined });
     expect(validateQuerySearch({ q: { a: 1 } })).toEqual({ q: undefined });
   });
+  it('поиск по ссылке хранит только UUID; текст ограничен 100, избранное сохраняет прежний режим', () => {
+    const id = '12345678-1234-1234-1234-123456789abc';
+    expect(validateQuerySearch({ q: 'https://ozon.ru/product/123/', source_search: id })).toEqual({
+      q: undefined,
+      source_search: id,
+    });
+    expect(validateQuerySearch({ source_search: '-'.repeat(36) })).toEqual({ q: undefined });
+    expect(validateQuerySearch({ q: 'a'.repeat(200) }).q).toHaveLength(100);
+    expect(
+      validateFavoritesSearch({ q: 'https://ozon.ru/product/123/', source_search: id }),
+    ).toEqual({ q: 'https://ozon.ru/product/123/', kind: undefined, sort: undefined });
+  });
 
   it('?sort= — «Дешевле» и «Дороже»; «Новинки» и мусор — без параметра (§19 п. 35)', () => {
     expect(validateSortSearch({ sort: 'price_asc' })).toEqual({ sort: 'price_asc' });

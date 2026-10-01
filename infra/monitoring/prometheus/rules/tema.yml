@@ -1,4 +1,4 @@
-# Правила алертов (PLAN §13.4). Полный набор делается на этапе 7.3.
+# Правила алертов (PLAN §13.4). Полный набор делается на этапе 8.3.
 # Сейчас работают «цель недоступна» и «архивация WAL не работает» (со страховкой на случай,
 # если метрика очереди архивации пропала). Остальные ниже — черновики
 # с именами метрик, которые уже собираются или появятся: включать по одному, с тестом
@@ -45,7 +45,7 @@ groups:
       # Без метрики очереди WalArchiveFailing молчит: например, у роли monitoring нет pg_monitor
       # или в новой версии экспортера убрали --extend.query-path (postgres-exporter/queries.yaml).
       # При pg_up == 0 (упал сам PostgreSQL) метрик тоже нет, но причина другая — это правило молчит.
-      # [уточнить] Отдельный алерт «PostgreSQL недоступен» по pg_up — этап 7.3 (§13.4).
+      # [уточнить] Отдельный алерт «PostgreSQL недоступен» по pg_up — этап 8.3 (§13.4).
       - alert: WalArchiveQueueMetricsMissing
         expr: (up{job="postgres"} == 1 unless on (job, instance) pg_archive_ready_segments) unless on (job, instance) pg_up == 0
         for: 15m
@@ -55,7 +55,7 @@ groups:
           summary: 'Нет метрики очереди архивации WAL'
           description: 'postgres-exporter {{ $labels.instance }} работает, но не отдаёт pg_archive_ready_*: алерт WalArchiveFailing не сработает. Причина — в логе postgres-exporter (права роли monitoring, --extend.query-path).'
 
-  # ─── Черновики §13.4 (этап 7.3) ────────────────────────────────────────────────
+  # ─── Черновики §13.4 (этап 8.3) ────────────────────────────────────────────────
   # - name: tema-backups-daily
   #   rules:
   #     # Бэкап не выполнен: textfile-метрики хост-обёртки infra/backup/tema-backup.sh.

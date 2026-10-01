@@ -69,9 +69,9 @@ export async function startWorker({
     const telegram =
       config.telegram === undefined ? undefined : createWorkerTelegram(config.telegram, logger);
     valkey =
-      config.messaging === undefined
-        ? undefined
-        : createValkey(config.messaging.valkeyUrl, { logger });
+      config.messaging?.valkeyUrl || config.marketplaceValkeyUrl
+        ? createValkey(config.messaging?.valkeyUrl ?? config.marketplaceValkeyUrl ?? '', { logger })
+        : undefined;
     await registerJobs(boss, { logger, db, config, telegram, valkey });
   } catch (err) {
     // Закрываем пулы, иначе открытые соединения удержат процесс.

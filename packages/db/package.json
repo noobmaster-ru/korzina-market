@@ -21,7 +21,8 @@
   },
   "dependencies": {
     "kysely": "catalog:",
-    "pg": "catalog:"
+    "pg": "catalog:",
+    "@tema/domain": "workspace:*"
   },
   "devDependencies": {
     "@tema/config": "workspace:*",

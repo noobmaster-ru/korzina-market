@@ -1,0 +1,23 @@
+[
+  {
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx",
+    "status": 498,
+    "title": "...",
+    "products": [],
+    "elapsed_ms": 3114
+  },
+  {
+    "url": "https://www.ozon.ru/product/plate-1599981568/",
+    "status": 403,
+    "title": "Похоже, нет соединения",
+    "products": [],
+    "elapsed_ms": 3136
+  },
+  {
+    "url": "https://market.yandex.ru/card/pizhama-mozuleva/4715107147",
+    "status": 403,
+    "title": "403",
+    "products": [],
+    "elapsed_ms": 3172
+  }
+]

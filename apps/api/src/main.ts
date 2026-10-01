@@ -1,4 +1,6 @@
-import { createDb } from '@tema/db';
+import { createDb, rankSimilar } from '@tema/db';
+import { RANKING_VERSION } from '@tema/domain';
+import { createSearchStore, RESOLVE_QUEUE, searchConfig } from '@tema/marketplaces/service';
 import { createImgproxySigner } from '@tema/storage';
 import { createTelegramAuth } from '@tema/telegram';
 import { createYooKassaClient, yookassaProvider } from '@tema/yookassa';
@@ -94,8 +96,31 @@ let app: App;
 try {
   await boss.start();
   const admin = createAdminDeps({ db, boss, logger });
+  const marketplaceConfig = searchConfig();
+  const marketplace = marketplaceConfig.enabled
+    ? createSearchStore({
+        rankingVersion: RANKING_VERSION,
+        redis: valkey,
+        config: marketplaceConfig,
+        enqueue: (job) => boss.send(RESOLVE_QUEUE, job),
+        catalogVersion: async () =>
+          (await db.selectFrom('app_settings').select('catalog_version').executeTakeFirstOrThrow())
+            .catalog_version,
+        rank: (product) =>
+          rankSimilar(
+            db,
+            `${product.title} ${product.category_hint ?? ''} ${Object.values(product.attributes).join(' ')}`,
+          ),
+        observe: (event) =>
+          logger.info(
+            { ...event, parser_version: '1', ranking_version: RANKING_VERSION },
+            'marketplace.search',
+          ),
+      })
+    : undefined;
   app = await buildApp({
     admin,
+    ...(marketplace ? { marketplace } : {}),
     db,
     valkey,
     ...(cacheValkey === null ? {} : { cacheValkey }),

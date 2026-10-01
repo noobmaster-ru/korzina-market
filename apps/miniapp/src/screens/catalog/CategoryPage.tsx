@@ -5,11 +5,11 @@ import { type CategoryContent, CategoryScreen } from '@tema/ui/screens';
 import { useBootstrap } from '../../api/bootstrap.ts';
 import { categoryQuery, useApi } from '../../api/catalog.ts';
 import { ApiError } from '../../api/client.ts';
+import { useCatalogSearch } from '../../catalog/catalog-search.tsx';
 import { categoryFromTree } from '../../catalog/categories.ts';
 import { CategoryIcon } from '../../catalog/category-icons.tsx';
 import { useProductCards } from '../../catalog/product-cards.tsx';
 import { skeletons } from '../../catalog/product-grid.tsx';
-import { useSearchField, useSearchResults } from '../../catalog/search.tsx';
 import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { BACK_LABEL, CATALOG_TEXTS, STATE_TEXTS } from '../../texts.ts';
@@ -42,15 +42,19 @@ export function CategoryPage() {
   // Миниатюры не загрузились — строки из дерева всё равно ведут в списки; 404 — категории нет.
   const notFound = category.error instanceof ApiError && category.error.status === 404;
   const data = category.data ?? (notFound ? undefined : tree);
-  const search = useSearchField(screen.search.q, (q) => {
-    void navigate({
-      to: '/$tab/c/$categoryId',
-      params: { tab, categoryId },
-      search: (prev) => ({ ...prev, q }),
-      replace: true,
-    });
-  });
-  const results = useSearchResults(screen.search.q, cards.card);
+  const { search, results } = useCatalogSearch(
+    screen.search.q,
+    screen.search.source_search,
+    (q, source_search) => {
+      void navigate({
+        to: '/$tab/c/$categoryId',
+        params: { tab, categoryId },
+        search: (prev) => ({ ...prev, q, source_search }),
+        replace: true,
+      });
+    },
+    cards.card,
+  );
 
   const open = (subId: string) =>
     void navigate({

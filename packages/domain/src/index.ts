@@ -48,6 +48,7 @@ export {
   type RenewalFailureInput,
   renewalFailure,
 } from './renewal.ts';
+export * from './similar.ts';
 export {
   addDays,
   type BillingProvider,

@@ -36,7 +36,8 @@
     "pg": "catalog:",
     "pg-boss": "catalog:",
     "pino": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@tema/marketplaces": "workspace:*"
   },
   "devDependencies": {
     "@tema/config": "workspace:*",

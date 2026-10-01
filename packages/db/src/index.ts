@@ -108,5 +108,6 @@ export { createMigrator, MigrationError, migrateToLatest, migrationProvider } fr
 export { migrations } from './migrations/index.ts';
 export { type CreatedAtProvider, markPaymentCreated } from './payments.ts';
 export { type CatalogSeedResult, seedCatalog } from './seeds/catalog.ts';
+export { type RankedProduct, rankSimilar } from './similar.ts';
 export type * from './types.ts';
 export { productIsVisible, supplierIsVisible } from './visibility.ts';

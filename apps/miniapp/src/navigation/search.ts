@@ -13,6 +13,7 @@ export interface SheetSearch {
 }
 
 export interface QuerySearch {
+  source_search?: string | undefined;
   /**
    * Поиск на месте: главная `/home?q=` [9319], каталог и категория — так же (§5.1, §19 п. 38).
    */
@@ -37,7 +38,7 @@ export interface SupplierFilterSearch {
   categories?: string | undefined;
 }
 
-export interface FavoritesSearch extends QuerySearch, SortSearch {
+export interface FavoritesSearch extends Omit<QuerySearch, 'source_search'>, SortSearch {
   /**
    * Таб «Избранного»: `?kind=suppliers` [9322], без параметра — «Товары» [9295, 9321]. Живёт
    * в адресе, как `?sort=`: «назад» со страницы поставщика возвращает тот же таб. `?q=` — «Найти
@@ -63,7 +64,14 @@ export function validateSheetSearch(search: Record<string, unknown>): SheetSearc
 }
 
 export function validateQuerySearch(search: Record<string, unknown>): QuerySearch {
-  return { q: toText(search.q) };
+  const id = toText(search.source_search);
+  const q = toText(search.q);
+  return {
+    q: q && !/https?:\/\//i.test(q) ? q.slice(0, 100) : undefined,
+    ...(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+      ? { source_search: id }
+      : {}),
+  };
 }
 
 export function validateSortSearch(search: Record<string, unknown>): SortSearch {
@@ -73,7 +81,7 @@ export function validateSortSearch(search: Record<string, unknown>): SortSearch 
 
 export function validateFavoritesSearch(search: Record<string, unknown>): FavoritesSearch {
   return {
-    ...validateQuerySearch(search),
+    q: toText(search.q),
     ...validateSortSearch(search),
     kind: toText(search.kind) === 'suppliers' ? 'suppliers' : undefined,
   };

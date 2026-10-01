@@ -2,9 +2,9 @@ import { useNavigate } from '@tanstack/react-router';
 import { CategoryTileSkeleton } from '@tema/ui';
 import { type CatalogContent, CatalogScreen } from '@tema/ui/screens';
 import { useBootstrap } from '../../api/bootstrap.ts';
+import { useCatalogSearch } from '../../catalog/catalog-search.tsx';
 import { useProductCards } from '../../catalog/product-cards.tsx';
 import { skeletons } from '../../catalog/product-grid.tsx';
-import { useSearchField, useSearchResults } from '../../catalog/search.tsx';
 import { useTiles } from '../../catalog/tiles.tsx';
 import { useScreen } from '../../shell/screen-context.tsx';
 
@@ -23,10 +23,18 @@ export function CatalogPage() {
   const cards = useProductCards(tab);
   const tiles = useTiles(tab, boot?.catalog.tiles ?? []);
 
-  const search = useSearchField(screen.search.q, (q) => {
-    void navigate({ to: '/catalog', search: (prev) => ({ ...prev, q }), replace: true });
-  });
-  const results = useSearchResults(screen.search.q, cards.card);
+  const { search, results } = useCatalogSearch(
+    screen.search.q,
+    screen.search.source_search,
+    (q, source_search) => {
+      void navigate({
+        to: '/catalog',
+        search: (prev) => ({ ...prev, q, source_search }),
+        replace: true,
+      });
+    },
+    cards.card,
+  );
 
   const content: CatalogContent =
     results ??

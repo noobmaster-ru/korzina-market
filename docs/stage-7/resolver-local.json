@@ -1,0 +1,526 @@
+[
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 113,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "201304460",
+      "canonical_url": "https://www.wildberries.ru/catalog/201304460/detail.aspx",
+      "key": "wildberries:201304460:",
+      "title": "Протеин растительный с высоким содержанием белка и витаминов",
+      "category_hint": "Коктейли злаковые",
+      "attributes": {
+        "Высота упаковки": "5 см",
+        "Длина упаковки": "20 см",
+        "Вес с упаковкой (кг)": "0.355 кг",
+        "Ширина упаковки": "10 см",
+        "Состав": "мука абрикосовых косточек; соевые бобы; чечевица; шорт конопляный; дигидрокверцетин; Лиственничный арабиногалактан",
+        "Вкус": "злаки",
+        "Добавки": "аминокислоты; витамины; пребиотики",
+        "Срок годности": "12 мес",
+        "Страна производства": "Россия",
+        "Вес товара без упаковки (г)": "350 г",
+        "Особенности продукта/напитка": "без сахара; веганский; диетический",
+        "Пищевая ценность жиры": "0.5 г/100г",
+        "Пищевая ценность углеводы": "26 г/100г",
+        "Пищевая ценность белки": "27 г/100г",
+        "Энергетическая ценность калории (на 100 гр.)": "310 ккал",
+        "Количество предметов в упаковке": "1 шт.",
+        "Максимальная температура хранения": "+25 °C",
+        "Минимальная температура хранения": "+5",
+        "Комплектация": "протеиновый концентрат 1 упаковка"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:18.801Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/179114961/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 105,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "179114961",
+      "canonical_url": "https://www.wildberries.ru/catalog/179114961/detail.aspx",
+      "key": "wildberries:179114961:",
+      "title": "Кроссовки белые 550",
+      "category_hint": "Кроссовки",
+      "attributes": {
+        "Цвет": "белый; красный; черный",
+        "Пол": "Мужской",
+        "Состав": "искусственные материалы",
+        "Сезон": "Круглогодичный",
+        "Материал стельки": "текстиль",
+        "Материал подкладки обуви": "искусственный материал",
+        "Материал подошвы обуви": "резина",
+        "Полнота обуви (EUR)": "F (6)",
+        "Тип пронации": "нейтральная",
+        "Оптимальная скорость спортсмена": "15 мин/км",
+        "Оптимальный вес спортсмена": "100 кг",
+        "Тип покрытия": "асфальт; зал; универсальный",
+        "Перепад с пятки на носок": "1",
+        "Высота подошвы": "3 см",
+        "Вид застежки": "шнурки",
+        "Комплектация": "1 пара",
+        "Страна производства": "Россия"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:18.907Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/95056260/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 86,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "95056260",
+      "canonical_url": "https://www.wildberries.ru/catalog/95056260/detail.aspx",
+      "key": "wildberries:95056260:",
+      "title": "Краска для обуви белая водостойкая для кожи подошвы",
+      "category_hint": "Краски для обуви",
+      "attributes": {
+        "Цвет": "белый",
+        "Действие косметики для обуви": "восстановление; защита; окрашивание",
+        "Назначение косметики для обуви/одежды": "гладкая кожа; Для белой обуви и подошвы; экокожа",
+        "Вес товара с упаковкой (г)": "200 г",
+        "Страна производства": "Россия"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:18.993Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696396/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 73,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "28696396",
+      "canonical_url": "https://www.wildberries.ru/catalog/28696396/detail.aspx",
+      "key": "wildberries:28696396:",
+      "title": "Рубашка куртка оверсайз джинсовая с карманами",
+      "category_hint": "Рубашки",
+      "attributes": {
+        "Материал верха": "хлопок",
+        "Состав": "хлопок 100%",
+        "Цвет": "черный",
+        "Пол": "Женский",
+        "Размер на модели": "xs",
+        "Рост модели на фото": "172 см",
+        "Параметры модели на фото (ОГ-ОТ-ОБ)": "90-66-92",
+        "Покрой": "оверсайз",
+        "Вид застежки": "кнопки",
+        "Тип карманов": "прорезные",
+        "Фактура материала": "деним",
+        "Особенности модели": "свободный крой",
+        "Декоративные элементы": "карманы",
+        "Уход за вещами": "не сушить в стиральной машине; СТИРКА ПРИ ТЕМПЕРАТУРЕ 30-40 С",
+        "Комплектация": "рубашка- 1 ш.",
+        "Страна производства": "Турция"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.066Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696395/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 38,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "28696395",
+      "canonical_url": "https://www.wildberries.ru/catalog/28696395/detail.aspx",
+      "key": "wildberries:28696395:",
+      "title": "Рубашка куртка оверсайз джинсовая с карманами",
+      "category_hint": "Рубашки",
+      "attributes": {
+        "Материал верха": "хлопок",
+        "Состав": "хлопок 100%",
+        "Цвет": "синий",
+        "Пол": "Женский",
+        "Размер на модели": "xs",
+        "Рост модели на фото": "172 см",
+        "Параметры модели на фото (ОГ-ОТ-ОБ)": "90-66-92",
+        "Покрой": "оверсайз",
+        "Вид застежки": "кнопки",
+        "Тип карманов": "прорезные",
+        "Фактура материала": "деним",
+        "Особенности модели": "свободный крой",
+        "Декоративные элементы": "карманы",
+        "Уход за вещами": "не сушить в стиральной машине; СТИРКА ПРИ ТЕМПЕРАТУРЕ 30-40 С",
+        "Комплектация": "рубашка- 1 ш.",
+        "Страна производства": "Турция"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.105Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/25689928/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 30,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "25689928",
+      "canonical_url": "https://www.wildberries.ru/catalog/25689928/detail.aspx",
+      "key": "wildberries:25689928:",
+      "title": "Рубашка оверсайз джинсовая",
+      "category_hint": "Рубашки",
+      "attributes": {
+        "Материал верха": "хлопок",
+        "Состав": "хлопок 100%",
+        "Цвет": "голубой; светло-голубой; небесный",
+        "Пол": "Женский",
+        "Размер на модели": "xs",
+        "Рост модели на фото": "172 см",
+        "Параметры модели на фото (ОГ-ОТ-ОБ)": "90-66-92",
+        "Покрой": "оверсайз",
+        "Вид застежки": "кнопки",
+        "Тип карманов": "Накладные карманы",
+        "Фактура материала": "джинсовая",
+        "Декоративные элементы": "джинсовая куртка рубашка женская",
+        "Уход за вещами": "не сушить в стиральной машине; СТИРКА ПРИ ТЕМПЕРАТУРЕ 30-40 С",
+        "Комплектация": "рубашка джинсовая - 1 шт",
+        "Страна производства": "Турция"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.135Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/176572788/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 31,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "176572788",
+      "canonical_url": "https://www.wildberries.ru/catalog/176572788/detail.aspx",
+      "key": "wildberries:176572788:",
+      "title": "Кроссовки с мехом зимние",
+      "category_hint": "Кроссовки",
+      "attributes": {
+        "Цвет": "темно-серый",
+        "Состав": "эконубук",
+        "Пол": "Мужской",
+        "Сезон": "зима",
+        "Материал стельки": "искусственный мех",
+        "Материал подкладки обуви": "искусственный мех",
+        "Материал подошвы обуви": "двухслойная DMX-RIDE",
+        "Полнота обуви (EUR)": "F (6)",
+        "Тип пронации": "нейтральная",
+        "Тип покрытия": "асфальт; лед; пересеченная местность",
+        "Высота подошвы": "1 см",
+        "Вид застежки": "шнуровка",
+        "Комплектация": "кроссовки 1 пара",
+        "Вес (г)": "852 г"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.166Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/219933023/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 84,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "219933023",
+      "canonical_url": "https://www.wildberries.ru/catalog/219933023/detail.aspx",
+      "key": "wildberries:219933023:",
+      "title": "Озонатор бытовой для дома и холодильника",
+      "category_hint": "Очистители воздуха",
+      "attributes": {
+        "Вес с упаковкой (кг)": "0.39 кг",
+        "Ширина упаковки": "11 см",
+        "Высота упаковки": "8 см",
+        "Длина упаковки": "17 см",
+        "Рекомендуемая площадь помещения (кв.м)": "15 кв. м",
+        "Тип установки": "универсальный",
+        "Режимы работы очистителя воздуха": "автоматический режим; персональный режим; ночной режим",
+        "Мощность устройства (Вт)": "1 Вт",
+        "Количество режимов работы": "8 режимов",
+        "Высота предмета": "11 см",
+        "Ширина предмета": "7 см",
+        "Глубина предмета": "7 см",
+        "Вес без упаковки (кг)": "0.15 кг",
+        "Питание": "USB; USB DC 5V",
+        "Форма корпуса": "бочкообразная",
+        "Материал корпуса": "пластик",
+        "Модель": "озонатор-ионизатор воздуха",
+        "Цвет": "белый",
+        "Комплектация": "USB кабель для подключения; озонатор",
+        "Страна производства": "Китай"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.250Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/173121919/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 25,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "173121919",
+      "canonical_url": "https://www.wildberries.ru/catalog/173121919/detail.aspx",
+      "key": "wildberries:173121919:",
+      "title": "Коктейль овсяный для похудения без сахара напиток детокс",
+      "category_hint": "Коктейли злаковые",
+      "attributes": {
+        "Высота упаковки": "5 см",
+        "Длина упаковки": "20 см",
+        "Вес с упаковкой (кг)": "0.37 кг",
+        "Ширина упаковки": "10 см",
+        "Состав": "пшеничные отруби; стевия; зерно овса цельное; шпинат; амарант; Арабиногалактан; дигидрокверцетин",
+        "Вкус": "шпинат; овсяный",
+        "Добавки": "овес; шпинат",
+        "Срок годности": "1 год",
+        "Страна производства": "Россия",
+        "Вес товара без упаковки (г)": "270 г",
+        "Особенности продукта/напитка": "без ГМО; диетический; вегетарианский",
+        "Пищевая ценность жиры": "6 г/100г",
+        "Пищевая ценность углеводы": "61 г/100г",
+        "Пищевая ценность белки": "12 г/100г",
+        "Энергетическая ценность калории (на 100 гр.)": "360 ккал",
+        "Количество предметов в упаковке": "1",
+        "Максимальная температура хранения": "+25 °C",
+        "Минимальная температура хранения": "+5 °C",
+        "Комплектация": "полезный завтрак; Правильное и здоровое питание; вкусный завтрак; Коктейль для похудения"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.275Z"
+    }
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/199298871/detail.aspx",
+    "case": "public",
+    "elapsed_ms": 39,
+    "product": {
+      "marketplace": "wildberries",
+      "product_id": "199298871",
+      "canonical_url": "https://www.wildberries.ru/catalog/199298871/detail.aspx",
+      "key": "wildberries:199298871:",
+      "title": "Овсяный смарт коктейль для похудения без сахара",
+      "category_hint": "Коктейли злаковые",
+      "attributes": {
+        "Вес с упаковкой (кг)": "0.8 кг",
+        "Ширина упаковки": "16 см",
+        "Высота упаковки": "5 см",
+        "Длина упаковки": "22 см",
+        "Состав": "дигидрокверцетин, стевия, пшеничные отруби, арабиногалактан, амарант, зерно овса цельное",
+        "Вкус": "овес",
+        "Срок годности": "1 год",
+        "Страна производства": "Россия",
+        "Вес товара без упаковки (г)": "270 г",
+        "Особенности продукта/напитка": "без ГМО; без сахара; диетический",
+        "Пищевая ценность жиры": "6 г/100г",
+        "Пищевая ценность углеводы": "63 г/100г",
+        "Пищевая ценность белки": "12 г/100г",
+        "Энергетическая ценность калории (на 100 гр.)": "360 ккал",
+        "Количество предметов в упаковке": "1 шт.",
+        "Максимальная температура хранения": "+25 °C",
+        "Минимальная температура хранения": "+2 °C",
+        "Комплектация": "овсяный коктейль; Коктейль для похудения; Питательный коктейль"
+      },
+      "extraction_method": "wb-cdn",
+      "parser_version": "1",
+      "fetched_at": "2026-10-01T18:34:19.314Z"
+    }
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/plate-1599981568/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 176
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-2902103494/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 110
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-ozon-merch-292114072/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 131
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-kanka-1671827897/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 123
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-anime-aniclot-1253931410/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 178
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-twilight-hammer-3967910506/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 178
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/krem-dlya-obuvi-bezhevyy-dlya-gladkoy-kozhi-uhod-za-kozhanoy-obuvyu-vosstanovlenie-i-zashchita-75-ml-234191913/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 154
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-na-plecho-muzhskaya-kross-bodi-barsetka-na-molnii-bananka-plechevaya-krossbodi-tkanevaya-1461731660/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 133
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/meshok-dlya-smennoy-obuvi-i-sportivnoy-formy-chernyy-s-karmanom-2561230137/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 133
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-zhenskaya-cherez-plecho-kross-bodi-srednyaya-iz-eko-kozhi-loveracchi-1793080486/",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 121
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/smartfon-honor-600-lite-8256-gb-zolotoy/5721138293",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 173
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/sumka-shopper-tout-na-molnii-sumka-shoper-na-zamke-sumka-cherez-plecho-na-molnii-sumka-zhenskaya-na-zamke-sumka-seraya/103741720860",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 102
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/pizhama-mozuleva/4715107147",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 92
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/microsoft-windows-11-pro-professional--elektronnyy-klyuch-aktivatsii--bessrochnaya-litsenziya--garantiya/4339578391",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 136
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/zhilet-kostyumnyy-zhilet-uteplennyy-zhenskiy-s-kapyushonom/226316657893974016",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 96
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/komod-leset-links-s-polkoy-4-yashchika-uzory/6265559148",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 89
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/supervpityvayushchiy-i-bystrosokhnushchiy-kovrik-dlya-vannoy-komnaty-s-rezinovym-neskolzyashchim-dnom-legko-chistyashchiysya-prostoy-kovrik-dlya-kukhonnoy-dveri-pryamougolnyy-svetlo-seryy-60-kh-90-sm/5709578393",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 98
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/leginsy-zhenskiye-minimi-termo-soft-260-teplyye-besshovnyye-s-shirokim-poyasom-tsvet-temno-seryy-razmer-6xxl/103508126210",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 107
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rubashka/6164047332",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 100
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rulonnyye-shtory-na-prisoskakh--solntsezashchitnyye-zhalyuzi-razmery-68-kh-125-sm/103000619683",
+    "case": "public",
+    "code": "source_unavailable",
+    "elapsed_ms": 107
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/1599981568/",
+    "case": "numeric",
+    "code": "source_unavailable",
+    "elapsed_ms": 144
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/t/invalid-stage7",
+    "case": "short-negative",
+    "code": "source_unavailable",
+    "elapsed_ms": 37
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/999999999999999999/",
+    "case": "unknown-id",
+    "code": "source_unavailable",
+    "elapsed_ms": 187
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/cc/invalid-stage7",
+    "case": "short-negative",
+    "code": "source_unavailable",
+    "elapsed_ms": 206
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/product--unknown/999999999999999999",
+    "case": "unknown-id",
+    "code": "source_unavailable",
+    "elapsed_ms": 1112
+  }
+]
