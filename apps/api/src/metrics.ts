@@ -4,7 +4,7 @@ import type { RouteModule } from './app.ts';
 // Метрики API для Prometheus (§13.4): `GET /metrics` на порту API. Caddy проксирует наружу только
 // /api и /pay (infra/caddy/Caddyfile.prod), поэтому /metrics видит лишь Prometheus во внутренней
 // сети (infra/monitoring, задание api). Пока здесь RUM (§5.3); 5xx, p95 и отставание pg-boss
-// (§13.4) — вместе с алертами (этап 7.3). Клиент — @prometheus-io/client (бывший prom-client,
+// (§13.4) — вместе с алертами (этап 8.3). Клиент — @prometheus-io/client (бывший prom-client,
 // тот помечен устаревшим). Реестр — свой у каждого приложения, не глобальный реестр клиента:
 // тесты собирают по приложению на файл.
 
