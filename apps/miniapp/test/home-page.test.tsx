@@ -78,11 +78,15 @@ const FAQ_BLOCK = `${HOME_TEXTS.faq.badge}${HOME_TEXTS.faq.title}`;
 describe('главная: режимы по доступу', () => {
   it('есть доступ — «ВАЖНО!» и блоки: ТОП товары, плитки, три поставщика недели, FAQ', async () => {
     const app = await renderApp('/home', { boot: boot({ access: 'trial' }), api: catalogApi });
-    await vi.waitFor(() => expect(app.text()).toContain(TOP[2]?.name));
+    await vi.waitFor(() => {
+      expect(app.text()).toContain(TOP[2]?.name);
+      expect(app.text()).toContain(HOT[0]?.title);
+    });
     expect(app.text()).toContain(HOME_TEXTS.info.title);
     expect(app.text()).not.toContain(HOME_TEXTS.subscribe.title);
     // Порядок (решение заказчика 30.09.2026): ТОП товары → плитки → ТОП поставщики → FAQ.
-    await vi.waitFor(() => expect(heading(app, FAQ_BLOCK)).not.toBeNull());
+    // Заголовок FAQ появляется раньше содержимого: FaqList загружается через React.lazy.
+    await vi.waitFor(() => expect(app.text()).toContain(FAQ.items[0]?.question));
     const order = [
       heading(app, TOP_PRODUCTS),
       [...(app.pane('home')?.querySelectorAll('button') ?? [])].find(
@@ -97,8 +101,6 @@ describe('главная: режимы по доступу', () => {
       if (!prev || !next) throw new Error(`нет блока ${k}`);
       expect(prev.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(app.text()).toContain(HOT[0]?.title);
-    expect(app.text()).toContain(FAQ.items[0]?.question);
     // Строки поставщиков — с доступом, заголовок не приглушён.
     expect(heading(app, TOP_SUPPLIERS)?.innerHTML).not.toContain('text-home-section-muted');
   });
@@ -114,7 +116,7 @@ describe('главная: режимы по доступу', () => {
     expect(app.text()).not.toContain(TOP[0]?.name);
     // Список «ТОП поставщиков» без доступа не запрашивается: 402 ответил бы сервер.
     expect(app.requests.map(({ path }) => path)).not.toContain('/api/v1/suppliers/top');
-    await vi.waitFor(() => expect(heading(app, FAQ_BLOCK)).not.toBeNull());
+    await vi.waitFor(() => expect(app.text()).toContain(FAQ.items[0]?.question));
   });
 
   it('шевроны: «ТОП товары» — «Горячие предложения», «ТОП поставщики» — «Поставщики»', async () => {
