@@ -16,6 +16,7 @@ const CLS_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1];
 
 export interface AppMetrics {
   readonly registry: Registry;
+  readonly marketplaceSeconds: Histogram<'operation' | 'status'>;
   /** FCP, LCP, INP и TTFB с устройств, секунды: метрика (`lcp`…) и клиент Telegram. */
   readonly rumSeconds: Histogram<'metric' | 'platform'>;
   /** CLS с устройств по клиенту Telegram. */
@@ -26,6 +27,13 @@ export function createMetrics(): AppMetrics {
   const registry = new Registry();
   return {
     registry,
+    marketplaceSeconds: new Histogram({
+      name: 'tema_marketplace_api_seconds',
+      help: 'Время API поиска по ссылке, секунды',
+      labelNames: ['operation', 'status'],
+      buckets: TIME_BUCKETS,
+      registers: [registry],
+    }),
     rumSeconds: new Histogram({
       name: 'tema_rum_seconds',
       help: 'Web vitals Mini App с устройств (FCP, LCP, INP, TTFB), секунды',

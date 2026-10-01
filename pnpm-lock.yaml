@@ -352,6 +352,9 @@ importers:
       '@tema/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@tema/marketplaces':
+        specifier: workspace:*
+        version: link:../../packages/marketplaces
       '@tema/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -570,6 +573,9 @@ importers:
       '@tema/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@tema/marketplaces':
+        specifier: workspace:*
+        version: link:../../packages/marketplaces
       '@tema/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -655,6 +661,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@tema/domain':
+        specifier: workspace:*
+        version: link:../domain
       kysely:
         specifier: 'catalog:'
         version: 0.29.6
@@ -685,6 +694,25 @@ importers:
         version: 5.0.2(@opentelemetry/api@1.9.1)(@types/node@24.19.0)(happy-dom@20.14.5)(vite@8.3.1(@types/node@24.19.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/domain:
+    devDependencies:
+      '@tema/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.2(@opentelemetry/api@1.9.1)(@types/node@24.19.0)(happy-dom@20.14.5)(vite@8.3.1(@types/node@24.19.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/marketplaces:
+    dependencies:
+      iovalkey:
+        specifier: ^0.4.0
+        version: 0.4.0(supports-color@7.2.0)
     devDependencies:
       '@tema/config':
         specifier: workspace:*

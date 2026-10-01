@@ -1,0 +1,481 @@
+[
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.030427",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/757029816/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.030428",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/308060716/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.039855",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/179114961/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.039839",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/95056260/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.034581",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696396/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.054275",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696395/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.035211",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/25689928/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.045400",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/176572788/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.022215",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/219933023/detail.aspx",
+    "case": "public",
+    "http": "498 1132 0.044195",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/plate-1599981568/",
+    "case": "public",
+    "http": "307 164 0.118574",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-2902103494/",
+    "case": "public",
+    "http": "307 164 0.066400",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-ozon-merch-292114072/",
+    "case": "public",
+    "http": "307 164 0.057556",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-kanka-1671827897/",
+    "case": "public",
+    "http": "307 164 0.057584",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-anime-aniclot-1253931410/",
+    "case": "public",
+    "http": "307 164 0.048837",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-twilight-hammer-3967910506/",
+    "case": "public",
+    "http": "307 164 0.054223",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/krem-dlya-obuvi-bezhevyy-dlya-gladkoy-kozhi-uhod-za-kozhanoy-obuvyu-vosstanovlenie-i-zashchita-75-ml-234191913/",
+    "case": "public",
+    "http": "307 164 0.165425",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-na-plecho-muzhskaya-kross-bodi-barsetka-na-molnii-bananka-plechevaya-krossbodi-tkanevaya-1461731660/",
+    "case": "public",
+    "http": "307 164 0.068484",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/meshok-dlya-smennoy-obuvi-i-sportivnoy-formy-chernyy-s-karmanom-2561230137/",
+    "case": "public",
+    "http": "307 164 0.074048",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-zhenskaya-cherez-plecho-kross-bodi-srednyaya-iz-eko-kozhi-loveracchi-1793080486/",
+    "case": "public",
+    "http": "307 164 0.079056",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/smartfon-honor-600-lite-8256-gb-zolotoy/5721138293",
+    "case": "public",
+    "http": "200 2058286 1.352507",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 2,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/sumka-shopper-tout-na-molnii-sumka-shoper-na-zamke-sumka-cherez-plecho-na-molnii-sumka-zhenskaya-na-zamke-sumka-seraya/103741720860",
+    "case": "public",
+    "http": "200 2595660 1.620558",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Без бренда",
+        "name": "Сумка шоппер",
+        "sku": "4414247766",
+        "url": "https://market.yandex.ru/card/sumka-shopper-tout-na-molnii-sumka-shoper-na-zamke-sumka-cherez-plecho-na-molnii-sumka-zhenskaya-na-zamke-sumka-seraya/103741720860"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/pizhama-mozuleva/4715107147",
+    "case": "public",
+    "http": "200 2227635 1.098033",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Без бренда",
+        "name": "Пижама",
+        "sku": "4715107147",
+        "url": "https://market.yandex.ru/card/pizhama-mozuleva/4715107147"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/microsoft-windows-11-pro-professional--elektronnyy-klyuch-aktivatsii--bessrochnaya-litsenziya--garantiya/4339578391",
+    "case": "public",
+    "http": "200 2441983 2.104326",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Microsoft",
+        "name": "Microsoft Windows 11 Pro (Professional) / электронный ключ активации / бессрочная лицензия/онлайн активация",
+        "sku": "102854443700",
+        "url": "https://market.yandex.ru/card/microsoft-windows-11-pro-professional--elektronnyy-klyuch-aktivatsii--bessrochnaya-litsenziya--garantiya/4339578391"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/zhilet-kostyumnyy-zhilet-uteplennyy-zhenskiy-s-kapyushonom/226316657893974016",
+    "case": "public",
+    "http": "200 2251603 1.174211",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Без бренда",
+        "name": "Жилет",
+        "sku": "226316657893974016",
+        "url": "https://market.yandex.ru/card/zhilet-kostyumnyy-zhilet-uteplennyy-zhenskiy-s-kapyushonom/226316657893974016"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/komod-leset-links-s-polkoy-4-yashchika-uzory/6265559148",
+    "case": "public",
+    "http": "200 2332176 1.336650",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Leset",
+        "name": "Комод Leset Линкс с полкой 4 ящика, узоры",
+        "sku": "6265559148",
+        "url": "https://market.yandex.ru/card/komod-leset-links-s-polkoy-4-yashchika-uzory/6265559148"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/supervpityvayushchiy-i-bystrosokhnushchiy-kovrik-dlya-vannoy-komnaty-s-rezinovym-neskolzyashchim-dnom-legko-chistyashchiysya-prostoy-kovrik-dlya-kukhonnoy-dveri-pryamougolnyy-svetlo-seryy-60-kh-90-sm/5709578393",
+    "case": "public",
+    "http": "200 2206895 1.643225",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Без бренда",
+        "name": "Супервпитывающий и быстросохнущий коврик для ванной комнаты с резиновым нескользящим дном, легко чистящийся, простой коврик для кухонной двери (прямоугольный светло-серый, 60 х 90 см)",
+        "sku": "5709578393",
+        "url": "https://market.yandex.ru/card/supervpityvayushchiy-i-bystrosokhnushchiy-kovrik-dlya-vannoy-komnaty-s-rezinovym-neskolzyashchim-dnom-legko-chistyashchiysya-prostoy-kovrik-dlya-kukhonnoy-dveri-pryamougolnyy-svetlo-seryy-60-kh-90-sm/5709578393"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/leginsy-zhenskiye-minimi-termo-soft-260-teplyye-besshovnyye-s-shirokim-poyasom-tsvet-temno-seryy-razmer-6xxl/103508126210",
+    "case": "public",
+    "http": "200 2416030 1.108027",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "MiNiMi",
+        "name": "Легинсы-колготки PANTACOLLANT TERMO SOFT 260",
+        "sku": "102432079862",
+        "url": "https://market.yandex.ru/card/leginsy-zhenskiye-minimi-termo-soft-260-teplyye-besshovnyye-s-shirokim-poyasom-tsvet-temno-seryy-razmer-6xxl/103508126210"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rubashka/6164047332",
+    "case": "public",
+    "http": "200 2406144 2.322620",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "ROMIKY",
+        "name": "Рубашка",
+        "sku": "6164047332",
+        "url": "https://market.yandex.ru/card/rubashka/6164047332"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rulonnyye-shtory-na-prisoskakh--solntsezashchitnyye-zhalyuzi-razmery-68-kh-125-sm/103000619683",
+    "case": "public",
+    "http": "200 2414563 1.411364",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "products": [
+      {
+        "@type": "Product",
+        "brand": "Не определен",
+        "name": "Рулонные шторы на присосках / Солнцезащитные жалюзи/ размеры 68 х 125 см",
+        "sku": "4540034586",
+        "url": "https://market.yandex.ru/card/rulonnyye-shtory-na-prisoskakh--solntsezashchitnyye-zhalyuzi-razmery-68-kh-125-sm/103000619683"
+      }
+    ],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx?targetUrl=GP&utm_source=share",
+    "case": "parameters",
+    "http": "498 1132 0.041690",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/999999999999999999/detail.aspx",
+    "case": "unknown-id",
+    "http": "498 1132 0.037720",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/1599981568/",
+    "case": "numeric",
+    "http": "307 164 0.066396",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/t/invalid-stage7",
+    "case": "short-negative",
+    "http": "403 11074 0.047360",
+    "curl_exit": 0,
+    "title": "Antibot Captcha",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/999999999999999999/",
+    "case": "unknown-id",
+    "http": "307 164 0.064074",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "products": [],
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/cc/invalid-stage7",
+    "case": "short-negative",
+    "http": "200 2036672 0.965092",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 1,
+    "products": [],
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/product--unknown/999999999999999999",
+    "case": "unknown-id",
+    "http": "200 14270 0.069449",
+    "curl_exit": 0,
+    "title": "Вы не робот?",
+    "json_ld": 0,
+    "products": [],
+    "blocked": true
+  }
+]

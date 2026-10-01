@@ -12,6 +12,8 @@ import { EmptyState } from '../../misc/EmptyState.tsx';
  */
 export interface SearchContent {
   mode: 'search';
+  /** Дополнительный режим этапа 7 (§6.5), сетка и состояния остаются у приложения. */
+  content?: ReactNode;
   /** Карточки `ProductCard` (при загрузке — `ProductCardSkeleton`). */
   results: ReactNode;
   /** Под сеткой: подгрузка следующей страницы (датчик прокрутки, скелетоны). */
@@ -47,6 +49,7 @@ export function hasStateText(stateText: ReactNode): boolean {
 /** Сетка `ProductGrid` и подвал — или строка `EmptyState`, если задан `stateText`. */
 export function ProductResults({
   children,
+  content,
   footer,
   stateText,
   busy,
@@ -54,6 +57,7 @@ export function ProductResults({
   className,
   stateClassName,
 }: ProductResultsProps) {
+  if (content !== undefined) return <>{content}</>;
   if (hasStateText(stateText)) {
     return <EmptyState className={cx('px-10', stateClassName)}>{stateText}</EmptyState>;
   }

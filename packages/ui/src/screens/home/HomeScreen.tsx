@@ -126,6 +126,7 @@ export function HomeScreen({ header, content, ...props }: HomeScreenProps) {
         // 98 под хедером.
         <ProductResults
           gutter={12}
+          content={content.content}
           footer={content.footer}
           stateText={content.stateText}
           busy={content.busy}

@@ -1,3 +1,4 @@
+import { type SearchConfig, searchConfig } from '@tema/marketplaces/service';
 import { type ExternalId, toExternalId } from '@tema/platform';
 import type { ImgproxyConfig, S3Config } from '@tema/storage';
 import { parseApiRoots } from '@tema/telegram';
@@ -182,6 +183,8 @@ export interface TelegramConfig {
 }
 
 export interface WorkerConfig {
+  marketplace?: SearchConfig;
+  marketplaceValkeyUrl?: string;
   databaseUrl: string;
   logLevel: LogLevel;
   /** Куда писать пульс healthcheck (см. health-file.ts); `undefined` — не писать. */
@@ -309,7 +312,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     // Текст ошибки — без значений (ключ магазина).
     throw new Error(`Некорректное окружение apps/worker:\n${(error as Error).message}`);
   }
+  const marketplace = searchConfig(env);
+  if (marketplace.enabled && !data.VALKEY_URL)
+    throw new Error('Для MARKETPLACE_SEARCH_ENABLED требуется VALKEY_URL');
   return {
+    ...(marketplace.enabled ? { marketplace } : {}),
+    ...(marketplace.enabled && data.VALKEY_URL ? { marketplaceValkeyUrl: data.VALKEY_URL } : {}),
     databaseUrl: data.DATABASE_URL,
     logLevel: data.LOG_LEVEL,
     healthFile: data.HEALTH_FILE,

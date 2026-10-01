@@ -1,0 +1,16 @@
+{
+  "measured_at": "2026-10-01T18:44:24.475592+00:00",
+  "url": "https://www.ozon.ru/api/composer-api.bx/page/json/v2?url=/product/plate-1599981568/",
+  "rows": [
+    {
+      "environment": "local",
+      "http_redirects_seconds": "307 3 0.549520",
+      "curl_exit": 47
+    },
+    {
+      "environment": "vps-ru",
+      "http_redirects_seconds": "307 3 0.319896",
+      "curl_exit": 47
+    }
+  ]
+}

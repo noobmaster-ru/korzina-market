@@ -28,7 +28,8 @@
     "pino": "catalog:",
     "sharp": "^0.35.4",
     "thumbhash": "^0.1.1",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@tema/marketplaces": "workspace:*"
   },
   "devDependencies": {
     "@tema/config": "workspace:*",

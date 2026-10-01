@@ -16,6 +16,7 @@ import {
   tmaAuthorization,
   topSuppliersResponseSchema,
 } from '@tema/contracts';
+import type { SearchStore } from '@tema/marketplaces/service';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registeredRoutes } from '../src/app.ts';
 import {
@@ -102,7 +103,37 @@ function expectNoSupplierData(body: unknown, where: string) {
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext();
+  ctx = await createTestContext({
+    deps: {
+      marketplace: {
+        start: async () => ({ id: '10000000-0000-4000-8000-000000000007', status: 'ready' }),
+        read: async (owner) => ({
+          owner,
+          key: 'fixture',
+          deadline: Date.now() + 20000,
+          status: 'ready',
+          version: 1,
+          source: {
+            marketplace: 'yandex-market',
+            product_id: '4715107147',
+            canonical_url: 'https://market.yandex.ru/card/pizhama-mozuleva/4715107147',
+            key: 'fixture',
+            title: 'Платье',
+            attributes: {},
+            extraction_method: 'json-ld',
+            parser_version: '1',
+            fetched_at: new Date().toISOString(),
+          },
+          ranked: [
+            { id: ids.product as string, score: 10 },
+            { id: ids.draft as string, score: 9 },
+          ].filter((row) => row.id),
+        }),
+        run: async () => {},
+        refresh: async (session) => session,
+      } satisfies SearchStore,
+    },
+  });
   await relaxRateLimits(ctx.db);
   const db = ctx.db;
   // Флаги оплаты по умолчанию выключены (§20): шторке оплаты нужны включённые способы.
@@ -164,6 +195,14 @@ beforeAll(async () => {
     expect(productPageSchema.parse(body).items.map((item) => item.id)).toContain(product);
 
   probes = {
+    linkSearchStart: { body: { url: 'https://market.yandex.ru/card/pizhama-mozuleva/4715107147' } },
+    linkSearchResult: {
+      params: { search_id: '10000000-0000-4000-8000-000000000007' },
+      withoutAccess: (body) =>
+        expect((body as { items: { id: string }[] }).items.map((item) => item.id)).toContain(
+          product,
+        ),
+    },
     health: {},
     bootstrap: {
       withoutAccess: (body) => {

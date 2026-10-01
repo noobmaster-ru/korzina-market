@@ -1,0 +1,372 @@
+[
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.031038",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/757029816/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.031653",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/308060716/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.021281",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/179114961/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.024998",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/95056260/detail.aspx",
+    "case": "public",
+    "http": "000 0 8.002102",
+    "curl_exit": 28,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696396/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.034835",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/28696395/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.029636",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/25689928/detail.aspx",
+    "case": "public",
+    "http": "000 0 8.002378",
+    "curl_exit": 28,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/176572788/detail.aspx",
+    "case": "public",
+    "http": "000 0 8.002731",
+    "curl_exit": 28,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/219933023/detail.aspx",
+    "case": "public",
+    "http": "498 1146 0.025663",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/plate-1599981568/",
+    "case": "public",
+    "http": "307 164 0.023966",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-2902103494/",
+    "case": "public",
+    "http": "307 164 0.077051",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-ozon-merch-292114072/",
+    "case": "public",
+    "http": "307 164 0.638774",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-kanka-1671827897/",
+    "case": "public",
+    "http": "307 164 0.023831",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-anime-aniclot-1253931410/",
+    "case": "public",
+    "http": "307 164 0.026937",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/hudi-twilight-hammer-3967910506/",
+    "case": "public",
+    "http": "307 164 0.040379",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/krem-dlya-obuvi-bezhevyy-dlya-gladkoy-kozhi-uhod-za-kozhanoy-obuvyu-vosstanovlenie-i-zashchita-75-ml-234191913/",
+    "case": "public",
+    "http": "307 164 0.024660",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-na-plecho-muzhskaya-kross-bodi-barsetka-na-molnii-bananka-plechevaya-krossbodi-tkanevaya-1461731660/",
+    "case": "public",
+    "http": "307 164 0.033515",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/meshok-dlya-smennoy-obuvi-i-sportivnoy-formy-chernyy-s-karmanom-2561230137/",
+    "case": "public",
+    "http": "307 164 0.260346",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/sumka-zhenskaya-cherez-plecho-kross-bodi-srednyaya-iz-eko-kozhi-loveracchi-1793080486/",
+    "case": "public",
+    "http": "000 0 8.002108",
+    "curl_exit": 28,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/smartfon-honor-600-lite-8256-gb-zolotoy/5721138293",
+    "case": "public",
+    "http": "200 2072003 0.922954",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 2,
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/sumka-shopper-tout-na-molnii-sumka-shoper-na-zamke-sumka-cherez-plecho-na-molnii-sumka-zhenskaya-na-zamke-sumka-seraya/103741720860",
+    "case": "public",
+    "http": "200 2097152 0.895904",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/pizhama-mozuleva/4715107147",
+    "case": "public",
+    "http": "200 14290 0.098511",
+    "curl_exit": 0,
+    "title": "Вы не робот?",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/microsoft-windows-11-pro-professional--elektronnyy-klyuch-aktivatsii--bessrochnaya-litsenziya--garantiya/4339578391",
+    "case": "public",
+    "http": "200 14538 0.082441",
+    "curl_exit": 0,
+    "title": "Вы не робот?",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/zhilet-kostyumnyy-zhilet-uteplennyy-zhenskiy-s-kapyushonom/226316657893974016",
+    "case": "public",
+    "http": "200 2097152 0.583604",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/komod-leset-links-s-polkoy-4-yashchika-uzory/6265559148",
+    "case": "public",
+    "http": "200 2097152 0.628172",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/supervpityvayushchiy-i-bystrosokhnushchiy-kovrik-dlya-vannoy-komnaty-s-rezinovym-neskolzyashchim-dnom-legko-chistyashchiysya-prostoy-kovrik-dlya-kukhonnoy-dveri-pryamougolnyy-svetlo-seryy-60-kh-90-sm/5709578393",
+    "case": "public",
+    "http": "200 2097152 0.640858",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/leginsy-zhenskiye-minimi-termo-soft-260-teplyye-besshovnyye-s-shirokim-poyasom-tsvet-temno-seryy-razmer-6xxl/103508126210",
+    "case": "public",
+    "http": "200 2097152 0.587700",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rubashka/6164047332",
+    "case": "public",
+    "http": "200 2097152 0.670119",
+    "curl_exit": 63,
+    "title": "Яндекс Маркет",
+    "json_ld": 3,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/card/rulonnyye-shtory-na-prisoskakh--solntsezashchitnyye-zhalyuzi-razmery-68-kh-125-sm/103000619683",
+    "case": "public",
+    "http": "200 14487 0.065930",
+    "curl_exit": 0,
+    "title": "Вы не робот?",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/201304460/detail.aspx?targetUrl=GP&utm_source=share",
+    "case": "parameters",
+    "http": "498 1146 0.019978",
+    "curl_exit": 0,
+    "title": "...",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "wildberries",
+    "url": "https://www.wildberries.ru/catalog/999999999999999999/detail.aspx",
+    "case": "unknown-id",
+    "http": "000 0 8.001697",
+    "curl_exit": 28,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/1599981568/",
+    "case": "numeric",
+    "http": "307 164 0.034507",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/t/invalid-stage7",
+    "case": "short-negative",
+    "http": "403 11313 0.022462",
+    "curl_exit": 0,
+    "title": "Antibot Captcha",
+    "json_ld": 0,
+    "blocked": true
+  },
+  {
+    "source": "ozon",
+    "url": "https://www.ozon.ru/product/999999999999999999/",
+    "case": "unknown-id",
+    "http": "307 164 0.046448",
+    "curl_exit": 47,
+    "title": null,
+    "json_ld": 0,
+    "blocked": false
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/cc/invalid-stage7",
+    "case": "short-negative",
+    "http": "200 2045706 0.967635",
+    "curl_exit": 0,
+    "title": "Яндекс Маркет",
+    "json_ld": 1,
+    "blocked": true
+  },
+  {
+    "source": "yandex-market",
+    "url": "https://market.yandex.ru/product--unknown/999999999999999999",
+    "case": "unknown-id",
+    "http": "200 14297 0.065217",
+    "curl_exit": 0,
+    "title": "Вы не робот?",
+    "json_ld": 0,
+    "blocked": true
+  }
+]

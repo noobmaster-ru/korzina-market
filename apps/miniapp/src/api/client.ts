@@ -1,4 +1,4 @@
-import type { BootstrapResponse, ErrorCode, ErrorResponse } from '@tema/contracts';
+import type { BootstrapResponse, ErrorCode, ErrorResponse, LinkFailure } from '@tema/contracts';
 
 // Контракты подключаем только типами: рантайм @tema/contracts тянет zod в стартовый бандл
 // (бюджет 140 КБ gz, §5.3). Путь и формат заголовков сверяет test/api-client.test.ts.
@@ -6,12 +6,19 @@ export const BOOTSTRAP_PATH = '/api/v1/bootstrap';
 
 /** Ошибка API в едином формате `{ error: { code, message } }` (@tema/contracts). */
 export class ApiError extends Error {
+  readonly linkCode: LinkFailure | undefined;
   readonly status: number;
   readonly code: ErrorCode | undefined;
 
-  constructor(status: number, code: ErrorCode | undefined, message: string) {
+  constructor(
+    status: number,
+    code: ErrorCode | undefined,
+    message: string,
+    linkCode?: LinkFailure,
+  ) {
     super(message);
     this.name = 'ApiError';
+    this.linkCode = linkCode;
     this.status = status;
     this.code = code;
   }
@@ -52,7 +59,7 @@ export interface ApiClient {
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  let body: Partial<ErrorResponse> | undefined;
+  let body: (Partial<ErrorResponse> & { status?: string; code?: LinkFailure }) | undefined;
   try {
     body = (await response.json()) as Partial<ErrorResponse>;
   } catch {
@@ -62,6 +69,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     response.status,
     body?.error?.code,
     body?.error?.message ?? `HTTP ${response.status}`,
+    body?.status === 'failed' ? body.code : undefined,
   );
 }
 

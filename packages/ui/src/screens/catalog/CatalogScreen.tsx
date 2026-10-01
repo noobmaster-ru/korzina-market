@@ -48,6 +48,7 @@ export function CatalogScreen({ search, content, ...props }: CatalogScreenProps)
         // [9461]: cap 198 — строка с 194, 125,67 под полем.
         <ProductResults
           gutter={12}
+          content={content.content}
           footer={content.footer}
           stateText={content.stateText}
           busy={content.busy}

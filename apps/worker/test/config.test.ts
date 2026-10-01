@@ -4,6 +4,18 @@ import { loadConfig } from '../src/config.ts';
 const DATABASE_URL = 'postgres://tema:s3cret@localhost:5432/tema';
 
 describe('loadConfig', () => {
+  it('поиск по ссылке может работать без отправки сообщений, но требует Valkey', () => {
+    const env = {
+      DATABASE_URL,
+      MARKETPLACE_SEARCH_ENABLED: 'true',
+      MARKETPLACE_SEARCH_SOURCES: 'wildberries',
+    };
+    expect(() => loadConfig(env)).toThrow('VALKEY_URL');
+    const config = loadConfig({ ...env, VALKEY_URL: 'redis://localhost:6379/0' });
+    expect(config.marketplace).toEqual({ enabled: true, sources: ['wildberries'] });
+    expect(config.marketplaceValkeyUrl).toBe('redis://localhost:6379/0');
+    expect(config.messaging).toBeUndefined();
+  });
   it('читает DATABASE_URL, LOG_LEVEL и HEALTH_FILE', () => {
     expect(
       loadConfig({ DATABASE_URL, LOG_LEVEL: 'debug', HEALTH_FILE: '/tmp/tema-health' }),

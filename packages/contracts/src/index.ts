@@ -38,6 +38,7 @@ import {
   removeFavoriteSupplierRoute,
 } from './favorites.ts';
 import { healthRoute } from './health.ts';
+import { linkSearchResultRoute, linkSearchStartRoute } from './marketplace.ts';
 import type { RouteContract } from './route.ts';
 import { rumRoute } from './rum.ts';
 import {
@@ -427,6 +428,8 @@ export {
  * проверки, что API зарегистрировал каждый из них.
  */
 export const routes = {
+  linkSearchStart: linkSearchStartRoute,
+  linkSearchResult: linkSearchResultRoute,
   health: healthRoute,
   bootstrap: bootstrapRoute,
   meSettings: meSettingsRoute,
@@ -476,3 +479,5 @@ export const adminRoutes: Readonly<Record<string, RouteContract>> = Object.freez
   ...routesOf(adminBilling),
   ...routesOf(adminBot),
 });
+
+export * from './marketplace.ts';

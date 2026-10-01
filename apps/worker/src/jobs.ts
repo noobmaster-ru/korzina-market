@@ -10,6 +10,7 @@ import { registerBotProfileSync } from './jobs/bot-profile-sync.ts';
 import { registerChannel } from './jobs/channel.ts';
 import { registerFxFetch } from './jobs/fx-fetch.ts';
 import { registerImagesProcess } from './jobs/images-process.ts';
+import { registerMarketplace } from './jobs/marketplace.ts';
 import { registerOutboxDispatch } from './jobs/outbox-dispatch.ts';
 import { registerStars } from './jobs/stars.ts';
 import { registerYooKassa } from './jobs/yookassa.ts';
@@ -47,6 +48,7 @@ export interface JobDeps {
  * очереди явные.
  */
 export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
+  await registerMarketplace(boss, deps);
   await registerImagesProcess(boss, deps);
   await registerFxFetch(boss, deps);
   await registerAvatarsFetch(boss, deps);
