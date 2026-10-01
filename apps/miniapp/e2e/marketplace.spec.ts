@@ -88,13 +88,28 @@ test('ошибка и повтор отличаются от пустой выд
   await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
 });
 test('готовый пустой подбор и возврат на таб', async ({ page }) => {
-  await linkApi(page, { empty: true });
+  const api = await linkApi(page, { empty: true });
+  const empty = page
+    .locator('[data-tab-pane="catalog"]')
+    .getByText('Похожих товаров пока не нашли', { exact: true });
   await page.goto(`/catalog/c/${WOMEN}`);
   await paste(page, 'https://market.yandex.ru/card/pizhama-mozuleva/4715107147');
-  await expect(page.getByText('Похожих товаров пока не нашли')).toBeVisible();
+  const sourceUrl = new URL(`/catalog/c/${WOMEN}?source_search=${uuid(777)}`, page.url()).href;
+  await expect(page).toHaveURL(sourceUrl);
+  await expect(empty).toBeVisible();
   await page.getByRole('button', { name: 'Избранное', exact: true }).click();
+  // URL меняется раньше разрешения маршрута: до появления экрана «Каталог» ещё активен,
+  // и нажатие на него ведёт к корню таба, а не возвращает сохранённый поиск (PLAN §5.1).
+  await expect(
+    page
+      .locator('[data-tab-pane="favorites"]')
+      .getByRole('searchbox', { name: 'Найти в избранном' }),
+  ).toBeVisible();
+  await expect(empty).toBeHidden();
   await page.getByRole('button', { name: 'Каталог', exact: true }).click();
-  await expect(page.getByText('Похожих товаров пока не нашли')).toBeVisible();
+  await expect(page).toHaveURL(sourceUrl);
+  await expect(empty).toBeVisible();
+  expect(api.posts()).toBe(1);
 });
 test('ручной URL ждёт Enter; смена/очистка не принимает старый результат', async ({ page }) => {
   const api = await linkApi(page, { delay: 900 });
