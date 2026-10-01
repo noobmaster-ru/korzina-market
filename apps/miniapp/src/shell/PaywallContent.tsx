@@ -15,7 +15,7 @@ import type { TabEntry } from './tab-state.ts';
 // конца сеанса — после оплаты он ждёт возврата в приложение. Тариф, цены и способы оплаты — из
 // bootstrap: `payments` там той же формы, что `paywall` в ответе 402 (§6.1 п. 2, §6.2 правило 5).
 // Оплата — ./paywall-actions.ts: карта — форма email и согласий, если их ещё нет, затем
-// `openLink('/pay/checkout?t=…')`; Stars — счёт и окно оплаты Telegram. Уведомления об исходе —
+// `openLink('/pay/checkout?t=…')`. Уведомления об исходе —
 // Toast над нав-баром, он живёт и после закрытия шторки.
 
 export default function PaywallContent({
@@ -51,12 +51,11 @@ export default function PaywallContent({
             if (!next) close();
           }}
           title={plan.title}
-          // Оплата в рублях и звёздах — независимо от валюты цен каталога (§8.5).
+          // Оплата в рублях — независимо от валюты цен каталога (§8.5).
           price={formatPrice(plan.price_rub, 'RUB', null)}
           period={plan.period_label}
-          methods={{ card: methods.includes('yookassa'), stars: methods.includes('stars') }}
+          methods={{ card: methods.includes('yookassa') }}
           cardLabel={PAYWALL_TEXTS.card}
-          starsLabel={PAYWALL_TEXTS.stars(plan.price_xtr)}
           checkoutForm={
             actions.formRequired
               ? {

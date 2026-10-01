@@ -26,14 +26,13 @@ import { rubInputProps } from '../lib/money.ts';
 // - duplicate_policy — дубль оплаты: возврат или +период (§19 п. 9: возврат);
 // - лимиты запросов (§6.4) и задержка FAQ бота (§10: 660 с);
 // - контакт поддержки `{SUPPORT}` в ответах бота (§7.2): username Telegram, «@» можно не писать;
-// - тариф (`plans`, §8.1): правятся только price_rub, price_xtr (299 ⭐), trial_days (§11).
-//   Название, подпись периода и длина периода — только чтение: их нет в §11, а период у Stars
-//   строго 30 дней (§8.1, §19 п. 5 [уточнить]) — admin API их не принимает.
+// - тариф (`plans`, §8.1): правятся только price_rub и trial_days (§11, §19 п. 60).
+//   Название, подпись периода и длина периода — только чтение, admin API их не принимает.
 // Выключать действующий тариф здесь нельзя: без него шторка оплаты и bootstrap не работают
 // (отчёт этапа 1: loadPaywall бросает ошибку) — переключателя `is_active` в форме нет.
 
-type SettingsFormValues = Omit<AdminSettings, 'catalog_version' | 'updated_at'>;
-type PlanFormValues = Pick<AdminPlan, 'price_rub' | 'price_xtr' | 'trial_days'>;
+type SettingsFormValues = Omit<AdminSettings, 'catalog_version' | 'updated_at' | 'stars_enabled'>;
+type PlanFormValues = Pick<AdminPlan, 'price_rub' | 'trial_days'>;
 
 export function SettingsPage() {
   return (
@@ -87,9 +86,6 @@ function ServiceSettingsCard() {
             label="ЮKassa в Mini App"
             valuePropName="checked"
           >
-            <Switch />
-          </Form.Item>
-          <Form.Item name="stars_enabled" label="Telegram Stars" valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
@@ -209,13 +205,6 @@ function PlanForm({ planId }: { planId: string }) {
             <InputNumber min={0.01} step={1} style={{ width: 160 }} />
           </Form.Item>
           <Form.Item
-            name="price_xtr"
-            label="Цена в Telegram Stars, ⭐"
-            rules={[{ required: true }]}
-          >
-            <InputNumber min={1} max={100_000} precision={0} style={{ width: 160 }} />
-          </Form.Item>
-          <Form.Item
             name="trial_days"
             label="Бесплатный период, дней"
             rules={[{ required: true }]}
@@ -227,7 +216,7 @@ function PlanForm({ planId }: { planId: string }) {
       </Spin>
       {plan ? (
         <>
-          {/* Только чтение (§11): период у Stars строго 30 дней (§8.1, §19 п. 5). */}
+          {/* Период — только чтение (§11). */}
           <Descriptions size="small" column={1} style={{ marginTop: 8 }}>
             <Descriptions.Item label="Название">{plan.title}</Descriptions.Item>
             <Descriptions.Item label="Подпись периода">{plan.period_label}</Descriptions.Item>
@@ -235,8 +224,7 @@ function PlanForm({ planId }: { planId: string }) {
             <Descriptions.Item label="Изменён">{formatDateTime(plan.updated_at)}</Descriptions.Item>
           </Descriptions>
           <Typography.Text type="secondary">
-            Название, подпись и период здесь не меняются: подписка Telegram Stars длится строго 30
-            дней, и у ЮKassa период такой же.
+            Название, подпись и период здесь не меняются: оплаченный период — 30 дней.
           </Typography.Text>
         </>
       ) : null}

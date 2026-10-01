@@ -116,13 +116,10 @@ export const landingRoutes: RouteModule = (app, ctx) => {
     const [plan, settings, counts] = await Promise.all([
       ctx.db
         .selectFrom('plans')
-        .select(['title', 'price_rub', 'price_xtr', 'period_label', 'period_days', 'trial_days'])
+        .select(['title', 'price_rub', 'period_label', 'period_days', 'trial_days'])
         .where('is_active', '=', true)
         .executeTakeFirstOrThrow(),
-      ctx.db
-        .selectFrom('app_settings')
-        .select(['stars_enabled', 'support_username'])
-        .executeTakeFirstOrThrow(),
+      ctx.db.selectFrom('app_settings').select('support_username').executeTakeFirstOrThrow(),
       catalogCounts(ctx.db),
     ]);
     return send(
@@ -130,11 +127,9 @@ export const landingRoutes: RouteModule = (app, ctx) => {
       landingHtml({
         planTitle: plan.title,
         priceRub: plan.price_rub,
-        priceXtr: plan.price_xtr,
         periodLabel: plan.period_label,
         periodDays: plan.period_days,
         trialDays: plan.trial_days,
-        starsEnabled: settings.stars_enabled,
         ...counts,
         supportUsername: settings.support_username,
         botUsername: ctx.landing?.botUsername() ?? null,

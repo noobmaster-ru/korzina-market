@@ -60,14 +60,11 @@ export interface LandingData {
   readonly planTitle: string;
   /** Копейки: 49 900 → «499 ₽». */
   readonly priceRub: number;
-  readonly priceXtr: number;
   /** «/мес». */
   readonly periodLabel: string;
   readonly periodDays: number;
   /** 0 — бесплатного месяца нет (`trial_days` в админке). */
   readonly trialDays: number;
-  /** Оплата звёздами включена (`stars_enabled`). */
-  readonly starsEnabled: boolean;
   /** «500+», «10 000+» — как в сообщениях бота (`formatApproxCount`); каталог пуст — `null`. */
   readonly suppliers: string | null;
   readonly products: string | null;
@@ -137,9 +134,6 @@ export function landingHtml(data: LandingData): string {
       ? ''
       : `<a class="button" href="https://t.me/${escapeHtml(data.botUsername)}">Открыть в Telegram</a>`;
   const price = rubles(data.priceRub);
-  const stars = data.starsEnabled
-    ? ` или ${RUB.format(data.priceXtr)}${NBSP}⭐ при оплате звёздами Telegram`
-    : '';
   const trial =
     data.trialDays > 0
       ? `<p>Первые ${data.trialDays}${NBSP}дней — бесплатно, карта не нужна: доступ открывается при первом запуске бота.</p>\n`
@@ -157,7 +151,7 @@ export function landingHtml(data: LandingData): string {
 <section class="card">
 <h2>${escapeHtml(data.planTitle)}</h2>
 <p class="price">${price} <small>${escapeHtml(data.periodLabel)}</small></p>
-${trial}<p>Затем — ${price} за ${data.periodDays}${NBSP}дней при оплате картой через ЮKassa${stars}.</p>
+${trial}<p>Затем — ${price} за ${data.periodDays}${NBSP}дней при оплате картой через ЮKassa.</p>
 <p>Подписка продлевается автоматически. Отключить автопродление можно в любой момент в «Настройках» мини-приложения — доступ сохранится до конца оплаченного периода. Подробно — в <a href="/offer">публичной оферте</a> и <a href="/offer#autopay">условиях автоплатежей</a>.</p>
 </section>
 <section>

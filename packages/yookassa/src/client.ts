@@ -71,6 +71,8 @@ export interface YooCreatePaymentRequest {
   readonly save_payment_method?: boolean;
   /** Автосписание по сохранённому способу (`billing.charge_due`, §8.3). */
   readonly payment_method_id?: string;
+  /** Только банковская карта при первой оплате (PLAN §19 п. 60). */
+  readonly payment_method_data?: { readonly type: 'bank_card' };
   readonly confirmation?: { readonly type: 'redirect'; readonly return_url: string };
   readonly receipt?: YooReceipt;
 }

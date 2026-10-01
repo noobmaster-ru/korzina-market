@@ -36,7 +36,7 @@ function settingsDto(row: Settings): AdminSettings {
   return {
     yookassa_enabled_in_bot: row.yookassa_enabled_in_bot,
     yookassa_enabled_in_miniapp: row.yookassa_enabled_in_miniapp,
-    stars_enabled: row.stars_enabled,
+    stars_enabled: false,
     kzt_markup_percent: Number(row.kzt_markup_percent),
     duplicate_policy: row.duplicate_policy,
     rate_limit_per_min: row.rate_limit_per_min,

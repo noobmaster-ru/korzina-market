@@ -21,7 +21,6 @@ import {
   markPaymentCreated,
 } from '@tema/db';
 import { billingStatus, hasRenewingSubscription, subscriptionLapsed } from '@tema/domain';
-import { createStarsInvoiceLink, STARS_INVOICE_DESCRIPTION } from '@tema/telegram/bot-api';
 import { isYooKassaIp, parseNotification } from '@tema/yookassa';
 import type { FastifyReply } from 'fastify';
 import type { RouteModule } from '../app.ts';
@@ -188,31 +187,8 @@ export const billingRoutes: RouteModule = (app, ctx) => {
   app.route({
     ...starsBase,
     onRequest: session === undefined ? [starsLimit] : [session, starsLimit, ...afterSession],
-    handler: async (request): Promise<StarsInvoiceResponse> => {
-      const user = requireUser(request);
-      const stars = ctx.billing?.stars ?? null;
-      const settings = await ctx.db
-        .selectFrom('app_settings')
-        .select('stars_enabled')
-        .executeTakeFirstOrThrow();
-      if (stars === null || !settings.stars_enabled) return { status: 'unavailable' };
-      const sources = await loadAccessSources(ctx.db, user.id);
-      if (sources !== undefined && hasRenewingSubscription(sources.subscriptions, ctx.now())) {
-        return { status: 'already_subscribed' };
-      }
-      const plan = await ctx.db
-        .selectFrom('plans')
-        .select(['title', 'price_xtr'])
-        .where('is_active', '=', true)
-        .executeTakeFirstOrThrow();
-      const invoice = await createStarsInvoiceLink(stars.api, user.id, {
-        title: plan.title,
-        description: STARS_INVOICE_DESCRIPTION,
-        label: plan.title,
-        priceXtr: plan.price_xtr,
-      });
-      return { status: 'ready', url: invoice.url };
-    },
+    // Старая ссылка/API не создают новые счета (PLAN §19 п. 60).
+    handler: async (): Promise<StarsInvoiceResponse> => ({ status: 'unavailable' }),
   });
 
   app.route({

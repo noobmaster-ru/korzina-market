@@ -608,19 +608,25 @@ describe('админка: схемы', () => {
     expect(adminSettingsUpdateSchema.safeParse({ catalog_version: 5 }).data).toEqual({});
   });
 
-  it('тариф: правятся только цены и триал (§11); период, название и подпись — только чтение', () => {
+  it('Stars нельзя включить настройками', () => {
+    expect(adminSettingsUpdateSchema.safeParse({ stars_enabled: true }).success).toBe(false);
+    expect(adminSettingsUpdateSchema.parse({ stars_enabled: false })).toEqual({
+      stars_enabled: false,
+    });
+  });
+
+  it('тариф: правятся только цена картой и триал; цена Stars, период, название и подпись — только чтение', () => {
     expect(
       adminPlanUpdateSchema.parse({
         price_rub: 49_900,
         price_xtr: 299,
         trial_days: 30,
-        // §8.1, §19 п. 5: у Stars период строго 30 дней — из админки не меняется.
         period_days: 7,
         title: 'Другое',
         period_label: '/нед',
       }),
-    ).toEqual({ price_rub: 49_900, price_xtr: 299, trial_days: 30 });
-    expect(adminPlanUpdateSchema.safeParse({ price_xtr: 0 }).success).toBe(false);
+    ).toEqual({ price_rub: 49_900, trial_days: 30 });
+    expect(adminPlanUpdateSchema.parse({ price_xtr: 0 })).toEqual({});
     expect(adminPlanUpdateSchema.safeParse({ trial_days: -1 }).success).toBe(false);
   });
 

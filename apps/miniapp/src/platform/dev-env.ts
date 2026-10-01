@@ -57,19 +57,6 @@ function handleEvent({ name, params }: { name: string; params: unknown }): void 
     case 'web_app_open_tg_link':
       window.open(`https://t.me${(params as { path_full: string }).path_full}`, '_blank');
       break;
-    case 'web_app_open_invoice': {
-      // Окно счёта Stars: в браузере платить нечем — закрываем сразу с исходом из
-      // sessionStorage `tema:dev-invoice-status` (E2E ставит `paid`), иначе «отменено».
-      const { slug } = params as { slug: string };
-      let status = 'cancelled';
-      try {
-        status = sessionStorage.getItem('tema:dev-invoice-status') ?? status;
-      } catch {
-        // sessionStorage недоступен — «отменено».
-      }
-      setTimeout(() => emitEvent('invoice_closed', { slug, status }), 0);
-      break;
-    }
     default:
       console.debug('[dev-env] Telegram:', name, params ?? '');
   }

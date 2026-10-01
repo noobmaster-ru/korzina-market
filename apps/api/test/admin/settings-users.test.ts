@@ -118,6 +118,20 @@ describe('настройки', () => {
     });
     expect(after.catalog_version).toBe(before.catalog_version);
   });
+
+  it('старый флаг Stars не возвращается как включённый; включить оплату через PATCH нельзя', async () => {
+    await t.db.updateTable('app_settings').set({ stars_enabled: true }).execute();
+    expect((await call<AdminSettings>('GET', 'settings')).stars_enabled).toBe(false);
+    const response = await t.request('PATCH', api('settings'), {
+      cookie,
+      body: { stars_enabled: true },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(json(response)).toMatchObject({
+      error: { fields: { stars_enabled: expect.any(String) } },
+    });
+    await t.db.updateTable('app_settings').set({ stars_enabled: false }).execute();
+  });
 });
 
 describe('тариф', () => {
@@ -137,10 +151,10 @@ describe('тариф', () => {
       price_xtr: 349,
       trial_days: 14,
     });
-    expect(updated).toMatchObject({ price_rub: 59_900, price_xtr: 349, trial_days: 14 });
+    expect(updated).toMatchObject({ price_rub: 59_900, price_xtr: 299, trial_days: 14 });
     expect((await auditOf(t.db, { entity: 'plans', entityId: plan.id })).at(-1)).toMatchObject({
       action: 'update',
-      diff: { price_rub: [49_900, 59_900], price_xtr: [299, 349], trial_days: [30, 14] },
+      diff: { price_rub: [49_900, 59_900], trial_days: [30, 14] },
     });
     const user = await t.db
       .insertInto('users')
@@ -149,7 +163,7 @@ describe('тариф', () => {
       .executeTakeFirstOrThrow();
     expect((await loadPaywall(t.db, user.id)).plan).toMatchObject({
       price_rub: 59_900,
-      price_xtr: 349,
+      price_xtr: 299,
     });
 
     expect(await call<AdminPlan>('GET', `plans/${plan.id}`)).toMatchObject({ price_rub: 59_900 });

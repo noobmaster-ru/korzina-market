@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cachedBotUsername } from '../src/landing/bot-username.ts';
 import { documentBodyHtml } from '../src/landing/markup.ts';
@@ -6,8 +7,7 @@ import { LANDING_CSS } from '../src/landing/pages.ts';
 import { createTestContext, type TestContext } from './helpers.ts';
 
 // Лендинг `<APP_DOMAIN>` (PLAN §3 «Лендинг»; этап 5.7): главная с тарифом из `plans` и страницы
-// документов — действующие редакции `legal_documents` (сейчас — 2026-09-29.2, миграция
-// 20260929200000: реквизиты ИП, §19 п. 54).
+// документов — действующие редакции `legal_documents` (2026-10-01.card-only).
 
 let ctx: TestContext;
 let username: string | null = 'tema_test_bot';
@@ -32,7 +32,7 @@ const get = (url: string, host = 'seller-watcher.ru') =>
   ctx.app.inject({ method: 'GET', url, headers: { host } });
 
 describe('главная', () => {
-  it('тариф из plans, бесплатный месяц, звёзды по флагу, поддержка, кнопка бота; свой CSP и кэш', async () => {
+  it('тариф из plans, бесплатный месяц, только карта даже при старом флаге Stars, поддержка, кнопка бота', async () => {
     const response = await get('/');
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
@@ -40,7 +40,8 @@ describe('главная', () => {
     expect(html).toContain('<h2>Подписка ТЕМА</h2>');
     expect(html).toMatch(/499\s₽ <small>\/мес<\/small>/);
     expect(html).toMatch(/Первые 30\sдней — бесплатно/);
-    expect(html).toMatch(/за 30\sдней при оплате картой через ЮKassa или 299\s⭐/);
+    expect(html).toMatch(/за 30\sдней при оплате картой через ЮKassa/);
+    expect(html).not.toMatch(/⭐|Stars|звёзд/);
     expect(html).toContain('href="https://t.me/noobmaster_rus">@noobmaster_rus</a>');
     expect(html).toContain('<a class="button" href="https://t.me/tema_test_bot">');
     expect(html).toContain('href="/offer#autopay"');
@@ -89,7 +90,8 @@ describe('документы', () => {
     const html = response.body;
     expect(html).toContain('<article id="offer">\n<h1>Публичная оферта</h1>');
     expect(html).toContain('<article id="autopay">\n<h1>Условия автоплатежей</h1>');
-    expect(html).toContain('(2026-09-29.2)');
+    expect(html).toContain('(2026-10-01.card-only)');
+    expect(html).not.toMatch(/⭐|Stars|звёзд/);
     expect(html).toContain('<h2>5. Автоматическое продление</h2>');
     expect(html).toContain('<ul><li>через платёжный сервис ЮKassa');
     // Реквизиты Исполнителя — ИП, строки раздела 12 с переносами (§19 п. 54).
@@ -127,7 +129,8 @@ describe('документы', () => {
         version: 'v-test',
         title: 'Согласие <новое>',
         body: '## Раздел\n\n<script>alert(1)</script>',
-        effective_from: new Date(),
+        // Как и у миграций: часы БД. Часы Docker и хоста могут отличаться.
+        effective_from: sql<Date>`now()`,
       } as never)
       .execute();
     const html = (await get('/privacy')).body;

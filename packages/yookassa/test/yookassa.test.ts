@@ -250,6 +250,7 @@ describe('PaymentProvider (§4.1)', () => {
       amount: { value: '499.00', currency: 'RUB' },
       capture: true,
       save_payment_method: true,
+      payment_method_data: { type: 'bank_card' },
       confirmation: { type: 'redirect', return_url: 'https://t.me/tema_bot' },
       metadata: { payment_row_id: 'row-1', kind: 'initial', period_no: '1' },
       receipt: {
@@ -283,6 +284,7 @@ describe('PaymentProvider (§4.1)', () => {
     });
     const autopayBody = fake.requests.at(-1)?.body as Record<string, unknown>;
     expect(autopayBody.payment_method_id).toBe('pm-1');
+    expect(autopayBody).not.toHaveProperty('payment_method_data');
     expect(autopayBody).not.toHaveProperty('confirmation');
     fake.setAutopayOutcome('succeeded');
   });

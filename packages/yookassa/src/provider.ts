@@ -51,6 +51,9 @@ export function yookassaProvider(options: YooKassaProviderOptions): PaymentProvi
           ...(autopay
             ? { payment_method_id: input.paymentMethodId }
             : {
+                // PLAN §19 п. 60: в форме ЮKassa только карта, без выбора других способов.
+                // https://yookassa.ru/developers/payment-acceptance/integration-scenarios/manual-integration/bank-card
+                payment_method_data: { type: 'bank_card' },
                 save_payment_method: input.savePaymentMethod,
                 confirmation: { type: 'redirect', return_url: input.returnUrl ?? '' },
               }),

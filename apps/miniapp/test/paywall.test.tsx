@@ -2,7 +2,7 @@ import { type BootstrapResponse, CHECKOUT_CONSENT_TEXTS } from '@tema/contracts'
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type RequestOptions } from '../src/api/client.ts';
-import { onAppResume, openInvoice, openLink } from '../src/platform/index.ts';
+import { onAppResume, openLink } from '../src/platform/index.ts';
 import { legalUrl } from '../src/shell/legal-links.ts';
 import { HOME_TEXTS, PAYWALL_TEXTS, PRODUCT_TEXTS } from '../src/texts.ts';
 import { boot, photo, uuid } from './data.ts';
@@ -10,15 +10,13 @@ import { renderApp, unmountAll } from './render-app.tsx';
 
 // Шторка оплаты (PLAN §6.2 «Шторка оплаты», решение 11; этапы 3.8, 5.5): `?sheet=payment` поверх
 // любого экрана — «Оформить подписку» [9326] и закрытые разделы без доступа (402, §6.2). Карта —
-// форма для чека и ссылка редиректора через `openLink`, Stars — счёт и окно оплаты. Клиент
-// Telegram подменён: ссылки, окно счёта и возврат в приложение — шпионы.
+// форма для чека и ссылка редиректора через `openLink`. Клиент Telegram подменён.
 
 const resume = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
 
 vi.mock('../src/platform/index.ts', async (original) => ({
   ...(await original<typeof import('../src/platform/index.ts')>()),
   openLink: vi.fn(() => true),
-  openInvoice: vi.fn(async () => 'cancelled'),
   onAppResume: vi.fn((listener: () => void) => {
     resume.listeners.add(listener);
     return () => resume.listeners.delete(listener);
@@ -27,7 +25,6 @@ vi.mock('../src/platform/index.ts', async (original) => ({
 
 beforeEach(() => {
   vi.mocked(openLink).mockClear();
-  vi.mocked(openInvoice).mockClear();
   vi.mocked(onAppResume).mockClear();
 });
 
@@ -77,7 +74,6 @@ function type(input: HTMLInputElement | null, value: string) {
 }
 
 const LINK = '/pay/checkout?t=tok-1';
-const INVOICE = 'https://t.me/$StarsInvoice';
 
 interface BillingCall {
   readonly path: string;
@@ -85,13 +81,9 @@ interface BillingCall {
   readonly body: unknown;
 }
 
-/** API оплаты поверх `api`: ответы по умолчанию — «ссылка готова», «счёт выписан». */
+/** API оплаты поверх `api`: ответы по умолчанию — «ссылка готова». */
 function billing(
-  overrides: {
-    checkout?: () => unknown;
-    checkoutData?: (body: unknown) => unknown;
-    stars?: () => unknown;
-  } = {},
+  overrides: { checkout?: () => unknown; checkoutData?: (body: unknown) => unknown } = {},
 ) {
   const calls: BillingCall[] = [];
   const handler = (path: string, options: RequestOptions) => {
@@ -114,8 +106,6 @@ function billing(
             email_form_required: false,
           }
         );
-      case '/api/v1/billing/stars/invoice':
-        return overrides.stars?.() ?? { status: 'ready', url: INVOICE };
       default:
         return api(path, options);
     }
@@ -150,7 +140,7 @@ describe('шторка оплаты', () => {
     expect(dialog()?.textContent).toMatch(/499\s₽/);
     expect(dialog()?.textContent).toContain('/мес');
     expect(dialog()?.textContent).toContain(PAYWALL_TEXTS.card);
-    expect(dialog()?.textContent).toContain(PAYWALL_TEXTS.stars(299));
+    expect(methodButton('stars')).toBeNull();
   });
 
   it('Escape закрывает шторку: адрес экрана без ?sheet=, та же запись истории', async () => {
@@ -165,13 +155,13 @@ describe('шторка оплаты', () => {
     expect(app.router.history.length).toBe(historyLength);
   });
 
-  it('способы — по флагам: только Stars', async () => {
+  it('предложение Stars от старого сервера игнорируется', async () => {
     const data = boot({ access: 'inactive' });
     data.payments.methods = ['stars'];
     await renderApp('/home?sheet=payment', { boot: data, api });
     await vi.waitFor(() => expect(dialog()).not.toBeNull());
     expect(dialog()?.textContent).not.toContain(PAYWALL_TEXTS.card);
-    expect(dialog()?.textContent).toContain(PAYWALL_TEXTS.stars(299));
+    expect(methodButton('stars')).toBeNull();
   });
 
   it('товар без доступа: «Контакты поставщика» — шторка оплаты поверх товара', async () => {
@@ -311,51 +301,6 @@ describe('оплата картой (§8.3 п. 1, 3)', () => {
     await act(async () => methodButton('card')?.click());
     await vi.waitFor(() => expect(field('email')).not.toBeNull());
     expect(openLink).not.toHaveBeenCalled();
-  });
-});
-
-describe('оплата звёздами (§8.4 п. 1)', () => {
-  it('счёт и окно оплаты; оплачено — bootstrap, пока не появится доступ; шторка закрывается', async () => {
-    vi.mocked(openInvoice).mockResolvedValueOnce('paid');
-    const api = billing();
-    const app = await renderApp('/home?sheet=payment', {
-      boot: boot({ access: 'inactive' }),
-      api: api.handler,
-    });
-    await vi.waitFor(() => expect(methodButton('stars')).not.toBeNull());
-    vi.mocked(app.api.bootstrap).mockResolvedValue(boot({ access: 'paid' }));
-    await act(async () => methodButton('stars')?.click());
-    await vi.waitFor(() => expect(openInvoice).toHaveBeenCalledWith(INVOICE));
-    expect(api.paths()).toEqual(['POST /api/v1/billing/stars/invoice']);
-    // Worker применяет оплату за секунды — первый повтор bootstrap через 2 с.
-    await vi.waitFor(() => expect(app.router.state.location.searchStr).toBe(''), {
-      timeout: 4000,
-    });
-    expect(notice()).toBe('');
-  });
-
-  it('окно закрыли — ничего; не прошла или клиент не умеет — уведомление; звёзды выключены — уведомление', async () => {
-    let answer: unknown = { status: 'ready', url: INVOICE };
-    const api = billing({ stars: () => answer });
-    await renderApp('/home?sheet=payment', {
-      boot: boot({ access: 'inactive' }),
-      api: api.handler,
-    });
-    await vi.waitFor(() => expect(methodButton('stars')).not.toBeNull());
-
-    await act(async () => methodButton('stars')?.click());
-    await vi.waitFor(() => expect(openInvoice).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(methodButton('stars')?.disabled).toBe(false));
-    expect(notice()).toBe('');
-
-    vi.mocked(openInvoice).mockResolvedValueOnce('failed');
-    await act(async () => methodButton('stars')?.click());
-    await vi.waitFor(() => expect(notice()).toContain(PAYWALL_TEXTS.notices.starsFailed));
-
-    answer = { status: 'unavailable' };
-    await act(async () => methodButton('stars')?.click());
-    await vi.waitFor(() => expect(notice()).toContain(PAYWALL_TEXTS.notices.starsUnavailable));
-    expect(openInvoice).toHaveBeenCalledTimes(2);
   });
 });
 

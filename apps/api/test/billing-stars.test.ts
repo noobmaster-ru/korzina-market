@@ -1,5 +1,4 @@
 import { bearerAuthorization, bootstrapResponseSchema, tmaAuthorization } from '@tema/contracts';
-import { parseStarsPayload, STARS_SUBSCRIPTION_PERIOD_S } from '@tema/telegram/bot-api';
 import { Api } from 'grammy';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { payLinkKey } from '../src/billing/pay-link.ts';
@@ -15,7 +14,7 @@ import {
 // Счёт Stars для шторки оплаты (PLAN §6.2, §8.4 п. 1; этап 5.4): `createInvoiceLink` через
 // Bot API — здесь без сети: трансформер grammY отвечает сам и записывает вызовы.
 
-const DAY = 86_400_000;
+const _DAY = 86_400_000;
 const INVOICE_URL = 'https://t.me/$TestInvoiceLink';
 let ctx: TestContext;
 const calls: { method: string; payload: Record<string, unknown> }[] = [];
@@ -72,67 +71,12 @@ function invoice(token: string) {
 }
 
 describe('POST /api/v1/billing/stars/invoice', () => {
-  it('счёт-подписка на 30 дней по цене тарифа, payload — этот пользователь', async () => {
-    const { token, userId } = await signIn();
-    const response = await invoice(token);
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.json()).toEqual({ status: 'ready', url: INVOICE_URL });
-    expect(calls).toHaveLength(1);
-    const call = calls[0];
-    expect(call?.method).toBe('createInvoiceLink');
-    expect(call?.payload).toMatchObject({
-      title: 'Подписка ТЕМА',
-      provider_token: '',
-      currency: 'XTR',
-      prices: [{ label: 'Подписка ТЕМА', amount: 299 }],
-      subscription_period: STARS_SUBSCRIPTION_PERIOD_S,
-    });
-    expect(parseStarsPayload(String(call?.payload.payload))).toEqual({ userId });
-    // Каждый счёт — свой нонс: резерв pre_checkout не спутает две попытки.
-    await invoice(token);
-    expect(calls[1]?.payload.payload).not.toBe(call?.payload.payload);
-  });
-
-  it('флаг Stars выключен — unavailable, Bot API не трогаем', async () => {
-    await ctx.db.updateTable('app_settings').set({ stars_enabled: false }).execute();
+  it('старый endpoint всегда unavailable, даже при включённом флаге; счёт не создаётся', async () => {
     const { token } = await signIn();
     const response = await invoice(token);
+    expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: 'unavailable' });
     expect(calls).toEqual([]);
-  });
-
-  it('подписка с автопродлением уже есть — already_subscribed', async () => {
-    const { token, userId } = await signIn();
-    const plan = await ctx.db
-      .selectFrom('plans')
-      .select('id')
-      .where('is_active', '=', true)
-      .executeTakeFirstOrThrow();
-    await ctx.db
-      .insertInto('subscriptions')
-      .values({
-        user_id: userId,
-        plan_id: plan.id,
-        provider: 'stars',
-        auto_renew: true,
-        current_period_start: new Date(Date.now() - DAY),
-        current_period_end: new Date(Date.now() + 29 * DAY),
-        price_amount: 299,
-        price_currency: 'XTR',
-        period_days: 30,
-      })
-      .execute();
-    const response = await invoice(token);
-    expect(response.json()).toEqual({ status: 'already_subscribed' });
-    expect(calls).toEqual([]);
-  });
-
-  it('Bot API не ответил — 500, шторка предложит повторить', async () => {
-    const { token } = await signIn();
-    failNext = true;
-    const response = await invoice(token);
-    expect(response.statusCode).toBe(500);
-    expect(response.json()).toMatchObject({ error: { code: 'internal' } });
   });
 
   it('без сессии — 401', async () => {

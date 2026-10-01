@@ -24,7 +24,8 @@ const supportUsernameSchema = z
 export const adminSettingsSchema = z.object({
   yookassa_enabled_in_bot: z.boolean(),
   yookassa_enabled_in_miniapp: z.boolean(),
-  stars_enabled: z.boolean(),
+  /** Старое поле для совместимости; включение Stars запрещено (PLAN §19 п. 60). */
+  stars_enabled: z.literal(false),
   /** Наценка на курс ЦБ в процентах: 13 = +13% (§8.5); по умолчанию 0. */
   kzt_markup_percent: z.number().min(0).max(1000),
   /** Дубль оплаты: возврат или +период (§19 п. 9). */
@@ -84,7 +85,6 @@ export type AdminPlan = z.infer<typeof adminPlanSchema>;
 export const adminPlanUpdateSchema = z
   .object({
     price_rub: kopecksSchema.min(1),
-    price_xtr: z.int().min(1).max(100_000),
     trial_days: z.int().min(0).max(365),
     is_active: z.boolean(),
   })

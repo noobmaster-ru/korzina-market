@@ -66,18 +66,13 @@ test('карта: форма для чека, ссылка во внешнем �
   await expect(page.getByRole('button', { name: 'Оформить подписку' })).toBeHidden();
 });
 
-test('звёзды: счёт и окно оплаты Telegram; оплачено — доступ открыт без перезапуска', async ({
-  page,
-}) => {
-  await page.addInitScript(() => sessionStorage.setItem('tema:dev-invoice-status', 'paid'));
-  const calls = await mockApi(page, { access: 'inactive', paysSuccessfully: true });
+test('оплата только картой: кнопки Stars и запросов счёта нет', async ({ page }) => {
+  const calls = await mockApi(page, { access: 'inactive' });
   await page.goto('/home?sheet=payment');
   const sheet = page.getByRole('dialog');
-  await sheet.locator('[data-method="stars"]').click();
-  // Worker применяет оплату за секунды: шторка опрашивает bootstrap, пока не появится доступ.
-  await expect(sheet).toBeHidden({ timeout: 10_000 });
-  await expect(page.getByText('ВАЖНО!')).toBeVisible();
-  expect(calls).toContain('POST /api/v1/billing/stars/invoice');
+  await expect(sheet.locator('[data-method="card"]')).toBeVisible();
+  await expect(sheet.locator('[data-method="stars"]')).toHaveCount(0);
+  expect(calls).not.toContain('POST /api/v1/billing/stars/invoice');
 });
 
 test('ссылки на оферту и политику — во внешнем браузере, на домене лендинга', async ({ page }) => {

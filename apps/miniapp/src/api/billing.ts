@@ -4,12 +4,11 @@ import type {
   CheckoutDataBody,
   CheckoutResponse,
   Paywall,
-  StarsInvoiceResponse,
 } from '@tema/contracts';
 import type { ApiClient } from './client.ts';
 
 // Оплата (PLAN §6.2; этапы 5.5, 5.6): из шторки — данные для чека и согласия, ссылка редиректора
-// на оплату картой, счёт Stars; в «Настройках» — статус подписки и «Отменить подписку».
+// на оплату картой; в «Настройках» — статус подписки и «Отменить подписку».
 
 export const BILLING_PATH = '/api/v1/billing';
 export const AUTORENEW_PATH = '/api/v1/billing/autorenew';
@@ -34,7 +33,6 @@ export function cancelAutorenew(api: ApiClient): Promise<BillingStatusDto> {
 
 export const CHECKOUT_DATA_PATH = '/api/v1/billing/checkout-data';
 export const CHECKOUT_PATH = '/api/v1/billing/checkout';
-export const STARS_INVOICE_PATH = '/api/v1/billing/stars/invoice';
 
 /** Ссылка на оплату картой: запрос ничего не создаёт (платёж — при переходе), кэшируется. */
 export const checkoutQueryKey = ['billing', 'checkout'] as const;
@@ -50,8 +48,4 @@ export function requestCheckout(api: ApiClient, signal?: AbortSignal): Promise<C
 export function saveCheckoutData(api: ApiClient, email: string): Promise<Paywall> {
   const body: CheckoutDataBody = { email, accept_offer_autopay: true, accept_pd_processing: true };
   return api.request<Paywall>(CHECKOUT_DATA_PATH, { method: 'POST', body });
-}
-
-export function requestStarsInvoice(api: ApiClient): Promise<StarsInvoiceResponse> {
-  return api.request<StarsInvoiceResponse>(STARS_INVOICE_PATH, { method: 'POST' });
 }

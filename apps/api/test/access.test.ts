@@ -82,7 +82,7 @@ describe('маршрут с requiresAccess', () => {
         period_days: 30,
         trial_days: 30,
       },
-      methods: ['yookassa', 'stars'],
+      methods: ['yookassa'],
       email_form_required: true,
     });
     expect(paidHandlerCalls.count).toBe(before);
@@ -173,7 +173,7 @@ describe('маршрут с requiresAccess', () => {
       .execute();
 
     const body = paymentRequiredResponseSchema.parse((await paid(token)).json());
-    expect(body.paywall.methods).toEqual(['stars']);
+    expect(body.paywall.methods).toEqual([]);
     // Email есть, согласий нет — форма нужна.
     expect(body.paywall.email_form_required).toBe(true);
     const form = await ctx.app.inject({

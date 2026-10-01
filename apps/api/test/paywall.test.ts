@@ -357,7 +357,7 @@ describe('без доступа (§6.2 правила paywall 1, 3, 5)', () => {
       const body = paymentRequiredResponseSchema.parse(response.json());
       // Данные шторки оплаты [решение 11]: цены ₽ и ⭐, способы, форма email.
       expect(body.paywall.plan).toMatchObject({ price_rub: 49_900, price_xtr: 299 });
-      expect(body.paywall.methods).toEqual(['yookassa', 'stars']);
+      expect(body.paywall.methods).toEqual(['yookassa']);
       expect(body.paywall.email_form_required).toBe(true);
       expectNoSupplierData(body, where);
       return;

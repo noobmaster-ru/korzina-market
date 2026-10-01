@@ -2,28 +2,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BootstrapResponse, CheckoutResponse } from '@tema/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { hasAccessNow } from '../api/access.ts';
-import {
-  checkoutQueryKey,
-  requestCheckout,
-  requestStarsInvoice,
-  saveCheckoutData,
-} from '../api/billing.ts';
+import { checkoutQueryKey, requestCheckout, saveCheckoutData } from '../api/billing.ts';
 import { bootstrapQueryKey } from '../api/bootstrap.ts';
 import { useApi } from '../api/catalog.ts';
 import { ApiError } from '../api/client.ts';
-import { onAppResume, openInvoice, openLink } from '../platform/index.ts';
+import { onAppResume, openLink } from '../platform/index.ts';
 import { PAYWALL_TEXTS } from '../texts.ts';
 
 // Действия шторки оплаты (PLAN §6.2 «Шторка оплаты», §8.3 п. 1 и 3, §8.4 п. 1; этап 5.5):
 // - карта: ссылку редиректора (`POST /v1/billing/checkout`) шторка берёт заранее, пока открыта, и
 //   по тапу открывает синхронно — окно жеста у `openLink` (§5.2). Не успела — запрос по тапу, до
 //   10 с Android ещё откроет. Нет email или согласий — сначала форма (`checkout-data`);
-// - Stars: счёт (`POST /v1/billing/stars/invoice`) → окно оплаты Telegram;
-// - после оплаты доступ обновляет повторный bootstrap: при возврате в приложение (из браузера
-//   после карты) и несколько раз после окна Stars, пока worker применяет оплату. Исход на клиенте
-//   оплатой не считается — источник истины у сервера.
+// - после оплаты доступ обновляет bootstrap при возврате из браузера.
+//   Источник истины об оплате — сервер.
 
-export type PaywallMethod = 'card' | 'stars';
+export type PaywallMethod = 'card';
 
 export interface PaywallActions {
   /** Идёт запрос или открыто окно оплаты этим способом. */
@@ -40,8 +33,6 @@ export interface PaywallActions {
 
 /** Ссылку, которой осталось жить меньше, не открываем — берём новую. */
 const LINK_MIN_TTL_MS = 60_000;
-/** Опрос bootstrap после окна Stars: worker применяет оплату за секунды. */
-const STARS_POLL_MS = [2_000, 5_000, 10_000, 20_000, 40_000] as const;
 /** Минимальная проверка формата: остальное скажет API (400). */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -81,14 +72,10 @@ export function usePaywallActions(options: {
     },
   });
 
-  // Оплата начата: ждём её исхода — bootstrap при возврате в приложение и опрос после Stars.
+  // Оплата начата: ждём её исхода — bootstrap при возврате в приложение.
   const awaiting = useRef(false);
-  const polls = useRef<ReturnType<typeof setTimeout>[]>([]);
   const refreshAccess = () =>
     queryClient.refetchQueries({ queryKey: bootstrapQueryKey }, { cancelRefetch: false });
-  const stopPolling = () => {
-    for (const timer of polls.current.splice(0)) clearTimeout(timer);
-  };
 
   useEffect(
     () =>
@@ -98,12 +85,6 @@ export function usePaywallActions(options: {
       }),
     [queryClient],
   );
-  useEffect(() => {
-    const timers = polls.current;
-    return () => {
-      for (const timer of timers.splice(0)) clearTimeout(timer);
-    };
-  }, []);
 
   // Доступ появился, пока шторка открыта (оплата прошла) — закрываем её; ждать больше нечего.
   const closeRef = useRef(options.close);
@@ -112,7 +93,6 @@ export function usePaywallActions(options: {
   useEffect(() => {
     if (hasAccess && !hadAccess.current) {
       awaiting.current = false;
-      stopPolling();
       if (open) closeRef.current();
     }
     hadAccess.current = hasAccess;
@@ -164,42 +144,6 @@ export function usePaywallActions(options: {
       .finally(() => setPending(undefined));
   };
 
-  const payStars = async () => {
-    setPending('stars');
-    try {
-      const invoice = await requestStarsInvoice(api);
-      if (invoice.status === 'already_subscribed') {
-        setNotice(PAYWALL_TEXTS.notices.alreadySubscribed);
-        void refreshAccess();
-        return;
-      }
-      if (invoice.status === 'unavailable') {
-        setNotice(PAYWALL_TEXTS.notices.starsUnavailable);
-        return;
-      }
-      const result = await openInvoice(invoice.url);
-      if (result === 'paid' || result === 'pending') {
-        awaiting.current = true;
-        stopPolling();
-        polls.current.push(
-          ...STARS_POLL_MS.map((delay) =>
-            setTimeout(() => {
-              if (awaiting.current) void refreshAccess();
-            }, delay),
-          ),
-        );
-      } else if (result === 'failed') {
-        setNotice(PAYWALL_TEXTS.notices.starsFailed);
-      } else if (result === 'unavailable') {
-        setNotice(PAYWALL_TEXTS.notices.starsUnavailable);
-      }
-    } catch {
-      setNotice(PAYWALL_TEXTS.notices.failed);
-    } finally {
-      setPending(undefined);
-    }
-  };
-
   const submitCheckout = async (email: string) => {
     if (!EMAIL.test(email)) {
       setEmailError(PAYWALL_TEXTS.email.invalid);
@@ -231,11 +175,10 @@ export function usePaywallActions(options: {
     emailError,
     notice,
     dismissNotice: () => setNotice(undefined),
-    pay: (method) => {
+    pay: () => {
       if (pending !== undefined) return;
       setNotice(undefined);
-      if (method === 'card') payCard();
-      else void payStars();
+      payCard();
     },
     submitCheckout: (email) => {
       if (pending !== undefined) return;

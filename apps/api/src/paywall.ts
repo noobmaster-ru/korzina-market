@@ -22,7 +22,6 @@ export async function loadPaywall(db: Database, userId: string): Promise<Paywall
       'plans.period_days',
       'plans.trial_days',
       'app_settings.yookassa_enabled_in_miniapp',
-      'app_settings.stars_enabled',
       eb.selectFrom('users').select('users.email').where('users.id', '=', userId).as('email'),
     ])
     .where('plans.is_active', '=', true)
@@ -33,7 +32,7 @@ export async function loadPaywall(db: Database, userId: string): Promise<Paywall
 
   const methods: PaymentMethod[] = [];
   if (row.yookassa_enabled_in_miniapp) methods.push('yookassa');
-  if (row.stars_enabled) methods.push('stars');
+  // Решение заказчика 01.10.2026 (PLAN §19 п. 60): только карта, даже при старом флаге БД.
 
   return {
     plan: {

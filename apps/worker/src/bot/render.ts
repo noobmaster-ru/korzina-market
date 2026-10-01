@@ -26,17 +26,6 @@ export interface RenderContext {
   /** Домен лендинга с офертой и политикой ПД (решение заказчика 29.09.2026). */
   readonly appDomain: string;
   readonly now: Date;
-  /**
-   * Счёт-подписка Stars для url-кнопки под B4 и B8 (§8.4 п. 1): ссылка или `undefined` — счёт
-   * не создался, кнопка откроет шторку оплаты в Mini App.
-   */
-  readonly starsInvoiceLink?: (userId: string, plan: StarsPlan) => Promise<string | undefined>;
-}
-
-/** Тариф для счёта Stars: название (оно же подпись цены) и цена в звёздах. */
-export interface StarsPlan {
-  readonly title: string;
-  readonly priceXtr: number;
 }
 
 /** Пользователь-получатель: что нужно текстам о доступе. */
@@ -102,29 +91,20 @@ function legalVars(appDomain: string): Pick<BotTextVars, 'OFFER_URL' | 'PRIVACY_
 
 /**
  * Цена тарифа и кнопки оплаты по флагам в боте (§8.2) — у B4 и B8 «автопродление отключено».
- * Stars — url-кнопкой со счётом на этого пользователя (§8.4 п. 1).
+ * Только оплата картой (PLAN §19 п. 60).
  */
-async function paymentOffer(ctx: RenderContext, userId: string) {
+async function paymentOffer(ctx: RenderContext, _userId: string) {
   const [plan, settings] = await Promise.all([
     ctx.db
       .selectFrom('plans')
-      .select(['title', 'price_rub', 'price_xtr', 'period_label'])
+      .select(['price_rub', 'period_label'])
       .where('is_active', '=', true)
       .executeTakeFirstOrThrow(),
-    ctx.db
-      .selectFrom('app_settings')
-      .select(['yookassa_enabled_in_bot', 'stars_enabled'])
-      .executeTakeFirstOrThrow(),
+    ctx.db.selectFrom('app_settings').select('yookassa_enabled_in_bot').executeTakeFirstOrThrow(),
   ]);
-  const starsUrl = settings.stars_enabled
-    ? await ctx.starsInvoiceLink?.(userId, { title: plan.title, priceXtr: plan.price_xtr })
-    : undefined;
-  const keyboard = paymentKeyboard(
-    (key) => ctx.texts.text(key),
-    ctx.miniAppUrl,
-    { card: settings.yookassa_enabled_in_bot, stars: settings.stars_enabled },
-    starsUrl,
-  );
+  const keyboard = paymentKeyboard((key) => ctx.texts.text(key), {
+    card: settings.yookassa_enabled_in_bot,
+  });
   return {
     price: formatPlanPrice(plan.price_rub, plan.period_label),
     ...(keyboard === undefined ? {} : { keyboard }),

@@ -18,9 +18,8 @@ function renderSheet(props: Partial<PaywallSheetProps> = {}) {
       title="Подписка {BRAND}"
       price="499 ₽"
       period="/мес"
-      methods={{ card: true, stars: true }}
+      methods={{ card: true }}
       cardLabel="Оплата РФ картой"
-      starsLabel="299 ⭐"
       note="Автопродление"
       {...props}
     />,
@@ -33,28 +32,27 @@ describe('PaywallSheet', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Подписка {BRAND}' });
     expect(dialog.textContent).toContain('499 ₽/мес');
     expect(screen.getByRole('button', { name: 'Оплата РФ картой' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '299 ⭐' })).toBeTruthy();
+    expect(dialog.querySelector('[data-method="stars"]')).toBeNull();
     expect(screen.getByText('Автопродление')).toBeTruthy();
     // Без checkoutForm формы нет.
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('без формы: кнопки вызывают onPay(card | stars)', async () => {
+  it('без формы: кнопка вызывает onPay(card)', async () => {
     const onPay = vi.fn();
     renderSheet({ onPay });
     fireEvent.click(await screen.findByRole('button', { name: 'Оплата РФ картой' }));
-    fireEvent.click(screen.getByRole('button', { name: '299 ⭐' }));
-    expect(onPay.mock.calls).toEqual([['card'], ['stars']]);
+    expect(onPay.mock.calls).toEqual([['card']]);
   });
 
   it('флаги §8.2: выключенный способ не показывается', async () => {
-    renderSheet({ methods: { card: false, stars: true }, checkoutForm: FORM });
+    renderSheet({ methods: { card: false }, checkoutForm: FORM });
     await screen.findByRole('dialog');
     expect(screen.queryByRole('button', { name: 'Оплата РФ картой' })).toBeNull();
     // Форма нужна только для карты.
     expect(screen.queryByRole('textbox')).toBeNull();
     cleanup();
-    renderSheet({ methods: { card: true, stars: false } });
+    renderSheet({ methods: { card: true } });
     await screen.findByRole('dialog');
     expect(screen.queryByRole('button', { name: '299 ⭐' })).toBeNull();
   });
@@ -104,10 +102,12 @@ describe('PaywallSheet', () => {
   });
 
   it('отправка: кнопка способа — aria-busy, все кнопки и форма недоступны', async () => {
-    renderSheet({ checkoutForm: FORM, pending: 'stars' });
-    const stars = (await screen.findByRole('button', { name: '299 ⭐' })) as HTMLButtonElement;
-    expect(stars.disabled).toBe(true);
-    expect(stars.getAttribute('aria-busy')).toBe('true');
+    renderSheet({ checkoutForm: FORM, pending: 'card' });
+    const card = (await screen.findByRole('button', {
+      name: 'Оплата РФ картой',
+    })) as HTMLButtonElement;
+    expect(card.disabled).toBe(true);
+    expect(card.getAttribute('aria-busy')).toBe('true');
     expect(
       (screen.getByRole('button', { name: 'Оплата РФ картой' }) as HTMLButtonElement).disabled,
     ).toBe(true);

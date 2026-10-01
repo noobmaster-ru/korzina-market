@@ -2,7 +2,7 @@
 // истории без тега `visual`: сверять не с чем. Размеры и токены — реальные (компоненты
 // BottomSheet, PrimaryButton cta, TextField, Checkbox, NoteCard). Тексты — плейсхолдеры
 // [уточнить]: заголовок, подписи кнопок, форма и заметка нужны от заказчика (TEXTS.md «Тексты,
-// которых нет у конкурента»). Цена — из тарифа (CLAUDE.md: 499 ₽/мес, 299 ⭐).
+// которых нет у конкурента»). Цена — из тарифа (CLAUDE.md: 499 ₽/мес).
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { type CheckoutData, type PaymentMethod, PaywallSheet } from './PaywallSheet.tsx';
@@ -32,9 +32,8 @@ const meta = {
     title: 'Подписка ТЕМА',
     price: '499 ₽',
     period: '/мес',
-    methods: { card: true, stars: true },
+    methods: { card: true },
     cardLabel: 'Оплата РФ картой',
-    starsLabel: '299 ⭐',
     checkoutForm: FORM,
     note: 'Подписка продлевается автоматически каждый месяц. Отменить автопродление можно в «Настройках» [уточнить текст].',
     noteLink: { text: 'Условия подписки — в публичной оферте', href: 'https://example.com/offer' },
@@ -76,16 +75,10 @@ export const Pending: Story = {
   },
 };
 
-/** Флаг Stars выключен (§8.2) — только карта. */
-export const CardOnly: Story = {
-  name: 'Без Stars',
-  args: { methods: { card: true, stars: false } },
-};
-
-/** Флаг ЮKassa в Mini App выключен (§8.2) — только Stars, формы нет (она нужна только карте). */
-export const StarsOnly: Story = {
-  name: 'Без карты',
-  args: { methods: { card: false, stars: true } },
+/** Оплата картой выключена — кнопки и формы нет. */
+export const Unavailable: Story = {
+  name: 'Оплата недоступна',
+  args: { methods: { card: false } },
 };
 
 /** Полный цикл: галочки, email, отправка → «отправка» до ответа (имитация). */

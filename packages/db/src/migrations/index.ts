@@ -19,6 +19,7 @@ import * as m20260929190000 from './20260929190000_legal_documents_v1.ts';
 import * as m20260929200000 from './20260929200000_legal_documents_v2.ts';
 import * as m20260930100000 from './20260930100000_catalog_import_refs.ts';
 import * as m20261001100000 from './20261001100000_supplier_top.ts';
+import * as m20261001110000 from './20261001110000_card_only.ts';
 
 /**
  * Явный реестр миграций. Прод-бандл Vite не видит папку на диске, поэтому и kysely-ctl,
@@ -51,4 +52,5 @@ export const migrations: Readonly<Record<string, Migration>> = {
   '20260929200000_legal_documents_v2': m20260929200000,
   '20260930100000_catalog_import_refs': m20260930100000,
   '20261001100000_supplier_top': m20261001100000,
+  '20261001110000_card_only': m20261001110000,
 };

@@ -8,7 +8,6 @@ import {
   type BotActions,
   createBotActions,
   PRE_CHECKOUT_ERRORS,
-  PRE_CHECKOUT_TTL_MS,
   UPDATE_SEEN_TTL_S,
 } from '../src/actions.ts';
 import type { BotUserProfile } from '../src/users.ts';
@@ -508,97 +507,18 @@ describe('Stars: pre_checkout и апдейты (§8.4 п. 2–5; этап 5.4)'
       .execute();
   }
 
-  it('свой счёт по цене тарифа — ok и резерв pre_checkout; повтор того же счёта — ok без второго', async () => {
+  it('отклоняет любые счета, включая известную подписку, даже при старом включённом флаге', async () => {
     const { externalId, userId } = await newUser();
     await setStars(true);
     const payload = starsPayload(userId);
-    expect(await actions.preCheckout(query(externalId, payload))).toEqual({ ok: true });
-    expect(await actions.preCheckout(query(externalId, payload))).toEqual({ ok: true });
-    expect(await reservations(userId)).toEqual([
-      {
-        status: 'pre_checkout',
-        kind: 'initial',
-        amount: 299,
-        currency: 'XTR',
-        stars_payload: payload,
-        provider_payment_id: null,
-      },
-    ]);
-  });
-
-  it('чужой счёт, не наш payload, незнакомый пользователь — отказ «другой аккаунт»', async () => {
-    const owner = await newUser();
-    const payer = await newUser();
-    await setStars(true);
-    const foreign = { ok: false, error: PRE_CHECKOUT_ERRORS.foreign };
-    expect(await actions.preCheckout(query(payer.externalId, starsPayload(owner.userId)))).toEqual(
-      foreign,
-    );
-    expect(await actions.preCheckout(query(payer.externalId, 'sub:not-ours'))).toEqual(foreign);
-    expect(await actions.preCheckout(query(999_999_999, starsPayload(owner.userId)))).toEqual(
-      foreign,
-    );
-    expect(await reservations(payer.userId)).toEqual([]);
-  });
-
-  it('флаг выключен — отказ; не та цена или валюта — «цена изменилась»', async () => {
-    const { externalId, userId } = await newUser();
-    await setStars(false);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId)))).toEqual({
-      ok: false,
-      error: PRE_CHECKOUT_ERRORS.disabled,
-    });
-    await setStars(true);
-    const price = { ok: false, error: PRE_CHECKOUT_ERRORS.price };
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId), 1))).toEqual(price);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId), 299, 'RUB'))).toEqual(
-      price,
-    );
+    await subscribe(userId, payload);
+    for (const invoice of [payload, starsPayload(userId), 'invalid']) {
+      expect(await actions.preCheckout(query(externalId, invoice))).toEqual({
+        ok: false,
+        error: PRE_CHECKOUT_ERRORS.disabled,
+      });
+    }
     expect(await reservations(userId)).toEqual([]);
-  });
-
-  it('подписка с автопродлением — отказ; счёт этой подписки (продление) — всегда ok, даже с выключенным флагом', async () => {
-    const { externalId, userId } = await newUser();
-    await setStars(true);
-    const subscribed = starsPayload(userId);
-    await subscribe(userId, subscribed);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId)))).toEqual({
-      ok: false,
-      error: PRE_CHECKOUT_ERRORS.subscribed,
-    });
-    await setStars(false);
-    expect(await actions.preCheckout(query(externalId, subscribed))).toEqual({ ok: true });
-    expect(await reservations(userId)).toEqual([]);
-  });
-
-  it('другой счёт в резерве моложе 10 минут — «оплата уже идёт»; старше — не мешает', async () => {
-    const { externalId, userId } = await newUser();
-    await setStars(true);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId)))).toEqual({
-      ok: true,
-    });
-    now = new Date(NOW.getTime() + 5 * 60_000);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId)))).toEqual({
-      ok: false,
-      error: PRE_CHECKOUT_ERRORS.parallel,
-    });
-    now = new Date(NOW.getTime() + PRE_CHECKOUT_TTL_MS + 60_000);
-    expect(await actions.preCheckout(query(externalId, starsPayload(userId)))).toEqual({
-      ok: true,
-    });
-    expect(await reservations(userId)).toHaveLength(2);
-  });
-
-  it('два pre_checkout одного пользователя одновременно — один резерв (advisory lock)', async () => {
-    const { externalId, userId } = await newUser();
-    await setStars(true);
-    const answers = await Promise.all([
-      actions.preCheckout(query(externalId, starsPayload(userId))),
-      actions.preCheckout(query(externalId, starsPayload(userId))),
-    ]);
-    expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
-    expect(answers).toContainEqual({ ok: false, error: PRE_CHECKOUT_ERRORS.parallel });
-    expect(await reservations(userId)).toHaveLength(1);
   });
 
   it('starsUpdate — строка webhook_events и задача stars.process_event в одной транзакции', async () => {

@@ -92,7 +92,6 @@ export const PRODUCT_TEXTS = {
  */
 export const PAYWALL_TEXTS = {
   card: 'Оплата РФ картой 🇷🇺',
-  stars: (priceXtr: number) => `${priceXtr} ⭐`,
   note: 'Подписка продлевается автоматически каждый месяц. Отключить автопродление можно в «Настройках».',
   /** Ссылка на оферту в конце заметки [закон]. */
   noteLink: 'Условия подписки — в публичной оферте',
@@ -114,9 +113,7 @@ export const PAYWALL_TEXTS = {
   /** Уведомления (Toast) об исходе нажатия. */
   notices: {
     cardUnavailable: 'Оплата картой сейчас недоступна',
-    starsUnavailable: 'Оплата звёздами сейчас недоступна',
     alreadySubscribed: 'Подписка уже оформлена',
-    starsFailed: 'Оплата звёздами не прошла',
     failed: 'Не удалось открыть оплату. Попробуйте ещё раз',
   },
 } as const;

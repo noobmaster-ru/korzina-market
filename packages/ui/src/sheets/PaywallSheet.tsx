@@ -10,9 +10,7 @@
 // - «Оплата РФ картой»: если нужны email и согласия (`checkoutForm`), кнопка отправляет форму —
 //   `onCheckoutSubmit` (→ `POST /v1/billing/checkout-data`, затем `openLink('/pay/checkout?t=…')`);
 //   иначе сразу `onPay('card')`;
-// - «Stars»: `onPay('stars')` (→ `POST /v1/billing/stars/invoice` → `invoice.openUrl`);
-// - какие способы показывать — флаги §8.2 (`payments.yookassa.enabled_in_miniapp`,
-//   `payments.stars.enabled`) приходят в ответе 402 / bootstrap, сюда — пропсом `methods`.
+// - доступность оплаты картой приходит в ответе 402 / bootstrap, сюда — пропсом `methods`.
 import { type FormEvent, type MouseEvent, type ReactNode, useId, useState } from 'react';
 import { NoteCard } from '../cards/NoteCard.tsx';
 import { Checkbox } from '../controls/Checkbox.tsx';
@@ -20,14 +18,12 @@ import { PrimaryButton } from '../controls/PrimaryButton.tsx';
 import { TextField } from '../controls/TextField.tsx';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet.tsx';
 
-export type PaymentMethod = 'card' | 'stars';
+export type PaymentMethod = 'card';
 
 /** Флаги способов оплаты (§8.2). Выключенный способ не показывается. */
 export interface PaymentMethods {
   /** ЮKassa в Mini App — `payments.yookassa.enabled_in_miniapp`. */
   card: boolean;
-  /** Telegram Stars — `payments.stars.enabled`. */
-  stars: boolean;
 }
 
 /**
@@ -86,8 +82,6 @@ export interface PaywallSheetProps
   methods: PaymentMethods;
   /** Подпись кнопки ЮKassa: «Оплата РФ картой» [уточнить]. */
   cardLabel: ReactNode;
-  /** Подпись кнопки Stars: «299 ⭐» [уточнить]. */
-  starsLabel: ReactNode;
   /** Форма email и согласий; не задана — данные для чека уже есть, форма не нужна. */
   checkoutForm?: PaywallCheckoutForm;
   /** Заметка об автопродлении (NoteCard) [уточнить текст]. */
@@ -99,7 +93,7 @@ export interface PaywallSheetProps
    * форма недоступны, чтобы не создать второй платёж.
    */
   pending?: PaymentMethod;
-  /** Оплата без формы: карта (данные для чека уже есть) или Stars. */
+  /** Оплата без формы: карта (данные для чека уже есть). */
   onPay?: (method: PaymentMethod) => void;
   /** Отправка формы перед оплатой картой. */
   onCheckoutSubmit?: (data: CheckoutData) => void;
@@ -116,7 +110,6 @@ export function PaywallSheet({
   period,
   methods,
   cardLabel,
-  starsLabel,
   checkoutForm,
   note,
   noteLink,
@@ -187,7 +180,7 @@ export function PaywallSheet({
          * Кнопки способов оплаты — PrimaryButton `cta` [9326] на всю ширину, по одной в ряд (как
          * клавиатура B4, §7). Зазор 10 — как между строками контактов, [уточнить].
          */}
-        {(showCard || methods.stars) && (
+        {showCard && (
           <div className="mt-24 flex min-w-0 flex-col gap-10">
             {showCard && (
               <PrimaryButton
@@ -201,18 +194,6 @@ export function PaywallSheet({
                 onClick={showForm ? undefined : () => onPay?.('card')}
               >
                 {cardLabel}
-              </PrimaryButton>
-            )}
-            {methods.stars && (
-              <PrimaryButton
-                variant="cta"
-                className="w-full"
-                data-method="stars"
-                disabled={busy}
-                aria-busy={pending === 'stars' || undefined}
-                onClick={() => onPay?.('stars')}
-              >
-                {starsLabel}
               </PrimaryButton>
             )}
           </div>

@@ -2,7 +2,6 @@ import { createTestDatabase, type TestDatabase } from '@tema/db/testing';
 import { createS3Client } from '@tema/storage/s3';
 import { createFakeS3, type FakeS3 } from '@tema/storage/testing';
 import { BOT_TEXTS, type SendLimiter, type SendPriority } from '@tema/telegram';
-import { parseStarsPayload, STARS_SUBSCRIPTION_PERIOD_S } from '@tema/telegram/bot-api';
 import { InputFile } from 'grammy';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -294,78 +293,31 @@ describe('виды сообщений', () => {
     );
   });
 
-  it('B4: цена тарифа, числа каталога, кнопки оплаты — по флагам; звёзды — счёт, без него — шторка', async () => {
+  it('B4 и B8 предлагают только карту, даже при старом включённом флаге Stars; счетов нет', async () => {
     const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-09-01T00:00:00Z') });
-    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
-    const noButtons = bot.calls[0]?.payload;
-    expect(String(noButtons?.text)).toContain('<b>Подписка — 499 ₽/мес</b>');
-    expect(String(noButtons?.text)).toContain('✔️ 0 проверенных поставщиков');
-    expect(noButtons?.reply_markup).toBeUndefined();
-
     await testDb.db
       .updateTable('app_settings')
-      .set({ yookassa_enabled_in_bot: true, stars_enabled: true })
+      .set({ stars_enabled: true, yookassa_enabled_in_bot: true })
       .execute();
-    const invoiceUrl = 'https://t.me/$StarsInvoiceB4';
-    bot.respond((call) => (call.method === 'createInvoiceLink' ? invoiceUrl : defaultResult(call)));
+    for (const kind of ['b4', 'b8'] as const) {
+      await runOutboxDispatch(
+        ctx(),
+        {
+          user_id: user.userId,
+          kind,
+          priority: 'reply',
+          ...(kind === 'b8' ? { b8: { outcome: 'stopped' as const } } : {}),
+        },
+        first,
+      );
+      expect(bot.calls.at(-1)?.payload.reply_markup).toEqual({
+        inline_keyboard: [[{ text: 'Оплата РФ картой 🇷🇺', callback_data: 'pay_card' }]],
+      });
+    }
+    expect(bot.calls.some((call) => call.method === 'createInvoiceLink')).toBe(false);
+    await testDb.db.updateTable('app_settings').set({ yookassa_enabled_in_bot: false }).execute();
     await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
-    // Звёзды — счёт-подписка на этого пользователя url-кнопкой (§8.4 п. 1, этап 5.4).
-    const invoice = bot.calls[1];
-    expect(invoice?.method).toBe('createInvoiceLink');
-    expect(invoice?.payload).toMatchObject({
-      title: 'Подписка ТЕМА',
-      currency: 'XTR',
-      prices: [{ label: 'Подписка ТЕМА', amount: 299 }],
-      subscription_period: STARS_SUBSCRIPTION_PERIOD_S,
-    });
-    expect(parseStarsPayload(String(invoice?.payload.payload))).toEqual({ userId: user.userId });
-    // Карта — в чат: B5 или B4a (этап 5.2).
-    expect(bot.calls[2]?.payload.reply_markup).toEqual({
-      inline_keyboard: [
-        [{ text: 'Оплата РФ картой 🇷🇺', callback_data: 'pay_card' }],
-        [{ text: 'Оплата звёздами ⭐', url: invoiceUrl }],
-      ],
-    });
-
-    // Счёт не создался — звёзды открывают шторку оплаты в Mini App, сообщение уходит.
-    bot.respond((call) =>
-      call.method === 'createInvoiceLink'
-        ? { error: { error_code: 502, description: 'Bad Gateway' } }
-        : defaultResult(call),
-    );
-    await runOutboxDispatch(ctx(), { user_id: user.userId, kind: 'b4', priority: 'reply' }, first);
-    const sheet = 'https://app.staging.example.ru/home?v=build-7&sheet=payment';
-    expect(bot.calls.at(-1)?.payload.reply_markup).toEqual({
-      inline_keyboard: [
-        [{ text: 'Оплата РФ картой 🇷🇺', callback_data: 'pay_card' }],
-        [{ text: 'Оплата звёздами ⭐', web_app: { url: sheet } }],
-      ],
-    });
-  });
-
-  it('B8 «автопродление отключено» — кнопки оплаты как у B4, звёзды — счёт; конфликт Stars — текст и меню', async () => {
-    const user = await createTestUser(testDb.db);
-    await testDb.db.updateTable('app_settings').set({ stars_enabled: true }).execute();
-    const invoiceUrl = 'https://t.me/$StarsInvoiceB8';
-    bot.respond((call) => (call.method === 'createInvoiceLink' ? invoiceUrl : defaultResult(call)));
-    await runOutboxDispatch(
-      ctx(),
-      { user_id: user.userId, kind: 'b8', priority: 'transactional', b8: { outcome: 'stopped' } },
-      first,
-    );
-    expect(String(bot.calls.at(-1)?.payload.text)).toContain('Не удалось продлить подписку');
-    expect(bot.calls.at(-1)?.payload.reply_markup).toEqual({
-      inline_keyboard: [[{ text: 'Оплата звёздами ⭐', url: invoiceUrl }]],
-    });
-
-    // Продление звёздами снова отключено: автопродление уже у другой подписки (§8.1).
-    await runOutboxDispatch(
-      ctx(),
-      { user_id: user.userId, kind: 'stars_conflict', priority: 'transactional' },
-      first,
-    );
-    expect(String(bot.calls.at(-1)?.payload.text)).toContain('<b>Продление звёздами отключено</b>');
-    expect(bot.calls.at(-1)?.payload.reply_markup).toEqual(MAIN_KEYBOARD);
+    expect(bot.calls.at(-1)?.payload.reply_markup).toBeUndefined();
   });
 
   it('B4a — форма в шторке оплаты; B5 — ссылка текстом [9467] и «Обновить ссылку» с платежом', async () => {
