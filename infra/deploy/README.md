@@ -4,7 +4,8 @@
 
 ```
 GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
-  lint → typecheck → test → build
+  lint / typecheck / test / build / E2E
+  build → Lighthouse; все проверки → check
   образы api/bot/worker/caddy/postgres ──push──► registry в РФ ──pull──┐
   bundle.sh → releases/<sha>/ ──────ssh/tar──► releases/<sha>/deploy/deploy.sh deploy
                                                  архив WAL-G → миграции → api-1 → api-2 → остальное
@@ -74,6 +75,20 @@ GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
 8. **DNS:** A/AAAA-записи `<domain>`, `app.<domain>`, `admin.<domain>` → IP сервера. Сертификаты Let's Encrypt Caddy выпускает сам через DNS-01 (API Timeweb DNS, секрет `TIMEWEB_DNS_TOKEN`): HTTP-01 и TLS-ALPN на части подсетей Timeweb не проходят (`Caddyfile.prod`, отклонение от §13.1).
 9. **Бэкапы:** таймеры systemd из `infra/backup` — по порядку из [infra/backup/README.md](../backup/README.md), раздел «Установка на хост»: переменные и секреты, первый деплой (он же проверяет архив WAL-G), `install.sh`, первая копия. `infra/backup` в релиз (`bundle.sh`) не входит намеренно: юниты ставятся на хост один раз через `sudo` и деплоем не обновляются, а копия в каждом релизе выглядела бы так, будто обновляются. Имя compose-проекта на сервере — `tema-<env>` (`tema-staging`, `tema-prod`).
 10. **Сеть compose** `tema-<env>_default`: подсеть `DOCKER_SUBNET`, динамические адреса — только из `DOCKER_IP_RANGE` (верхняя половина), статический `CADDY_IP` — вне этого диапазона. Иначе после перезагрузки хоста адрес Caddy может занять другой контейнер (особенно с мониторингом в той же сети), и Caddy не стартует. `deploy.sh` проверяет это при каждом запуске. IPAM существующей сети Docker не меняет: если сеть создана со старыми настройками, её нужно пересоздать (`deploy.sh compose down`, предварительно остановив мониторинг, затем деплой).
+
+## CI и повторный запуск проверок
+
+В [ci.yml](../../.github/workflows/ci.yml) `lint`, `typecheck`, `test`, `build` и `e2e` выполняются независимо. Postgres и Valkey нужны только `test`; соответствие типов БД миграциям проверяется там же. `build` проверяет size-limit и отсутствие сторонних пакетов в Node-бандлах, сохраняет сборку Mini App артефактом `miniapp-dist` на 30 дней. `lighthouse` скачивает эту сборку. `check` пропускает образы и деплой только после успеха всех проверок.
+
+Для повторного замера того же коммита: Actions → нужный запуск → **Re-run jobs → Re-run failed jobs**. Через CLI:
+
+```sh
+gh run rerun <run-id> --failed
+```
+
+Например, при падении Lighthouse успешные lint, typecheck, test, build и E2E не повторяются. После успеха Lighthouse продолжаются зависимые джобы, включая образы и деплой staging. Rerun использует прежний коммит и workflow: изменения кода или CI проверяются новым push. Это поведение описано в [документации GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+
+Отчёты Lighthouse находятся в артефакте `lighthouse-reports-<номер попытки>` даже при успешном замере; traces упавших E2E — в `playwright-reports-<номер попытки>`. Хранятся 7 дней. Скрытый каталог `.lighthouse` включён явно (`include-hidden-files: true`): иначе GitHub не загружает HTML-отчёты.
 
 ## Настройки GitHub
 

@@ -1368,7 +1368,7 @@ Stars — это платёжный адаптер в `packages/telegram` (ре�
 - Отдельно проверить: доступен ли `api.telegram.org` с NL и достижим ли NL с VPS в РФ.
 
 ### 13.3 CI/CD
-**Пайплайн.** Biome → tsc → Vitest → Playwright → size-limit / Lighthouse CI → сборка образов.
+**Пайплайн.** Независимые джобы `lint` (Biome + проверка sops), `typecheck` (tsc), `test` (Vitest + соответствие типов БД миграциям), `build` (сборка + size-limit + проверка Node-бандлов) и `e2e` (Playwright). `lighthouse` получает готовый `apps/miniapp/dist` из артефакта `build`, без повторной сборки; артефакт хранится 30 дней для rerun. Общая установка Node/pnpm и кэш store — `.github/actions/setup-node-pnpm`. `check` ждёт успеха всех шести проверок, затем — сборка образов и деплой staging. Разделено 01.10.2026 по предложению заказчика: `Re-run failed jobs` повторяет упавшие джобы и их зависимые, сохраняя успешные независимые проверки. Отчёты Lighthouse сохраняются при успехе и падении, включая скрытый каталог `.lighthouse`; имя содержит номер попытки.
 
 **Где работает CI.** Облачный CI (GitHub Actions / GitLab SaaS, по git-хостингу [уточнить]) или отдельная машина. **Не на ретрансляторе.**
 

@@ -1,4 +1,4 @@
-# CI (PLAN §13.3): Biome → tsc → Vitest → сборка → size-limit → Playwright → Lighthouse. При push
+# CI (PLAN §13.3): независимые lint, typecheck, test, build, E2E; Lighthouse — по артефакту build. При push
 # в main — образы в registry и деплой на staging. Прод — вручную через deploy.yml (workflow_dispatch).
 #
 # Настройки репозитория (Settings → Secrets and variables → Actions):
@@ -22,11 +22,36 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
 jobs:
-  check:
-    name: lint → typecheck → test → build
+  lint:
+    name: lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm lint
+
+      # В репозитории только зашифрованные секреты (CLAUDE.md, правило 5).
+      - name: Секреты зашифрованы sops
+        run: scripts/secrets.sh check
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm typecheck
+
+  test:
+    name: test + типы БД
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       # Тестам нужны Postgres 18 и Valkey 9; одноразовые БД тесты создают сами (CREATEDB).
       postgres:
@@ -50,35 +75,9 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://tema:tema@localhost:5432/tema_test
       TEST_VALKEY_URL: redis://localhost:6379/1
-      TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v5
-
-      # setup-node v5 сам включает кэш менеджера из packageManager и зовёт `pnpm store path`
-      # раньше, чем pnpm установлен (шаг ниже), — job падал на этом шаге. Store кэширует
-      # actions/cache ниже.
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-
-      # Версия pnpm — из packageManager. corepack есть в Node 24 (из Node 25+ его убрали).
-      - name: pnpm
-        run: |
-          corepack enable pnpm
-          corepack install
-          pnpm --version
-          echo "PNPM_STORE=$(pnpm store path)" >> "$GITHUB_ENV"
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.PNPM_STORE }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
+      - uses: ./.github/actions/setup-node-pnpm
       # Пакеты — по одному: у приватного репозитория раннер на 2 vCPU, и 14 пакетов разом душили
       # друг друга (сравнение кадров в @tema/ui шло по 10–25 с при лимите 5 с). Локально
       # последовательный прогон тоже стабильнее параллельного.
@@ -90,31 +89,18 @@ jobs:
       - name: Типы БД соответствуют миграциям
         run: pnpm --filter @tema/db codegen:check
 
+  build:
+    name: build + size-limit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm build
 
       # Бюджеты §5.3 по готовой сборке Mini App: старт, маршруты, шторки, CSS, HTML
       # (apps/miniapp/.size-limit.ts).
       - run: pnpm size
-
-      # E2E Mini App (§18): dev-сервер Vite с моком Telegram и API, браузер — Google Chrome
-      # раннера (браузеры Playwright не скачиваем).
-      - run: pnpm --filter @tema/miniapp test:e2e
-
-      # Lighthouse по прод-сборке (§5.3, §18 п. 4): 4G + VPN, CPU — телефон среднего класса
-      # (множитель калибруется по индексу машины), bootstrap отвечает за 50 мс, медиана пяти
-      # прогонов (apps/miniapp/tooling/lighthouse.ts).
-      - run: pnpm lighthouse
-
-      - name: Отчёты Lighthouse и Playwright
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: miniapp-reports
-          path: |
-            apps/miniapp/.lighthouse/
-            apps/miniapp/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
 
       # В бандлах api/bot/worker нет кода из node_modules: сторонние пакеты остаются external и
       # ставятся в образ из lockfile (infra/docker/Dockerfile, PLAN §13.3). Vite при build
@@ -139,9 +125,77 @@ jobs:
             *) exit "$rc" ;;
           esac
 
-      # В репозитории только зашифрованные секреты (CLAUDE.md, правило 5).
-      - name: Секреты зашифрованы sops
-        run: scripts/secrets.sh check
+      # Lighthouse получает ту же сборку без повторного build. Артефакт хранится весь
+      # срок, когда GitHub разрешает rerun (30 дней). При rerun build заменяет свою копию.
+      - name: Сборка Mini App для Lighthouse
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniapp-dist
+          path: apps/miniapp/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  e2e:
+    name: E2E Mini App
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+
+      # Dev-сервер Vite с моком Telegram и API; браузер — установленный Chrome раннера.
+      - run: pnpm --filter @tema/miniapp test:e2e
+
+      - name: Отчёты Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-reports-${{ github.run_attempt }}
+          path: apps/miniapp/test-results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  lighthouse:
+    name: Lighthouse
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Сборка Mini App
+        uses: actions/download-artifact@v4
+        with:
+          name: miniapp-dist
+          path: apps/miniapp/dist/
+
+      # Прод-сборка (§5.3, §18 п. 4): 4G + VPN, CPU — телефон среднего класса;
+      # bootstrap — 50 мс, медиана пяти прогонов. Бюджеты не меняем при rerun.
+      - run: pnpm lighthouse
+
+      # .lighthouse — скрытый каталог: без include-hidden-files отчёты пропадают.
+      # Сохраняем и успешные замеры, а номер попытки оставляет историю rerun.
+      - name: Отчёты Lighthouse
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports-${{ github.run_attempt }}
+          path: apps/miniapp/.lighthouse/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Единый барьер для публикации образов и деплоя: все проверки обязательны.
+  check:
+    name: проверки CI
+    needs: [lint, typecheck, test, build, e2e, lighthouse]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo 'Все проверки CI прошли'
 
   images:
     name: образ ${{ matrix.image }}

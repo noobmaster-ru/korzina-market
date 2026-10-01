@@ -1,0 +1,30 @@
+# Общая установка тулчейна для независимых проверок CI (PLAN §13.3).
+name: setup-node-pnpm
+description: Node из .node-version, pnpm из packageManager, кэш store и установка по lockfile
+runs:
+  using: composite
+  steps:
+    # setup-node иначе зовёт pnpm до его установки. Store кэшируем отдельным шагом.
+    - uses: actions/setup-node@v5
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    # Corepack есть в Node 24; версия pnpm берётся из packageManager.
+    - name: pnpm
+      shell: bash
+      run: |
+        corepack enable pnpm
+        corepack install
+        pnpm --version
+        echo "PNPM_STORE=$(pnpm store path)" >> "$GITHUB_ENV"
+
+    - uses: actions/cache@v4
+      with:
+        path: ${{ env.PNPM_STORE }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Зависимости
+      shell: bash
+      run: pnpm install --frozen-lockfile
