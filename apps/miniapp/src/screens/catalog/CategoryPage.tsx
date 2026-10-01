@@ -6,6 +6,7 @@ import { useBootstrap } from '../../api/bootstrap.ts';
 import { categoryQuery, useApi } from '../../api/catalog.ts';
 import { ApiError } from '../../api/client.ts';
 import { categoryFromTree } from '../../catalog/categories.ts';
+import { CategoryIcon } from '../../catalog/category-icons.tsx';
 import { useProductCards } from '../../catalog/product-cards.tsx';
 import { skeletons } from '../../catalog/product-grid.tsx';
 import { useSearchField, useSearchResults } from '../../catalog/search.tsx';
@@ -73,7 +74,9 @@ export function CategoryPage() {
             image={
               child.image ? (
                 <Picture sources={child.image} priority={index < FIRST_SCREEN_ROWS} />
-              ) : undefined
+              ) : (
+                <CategoryIcon title={child.title} priority={index < FIRST_SCREEN_ROWS} />
+              )
             }
             onClick={() => open(child.id)}
           >

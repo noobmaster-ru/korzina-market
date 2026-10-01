@@ -126,11 +126,20 @@ describe('категория [9299]', () => {
     expect(pane()?.textContent).toContain(CATALOG_TEXTS.allProducts);
     expect(pane()?.textContent).toContain('Блузки и рубашки');
     expect(pane()?.textContent).toContain('Платья');
-    expect(pane()?.querySelector('img')).toBeNull();
+    expect(pane()?.querySelector('picture')).toBeNull();
+    expect(button(app, 'Блузки и рубашки')?.querySelector('img')?.getAttribute('src')).toBe(
+      '/catalog-icons/blouse.svg',
+    );
+    expect(button(app, 'Платья')?.querySelector('img')?.getAttribute('src')).toBe(
+      '/catalog-icons/dress.svg',
+    );
 
     await act(async () => answer());
     await vi.waitFor(() =>
       expect(pane()?.querySelector('img')?.getAttribute('src')).toBe('/img/blouses@2x'),
+    );
+    expect(button(app, 'Платья')?.querySelector('img')?.getAttribute('src')).toBe(
+      '/catalog-icons/dress.svg',
     );
   });
 

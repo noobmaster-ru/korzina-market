@@ -131,6 +131,13 @@ export async function startMeasureServer({
       res.writeHead(404).end();
       return;
     }
+    // Публичные SVG категорий не имеют хеша в имени: перепроверяем, как index.html.
+    if (pathname.startsWith('/catalog-icons/')) {
+      const file = await load(pathname);
+      if (file) return send(req, res, file, 'no-cache');
+      res.writeHead(404).end();
+      return;
+    }
     // History-роутер (§5.1): любой путь приложения — index.html.
     const index = await load('index.html');
     if (!index) throw new Error(`нет ${join(root, 'index.html')}: сначала pnpm build`);

@@ -312,6 +312,33 @@ Lifecycle не ограничивает размер загрузки. Admin API
      api-1 node dist/catalog-import.js sadovod --publish'
    ```
 
+## Аватары поставщиков
+
+По решению заказчика 01.10.2026 (PLAN §19 п. 59) аватары берём из публичных
+Telegram-каналов/контактов книги. Подготовка локально, без токена Telegram:
+
+```sh
+node apps/api/src/catalog-avatars.ts prepare sadovod/поставщики_садовод.xlsx sadovod/avatars
+```
+
+В папке — фото и `manifest.json` с источниками и SHA-256. Канал имеет приоритет
+перед контактным аккаунтом. Общее `og:image` не считается фото профиля;
+недоступные фотографии попадают в список `missing`.
+
+Перенести подготовленную папку на сервер через `rsync`, затем сухой прогон:
+
+```sh
+ssh tema-staging 'cd /opt/tema/staging && current/deploy/deploy.sh compose run --rm --no-deps \
+  -v "$HOME/sadovod-avatars:/import:ro" api-1 node dist/catalog-avatars.js apply /import'
+```
+
+Для записи повторить с `--apply`. Загрузка через S3 → CatalogWriter →
+`images.process`, с аудитом и обновлением версии каталога. Существующие аватары
+и поставщики вне манифеста не меняются. Повторный запуск пропускает готовые и
+ожидающие фото. По окончании проверить `avatar_key` / `avatar_upload_key` у
+импортированных поставщиков и удалить временную папку на сервере.
+01.10.2026 на staging обработаны все 87 аватаров, без ошибок.
+
 ## Заметки
 
 - **Ассеты Mini App прошлых релизов** копятся в томе `app_assets` 30 дней (`ASSETS_RETENTION_DAYS`). У открытого приложения старый `index.html` продолжает грузить свои чанки.

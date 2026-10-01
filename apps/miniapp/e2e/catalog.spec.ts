@@ -10,6 +10,11 @@ const last = LIST.at(-1);
 test('каталог → категория → подкатегория → список [9297, 9299, 9300]', async ({ page }) => {
   await mockApi(page);
   await page.goto('/catalog');
+  const icon = page.getByRole('button', { name: 'Новый Год', exact: true }).locator('img');
+  await expect(icon).toHaveAttribute('src', '/catalog-icons/tree-tile.svg');
+  await expect
+    .poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Женщинам', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}$`));
   await expect(page.getByRole('heading', { name: 'Женщинам' })).toBeVisible();

@@ -4,6 +4,7 @@ import { CategoryTile } from '@tema/ui';
 import type { ReactNode } from 'react';
 import type { Tab } from '../navigation/tabs.ts';
 import { Picture } from '../ui/Picture.tsx';
+import { CategoryIcon } from './category-icons.tsx';
 
 // Плитки разделов: один набор и порядок на главной и в каталоге [9294/9297], из bootstrap
 // (§6.1 п. 2). Без доступа — те же плитки, без замка и размытия [решение 5].
@@ -35,7 +36,9 @@ export function useTiles(tab: Tab, tiles: readonly TileDto[]): ReactNode {
       image={
         tile.image ? (
           <Picture sources={tile.image} priority={index < FIRST_SCREEN_TILES} />
-        ) : undefined
+        ) : (
+          <CategoryIcon title={tile.title} tile priority={index < FIRST_SCREEN_TILES} />
+        )
       }
       onClick={() => void open(tile.target)}
     >

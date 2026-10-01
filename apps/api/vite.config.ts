@@ -27,6 +27,7 @@ export default defineConfig({
         seed: 'src/seed.ts',
         // Импорт каталога из книги Excel (Садовод): node dist/catalog-import.js sadovod <каталог>
         'catalog-import': 'src/catalog-import.ts',
+        'catalog-avatars': 'src/catalog-avatars.ts',
       },
       output: {
         entryFileNames: '[name].js',
