@@ -59,8 +59,8 @@ async function linkApi(
   });
   return { calls, inputs, posts: () => posts, polls: () => polls };
 }
-async function paste(page: Page, text: string) {
-  await page.getByPlaceholder('Поиск', { exact: true }).evaluate((input, text) => {
+async function paste(page: Page, text: string, placeholder = 'Поиск') {
+  await page.getByPlaceholder(placeholder, { exact: true }).evaluate((input, text) => {
     const clipboard = new DataTransfer();
     clipboard.setData('text/plain', text);
     input.dispatchEvent(
@@ -68,6 +68,51 @@ async function paste(page: Page, text: string) {
     );
   }, text);
 }
+test('меню WB → инструкция товара → артикул; назад, вкладки и reload сохраняют поиск', async ({
+  page,
+}, testInfo) => {
+  const api = await linkApi(page, { wildberries: true });
+  await page.goto('/catalog');
+  const menu = page.getByRole('region', { name: 'Поиск WB', exact: true });
+  await expect(menu.getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('wb-menu.png') });
+  await menu.getByRole('button', { name: 'Поиск по ссылке/артикулу на WB', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalog\/wb-product$/);
+  await expect(page.getByRole('heading', { name: 'Как пользоваться', exact: true })).toBeVisible();
+  await expect(page.getByText(/Например: 103366108/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('wb-product-guide.png') });
+  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'Поиск по ссылке/артикулу на WB', exact: true }).click();
+  const input = page.getByPlaceholder('Ссылка или артикул WB', { exact: true });
+  await input.fill('103366108');
+  await expect(page.getByRole('button', { name: 'Найти похожие', exact: true })).toBeVisible();
+  expect(api.posts()).toBe(0);
+  await input.press('Enter');
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  expect(api.inputs).toEqual(['103366108']);
+  expect(api.calls.some((call) => call.includes('/search?'))).toBe(false);
+  expect(page.url()).not.toContain('103366108');
+  await page.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(
+    page.locator('[data-tab-pane="home"]').getByPlaceholder('Поиск', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  expect(api.posts()).toBe(1);
+});
+test('ссылка на товар запускает тот же поиск из инструкции WB', async ({ page }) => {
+  const api = await linkApi(page, { wildberries: true });
+  await page.goto('/catalog/wb-product');
+  const raw = 'https://www.wildberries.ru/catalog/103366108/detail.aspx';
+  await paste(page, raw, 'Ссылка или артикул WB');
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  expect(api.inputs).toEqual([raw]);
+  expect(api.calls.some((call) => call.includes('/search?'))).toBe(false);
+});
 test('длинная вставка, источник, наши карточки и товар без доступа; URL не уходит в q', async ({
   page,
 }) => {
@@ -160,6 +205,8 @@ for (const raw of ['https://www.ozon.ru/product/plate-1599981568/', '103366108']
     await expect(page.getByText('Джемпер из Wildberries')).toHaveCount(0);
     await input.fill('');
     await expect(page).toHaveURL(/\/catalog$/);
-    await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Поиск по ссылке/артикулу на WB', exact: true }),
+    ).toBeVisible();
   });
 }
