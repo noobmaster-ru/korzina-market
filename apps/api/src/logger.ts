@@ -47,7 +47,7 @@ const REDACT_PATHS = [
 
 // Параметры запроса с секретами: `t` — одноразовый токен редиректора оплаты `/pay/checkout?t=`
 // (§6.2); initData и токены в URL клиент не кладёт, но если положит — в лог они не попадут.
-const SENSITIVE_QUERY_KEYS = new Set(['t', 'token', 'initdata', 'tgwebappdata']);
+const SENSITIVE_QUERY_KEYS = new Set(['t', 'token', 'initdata', 'tgwebappdata', 'shareid']);
 
 export function redactUrl(url: string): string {
   const queryStart = url.indexOf('?');

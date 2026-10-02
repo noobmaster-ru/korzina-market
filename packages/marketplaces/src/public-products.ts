@@ -24,6 +24,36 @@ const SAVE =
   "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[3]) end return 0";
 const ACQUIRE = `redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',ARGV[1]); if redis.call('ZCARD',KEYS[1])>=2 or redis.call('EXISTS',KEYS[2])==1 then return 0 end; redis.call('SET',KEYS[2],ARGV[3],'PX',20000); redis.call('ZADD',KEYS[1],ARGV[2],ARGV[3]); return 1`;
 
+// Запрос состава тоже занимает прежний WB slot, но не попадает в общий кэш карточек.
+export async function withBasketSourceSlot<T>(
+  redis: Redis,
+  signal: AbortSignal,
+  load: (signal: AbortSignal) => Promise<T>,
+  now: () => number = Date.now,
+): Promise<T> {
+  const token = randomUUID();
+  const deadline = now() + TASK_MS;
+  const limited = AbortSignal.any([signal, AbortSignal.timeout(TASK_MS)]);
+  const domain = storeKey('domain:wildberries');
+  const slots = storeKey('downloads');
+  let acquired = false;
+  try {
+    while (!limited.aborted && now() < deadline) {
+      if ((await abortable(redis.zcount(storeKey('pending'), now(), '+inf'), limited)) === 0)
+        acquired =
+          Number(
+            await abortable(redis.eval(ACQUIRE, 2, slots, domain, now(), deadline, token), limited),
+          ) === 1;
+      if (acquired) break;
+      await pause(100, undefined, { signal: limited });
+    }
+    if (!acquired || limited.aborted) throw new MarketplaceError('source_unavailable');
+    return await abortable(load(limited), limited);
+  } finally {
+    if (acquired) await redis.eval(RELEASE, 2, domain, slots, token, token);
+  }
+}
+
 // Общие ключи с одиночным поиском: корзина не создаёт N POST/сессий и не обходит semaphore.
 export function createPublicProductCache(options: {
   redis: Redis;

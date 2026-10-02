@@ -1,5 +1,6 @@
 import type { RouteContract, RouteSchema } from '@tema/contracts';
 import type { Database } from '@tema/db';
+import type { BasketStore } from '@tema/marketplaces/basket-service';
 import type { SearchStore } from '@tema/marketplaces/service';
 import type { PlatformAuth } from '@tema/platform';
 import type { ImgproxySigner } from '@tema/storage';
@@ -22,6 +23,7 @@ import { createSessionHook, routeFromContract } from './auth.ts';
 import type { AvatarJobs } from './avatars.ts';
 import type { BillingDeps } from './billing/deps.ts';
 import { billingRoutes } from './billing/routes.ts';
+import { basketRoutes } from './catalog/basket.ts';
 import { marketplaceRoutes } from './catalog/marketplace.ts';
 import { catalogRoutes } from './catalog/routes.ts';
 import { BOOTSTRAP_RATE_LIMIT_PER_MIN } from './config.ts';
@@ -51,6 +53,7 @@ export type App = FastifyInstance<
 
 export interface AppDeps {
   readonly marketplace?: SearchStore;
+  readonly basket?: BasketStore;
   readonly db: Database;
   /** Сессии, лимиты, счётчики входа — всё, что нельзя вытеснять ради кэша. */
   readonly valkey: Valkey;
@@ -91,6 +94,7 @@ export interface AppDeps {
 /** Всё, что нужно модулю маршрутов. `route` собирает опции Fastify из контракта. */
 export interface RouteContext {
   readonly marketplace: SearchStore | null;
+  readonly basket: BasketStore | null;
   readonly db: Database;
   readonly valkey: Valkey;
   /** Valkey кэша каталога (`AppDeps.cacheValkey`, по умолчанию — `valkey`). */
@@ -137,6 +141,7 @@ const ROUTES: readonly RouteModule[] = [
   bootstrapRoutes,
   catalogRoutes,
   marketplaceRoutes,
+  basketRoutes,
   rumRoutes,
   billingRoutes,
   landingRoutes,
@@ -199,6 +204,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   };
   const ctx: RouteContext = {
     marketplace: deps.marketplace ?? null,
+    basket: deps.basket ?? null,
     db: deps.db,
     valkey: deps.valkey,
     cacheValkey: deps.cacheValkey ?? deps.valkey,
