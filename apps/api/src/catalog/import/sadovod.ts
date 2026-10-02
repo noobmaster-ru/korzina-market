@@ -1,4 +1,9 @@
-import { findContactsInText, normalizeCatalogName, validateContact } from '@tema/domain';
+import {
+  type ContactType,
+  findContactsInText,
+  normalizeCatalogName,
+  validateContact,
+} from '@tema/domain';
 import { SADOVOD_KINDS } from './sadovod-categories.ts';
 import type { XlsxCell, XlsxSheet } from './xlsx.ts';
 
@@ -52,6 +57,10 @@ export interface ImportSupplier {
   readonly description: string | null;
   /** Как в книге (`@username`); ссылку `https://t.me/…` делает CatalogWriter. */
   readonly telegram: string;
+  /** Новый пакет партии: опубликованные контакты всех поддерживаемых соцсетей. */
+  readonly contacts?: readonly { readonly type: ContactType; readonly value: string }[];
+  /** Ключ готового аватара из манифеста images/. */
+  readonly avatar?: string;
   readonly category: { readonly root: string; readonly sub: string };
   readonly products: readonly ImportProduct[];
 }

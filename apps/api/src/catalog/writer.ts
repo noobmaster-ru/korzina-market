@@ -33,6 +33,7 @@ import {
 import { findContactsInText, normalizeCatalogName, validateContact } from '@tema/domain';
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
+import { type PreparedImage, preparedImageSchema } from './prepared-image.ts';
 import {
   badRequest,
   type CatalogErrorContext,
@@ -187,6 +188,8 @@ export interface CatalogWriter {
   reorderSuppliers(actor: CatalogActor, ids: readonly string[]): Promise<void>;
   /** Аватар (пресеты `supplier-thumb`, `supplier-hero`): задача `images.process`. */
   setSupplierAvatar(actor: CatalogActor, id: string, uploadKey: string): Promise<void>;
+  /** Импорт готового images/: сохраняет прежний/ожидающий аватар модератора. */
+  setReadySupplierAvatar(actor: CatalogActor, id: string, image: PreparedImage): Promise<boolean>;
   removeSupplierAvatar(actor: CatalogActor, id: string): Promise<SupplierWriteResult>;
 
   // Товары: статусы draft/published/archived, Hot, цена и старая цена [9318], фото.
@@ -205,6 +208,12 @@ export interface CatalogWriter {
   deleteProduct(actor: CatalogActor, id: string): Promise<void>;
   /** Строка `product_images` в статусе pending + задача `images.process` (в конец порядка). */
   addProductImage(actor: CatalogActor, productId: string, uploadKey: string): Promise<ProductImage>;
+  /** Готовое фото из S3; повтор по ключу не добавляет строку и не меняет порядок. */
+  addReadyProductImage(
+    actor: CatalogActor,
+    productId: string,
+    image: PreparedImage,
+  ): Promise<{ image: ProductImage; created: boolean }>;
   deleteProductImage(actor: CatalogActor, productId: string, imageId: string): Promise<void>;
   /** Все id фото товара в нужном порядке; первое — обложка карточки. */
   reorderProductImages(
@@ -1200,6 +1209,31 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
       });
     },
 
+    async setReadySupplierAvatar(actor, id, input) {
+      const image = parseInput(preparedImageSchema, input);
+      return run(async (trx) => {
+        const supplier = await lockSupplier(trx, id);
+        if (supplier.avatar_key !== null || supplier.avatar_upload_key !== null) return false;
+        await trx
+          .updateTable('suppliers')
+          .set({
+            avatar_key: image.key,
+            avatar_w: image.width,
+            avatar_h: image.height,
+            avatar_thumbhash: Buffer.from(image.thumbhash, 'base64'),
+          })
+          .where('id', '=', supplier.id)
+          .execute();
+        await writeAudit(trx, actor, {
+          action: 'image_processed',
+          entity: 'suppliers',
+          entityId: supplier.id,
+          diff: { avatar_key: image.key, imported_ready: true },
+        });
+        return true;
+      });
+    },
+
     // ─── Товары ───
 
     async createProduct(actor, input) {
@@ -1310,6 +1344,42 @@ function bindWriter(deps: CatalogWriterDeps, executor: Kysely<DB>): CatalogWrite
           entityId: image.id,
           diff: snapshotDiff(image, ['product_id', 'upload_key', 's3_key', 'status'], 'delete'),
         });
+      });
+    },
+
+    async addReadyProductImage(actor, productId, input) {
+      const prepared = parseInput(preparedImageSchema, input);
+      return run(async (trx) => {
+        const product = await lockProduct(trx, productId);
+        const existing = await trx
+          .selectFrom('product_images')
+          .selectAll()
+          .where('product_id', '=', product.id)
+          .where('s3_key', '=', prepared.key)
+          .where('status', '=', 'ready')
+          .executeTakeFirst();
+        if (existing !== undefined) return { image: existing, created: false };
+        const image = await trx
+          .insertInto('product_images')
+          .values({
+            product_id: product.id,
+            s3_key: prepared.key,
+            status: 'ready',
+            width: prepared.width,
+            height: prepared.height,
+            thumbhash: Buffer.from(prepared.thumbhash, 'base64'),
+            sort_order: await nextSortOrder(trx, imagesScope(product.id)),
+          })
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        if (product.is_hot) await enqueue(trx, { target: 'product_hot', product_id: product.id });
+        await writeAudit(trx, actor, {
+          action: 'image_processed',
+          entity: 'product_images',
+          entityId: image.id,
+          diff: { product_id: product.id, s3_key: prepared.key, imported_ready: true },
+        });
+        return { image, created: true };
       });
     },
 

@@ -2,19 +2,25 @@
 // заказчика 30.09.2026):
 //   node dist/catalog-import.js sadovod <каталог> [--dry-run] [--limit N] [--concurrency N] [--file книга.xlsx]
 //   node dist/catalog-import.js sadovod --publish
+// Готовые images/ (PLAN §9, решение заказчика 02.10.2026):
+//   node dist/catalog-import.js prepare <collected.json> --images <s3-manifest.json>
+//     --categories <categories.json> --batch-id <id> --output <batch.json>
+//   node dist/catalog-import.js batch <batch.json> [--dry-run | --limit N | --publish]
 // <каталог> — папка с книгой (единственный .xlsx или --file) и фото по путям из книги
 // (supply_photos/…). Сначала --dry-run: отчёт без записи. Запись — поставщики выключены, товары
 // черновиками; после выборочной проверки в админке — --publish. На сервере — одноразовый
 // контейнер api с папкой только на чтение (infra/deploy/README.md, «Импорт каталога»).
-import { readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createDb, describeDbError } from '@tema/db';
 import { createS3Client } from '@tema/storage/s3';
 import { PgBoss } from 'pg-boss';
 import { loadAdminConfig } from './admin/config.ts';
+import { planCatalogBatch } from './catalog/import/batch.ts';
 import { type ImportResult, loadImportPlan, publishImport } from './catalog/import/load.ts';
 import { folderPhotos } from './catalog/import/photos.ts';
+import { prepareSadovodBatch } from './catalog/import/prepare-batch.ts';
 import {
   type ImportPlan,
   planSadovodImport,
@@ -28,7 +34,10 @@ import { createLogger } from './logger.ts';
 
 const USAGE = `Использование:
   catalog-import sadovod <каталог> [--dry-run] [--limit N] [--concurrency N] [--file книга.xlsx]
-  catalog-import sadovod --publish`;
+  catalog-import sadovod --publish
+  catalog-import batch <партия.json> [--dry-run] [--limit N] [--concurrency N]
+  catalog-import batch <партия.json> --publish
+  catalog-import prepare <collected.json> --images <s3-manifest.json> --categories <categories.json> --batch-id <id> --output <партия.json>`;
 
 const print = (line = '') => process.stdout.write(`${line}\n`);
 
@@ -60,7 +69,7 @@ function printPlan(plan: ImportPlan): void {
     0,
   );
   print(
-    `Книга: строк с товарами ${plan.stats.rows}; склеено строк альбомов ${plan.stats.mergedRows}; ` +
+    `Вход: строк с товарами ${plan.stats.rows}; склеено строк альбомов ${plan.stats.mergedRows}; ` +
       `несколько цен (взята наименьшая) ${plan.stats.multiPrice}; строк с контактами удалено ${plan.stats.contactLinesRemoved}`,
   );
   print(`План: поставщиков ${plan.suppliers.length}, товаров ${products}, фото ${photos}`);
@@ -91,7 +100,16 @@ function printResult(result: ImportResult): void {
     `Товары: новых ${result.products.created}, уже были ${result.products.existing}, ` +
       `ошибок ${result.products.failed}, отложено (--limit) ${result.products.deferred}`,
   );
-  if (!result.dryRun) print(`Фото загружено в S3: ${result.photosUploaded}`);
+  if (!result.dryRun) {
+    print(
+      `Фото загружено в S3: ${result.photosUploaded}; готовых фото добавлено в БД: ${result.photosAttached}; аватаров: ${result.avatarsAttached}`,
+    );
+  }
+  if (result.dryRun && (result.photosAttached > 0 || result.avatarsAttached > 0)) {
+    print(
+      `Готовых фото будет связано с БД: ${result.photosAttached}; аватаров: ${result.avatarsAttached}`,
+    );
+  }
   if (result.failures.length > 0) {
     print(`Ошибки (${result.failures.length}, первые 30):`);
     for (const failure of result.failures.slice(0, 30)) {
@@ -110,6 +128,10 @@ const { values, positionals } = (() => {
         limit: { type: 'string' },
         concurrency: { type: 'string' },
         file: { type: 'string' },
+        images: { type: 'string' },
+        categories: { type: 'string' },
+        'batch-id': { type: 'string' },
+        output: { type: 'string' },
       },
     });
   } catch (error) {
@@ -118,11 +140,55 @@ const { values, positionals } = (() => {
 })();
 
 const [source, dirArg] = positionals;
-if (source !== SADOVOD_SOURCE) fail(`источник: только ${SADOVOD_SOURCE}\n${USAGE}`);
-if (!values.publish && dirArg === undefined) fail(USAGE);
+if (source === 'prepare') {
+  if (
+    !dirArg ||
+    !values.images ||
+    !values.categories ||
+    !values['batch-id'] ||
+    !values.output ||
+    values.publish ||
+    values['dry-run']
+  )
+    fail(USAGE);
+  try {
+    const inputs = await Promise.all(
+      [dirArg, values.images, values.categories].map(async (path) =>
+        JSON.parse(await readFile(resolve(path), 'utf8')),
+      ),
+    );
+    const result = prepareSadovodBatch(inputs[0], inputs[1], inputs[2], values['batch-id']);
+    await writeFile(resolve(values.output), `${JSON.stringify(result.batch, null, 2)}\n`, {
+      mode: 0o600,
+    });
+    await writeFile(
+      resolve(`${values.output}.report.json`),
+      `${JSON.stringify(result.report, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+    print(
+      `Подготовлено: поставщиков ${result.report.suppliers}, товаров ${result.report.products}, уникальных изображений ${result.report.images}; исключено поставщиков ${result.report.excludedSuppliers.length}, товаров ${result.report.excludedProducts.length}, контактов ${result.report.excludedContacts.length}`,
+    );
+    process.exit(0);
+  } catch (error) {
+    fail((error as Error).message, 1);
+  }
+}
+if (source !== SADOVOD_SOURCE && source !== 'batch') fail(`режим: sadovod или batch\n${USAGE}`);
+if ((!values.publish || source === 'batch') && dirArg === undefined) fail(USAGE);
+if (values.publish && values['dry-run']) fail('--publish нельзя сочетать с --dry-run');
+if (source === 'batch' && values.file !== undefined) fail('batch принимает путь JSON без --file');
 const limit = positiveInt(values.limit, 'limit');
 const concurrency = positiveInt(values.concurrency, 'concurrency') ?? 4;
 const dryRun = values['dry-run'];
+let preparedBatch: ReturnType<typeof planCatalogBatch> | undefined;
+if (source === 'batch') {
+  try {
+    preparedBatch = planCatalogBatch(JSON.parse(await readFile(resolve(dirArg ?? ''), 'utf8')));
+  } catch (error) {
+    fail((error as Error).message);
+  }
+}
 
 let config: ReturnType<typeof loadMigrateConfig>;
 let s3Config: ReturnType<typeof loadAdminConfig>['s3'];
@@ -134,6 +200,11 @@ try {
 }
 if (!dryRun && !values.publish && s3Config === null) {
   fail('S3 не настроен (S3_BUCKET, S3_ENDPOINT, S3_REGION и ключи): запись фото невозможна', 1);
+}
+if (preparedBatch !== undefined && !values.publish) {
+  if (s3Config === null) fail('для проверки готовых изображений партии нужен S3', 1);
+  if (s3Config.bucket !== preparedBatch.batch.bucket)
+    fail('бакет партии отличается от S3_BUCKET окружения', 1);
 }
 
 const logger = createLogger({ level: config.logLevel, name: 'catalog-import' });
@@ -160,18 +231,24 @@ const writer = createCatalogWriter({
 try {
   if (!dryRun) await boss.start();
   if (values.publish) {
-    const result = await publishImport({ db, writer, logger }, SADOVOD_SOURCE);
+    const result = await publishImport(
+      { db, writer, logger },
+      preparedBatch?.plan.source ?? SADOVOD_SOURCE,
+      preparedBatch?.plan.suppliers.flatMap((s) => s.products.map((p) => p.externalRef)),
+    );
     print(
       `Опубликовано товаров: ${result.published}; черновиков без готового фото: ${result.withoutReadyPhoto}; ` +
         `включено поставщиков: ${result.suppliersActivated}`,
     );
   } else {
-    const dir = resolve(dirArg ?? '.');
-    const book = await workbookPath(dir, values.file);
+    const dir =
+      preparedBatch === undefined ? resolve(dirArg ?? '.') : dirname(resolve(dirArg ?? ''));
+    const book =
+      preparedBatch === undefined ? await workbookPath(dir, values.file) : resolve(dirArg ?? '');
     print(
-      `Импорт «${SADOVOD_SOURCE}» из ${book} — ${dryRun ? 'сухой прогон, без записи' : 'запись'}`,
+      `Импорт «${preparedBatch?.plan.source ?? SADOVOD_SOURCE}» из ${book} — ${dryRun ? 'сухой прогон, без записи' : 'запись'}`,
     );
-    const plan = planSadovodImport(readXlsx(await readFile(book)));
+    const plan = preparedBatch?.plan ?? planSadovodImport(readXlsx(await readFile(book)));
     printPlan(plan);
     const result = await loadImportPlan(
       {
@@ -180,11 +257,13 @@ try {
         s3: s3Config === null ? null : createS3Client(s3Config),
         photos: folderPhotos(dir),
         logger,
+        ...(preparedBatch === undefined ? {} : { readyImages: preparedBatch.readyImages }),
       },
       plan,
       { dryRun, concurrency, ...(limit === undefined ? {} : { limit }) },
     );
     printResult(result);
+    if (result.products.failed > 0) process.exitCode = 1;
   }
 } catch (error) {
   logger.error({ err: error, reason: describeDbError(error) }, 'catalog-import: ошибка');
