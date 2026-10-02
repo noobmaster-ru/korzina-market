@@ -308,6 +308,9 @@ describe('validateContact (§19 п. 37)', () => {
     expect(ok('whatsapp', '+7 (999) 123-45-67')).toBe('https://wa.me/79991234567');
     expect(ok('whatsapp', '8 999 123 45 67')).toBe('https://wa.me/79991234567');
     expect(ok('whatsapp', 'wa.me/77011234567')).toBe('https://wa.me/77011234567');
+    expect(ok('whatsapp', 'https://wa.me/message/EWXKCIF5HE6AG1')).toBe(
+      'https://wa.me/message/EWXKCIF5HE6AG1',
+    );
     expect(ok('whatsapp', 'https://api.whatsapp.com/send?phone=79991234567')).toBe(
       'https://wa.me/79991234567',
     );
@@ -316,6 +319,8 @@ describe('validateContact (§19 п. 37)', () => {
     );
     expect(validateContact('whatsapp', '12345').ok).toBe(false);
     expect(validateContact('whatsapp', 'https://wa.me/').ok).toBe(false);
+    expect(validateContact('whatsapp', 'https://wa.me/message/').ok).toBe(false);
+    expect(validateContact('whatsapp', 'https://wa.me/message/code/extra').ok).toBe(false);
   });
 
   it('max — ссылка на max.ru [решение 10]', () => {

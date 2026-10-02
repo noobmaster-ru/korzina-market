@@ -3,6 +3,7 @@ import { normalizeCatalogName } from '@tema/domain';
 import type { S3Client } from '@tema/storage/s3';
 import { UPLOAD_MAX_BYTES, uuidv7 } from '../../admin/uploads.ts';
 import type { Logger } from '../../logger.ts';
+import type { PreparedImage } from '../prepared-image.ts';
 import { type CatalogActor, CatalogWriteError, type CatalogWriter } from '../writer.ts';
 import type { ImportPlan, ImportProduct } from './sadovod.ts';
 
@@ -42,11 +43,13 @@ export interface ImportPhotos {
 export interface ImportDeps {
   readonly db: Database;
   readonly writer: CatalogWriter;
-  /** Не нужен сухому прогону. */
+  /** Нужен для пакета готовых фото даже при сухом прогоне; для старого Excel — только записи. */
   readonly s3: S3Client | null;
   readonly photos: ImportPhotos;
   readonly logger: Logger;
   readonly now?: () => Date;
+  /** Пакет уже обработанных images/: предварительная проверка S3 до любых записей. */
+  readonly readyImages?: ReadonlyMap<string, PreparedImage>;
 }
 
 export interface ImportOptions {
@@ -54,7 +57,7 @@ export interface ImportOptions {
   readonly dryRun: boolean;
   /** Сколько товаров грузить одновременно. */
   readonly concurrency?: number;
-  /** Не больше стольких новых товаров за запуск (пробный запуск). */
+  /** Excel: не больше новых товаров; пакет: не больше товаров для создания/добавления фото. */
   readonly limit?: number;
 }
 
@@ -76,6 +79,8 @@ export interface ImportResult {
     readonly deferred: number;
   };
   readonly photosUploaded: number;
+  readonly photosAttached: number;
+  readonly avatarsAttached: number;
   readonly failures: readonly ImportFailure[];
 }
 
@@ -115,6 +120,23 @@ export async function loadImportPlan(
   const { db, writer, logger } = deps;
   const now = deps.now ?? (() => new Date());
   if (!options.dryRun && deps.s3 === null) throw new ImportError('S3 не настроен (S3_*)');
+  if (deps.readyImages !== undefined) {
+    if (deps.s3 === null)
+      throw new ImportError('для проверки готовых фото нужен S3 (даже при --dry-run)');
+    await eachLimited([...deps.readyImages.values()], options.concurrency ?? 4, async (image) => {
+      const head = await deps.s3?.headObject(image.key);
+      if (
+        !head ||
+        head.contentLength !== image.bytes ||
+        head.contentType !== image.contentType ||
+        head.etag !== image.md5
+      ) {
+        throw new ImportError(
+          `готовое фото отсутствует или не совпадает с манифестом: ${image.key}`,
+        );
+      }
+    });
+  }
   const refPrefix = `${plan.source}:`;
 
   // ─── Категории: корневые — из сидов, подкатегории — заводим недостающие ────────────────
@@ -164,18 +186,18 @@ export async function loadImportPlan(
     (
       await db
         .selectFrom('suppliers')
-        .select(['id', 'external_ref'])
+        .select(['id', 'external_ref', 'avatar_key', 'avatar_upload_key'])
         .where('source', '=', 'import')
         .where('external_ref', 'like', `${refPrefix}%`)
         .execute()
-    ).map((row) => [row.external_ref, row.id]),
+    ).map((row) => [row.external_ref, row]),
   );
   const supplierIds = new Map<string, string | null>();
   let suppliersCreated = 0;
   for (const supplier of plan.suppliers) {
     const known = knownSuppliers.get(supplier.externalRef);
     if (known !== undefined) {
-      supplierIds.set(supplier.externalRef, known);
+      supplierIds.set(supplier.externalRef, known.id);
       continue;
     }
     suppliersCreated += 1;
@@ -189,38 +211,68 @@ export async function loadImportPlan(
       // Выключен до публикации (выборочная проверка, решение заказчика 30.09.2026).
       is_active: false,
       category_ids: [rootOf(supplier.category.root)],
-      contacts: [{ type: 'telegram', value: supplier.telegram }],
+      contacts:
+        supplier.contacts === undefined
+          ? [{ type: 'telegram', value: supplier.telegram ?? '' }]
+          : [...supplier.contacts],
       source: 'import',
       external_ref: supplier.externalRef,
     });
     supplierIds.set(supplier.externalRef, result.supplier.id);
   }
 
+  let avatarsAttached = 0;
+  if (deps.readyImages !== undefined) {
+    for (const supplier of plan.suppliers) {
+      if (supplier.avatar === undefined) continue;
+      const image = deps.readyImages.get(supplier.avatar);
+      if (image === undefined) throw new ImportError(`нет метаданных аватара: ${supplier.avatar}`);
+      const id = supplierIds.get(supplier.externalRef);
+      if (options.dryRun) {
+        const known = knownSuppliers.get(supplier.externalRef);
+        if (!known || (known.avatar_key === null && known.avatar_upload_key === null))
+          avatarsAttached++;
+      }
+      if (!options.dryRun && id && (await writer.setReadySupplierAvatar(IMPORT_ACTOR, id, image)))
+        avatarsAttached++;
+    }
+  }
+
   // ─── Товары ────────────────────────────────────────────────────────────────
-  const knownProducts = new Set(
+  const knownProducts = new Map(
     (
       await db
         .selectFrom('products')
-        .select('external_ref')
+        .select(['id', 'external_ref', 'supplier_id'])
         .where('source', '=', 'import')
         .where('external_ref', 'like', `${refPrefix}%`)
         .execute()
-    ).map((row) => row.external_ref),
+    ).map((row) => [row.external_ref, row]),
   );
-  type Job = { product: ImportProduct; supplierId: string | null; categoryId: string | null };
+  type Job = {
+    product: ImportProduct;
+    supplierId: string | null;
+    categoryId: string | null;
+    existingId: string | null;
+  };
   const pending: Job[] = [];
   let productsExisting = 0;
   for (const supplier of plan.suppliers) {
     const category = subId.get(`${supplier.category.root} / ${supplier.category.sub}`) ?? null;
     for (const product of supplier.products) {
-      if (knownProducts.has(product.externalRef)) {
+      const known = knownProducts.get(product.externalRef);
+      if (known !== undefined) {
         productsExisting += 1;
-        continue;
+        if (deps.readyImages === undefined) continue;
+        const supplierId = supplierIds.get(supplier.externalRef);
+        if (supplierId !== known.supplier_id)
+          throw new ImportError(`товар принадлежит другому поставщику: ${product.externalRef}`);
       }
       pending.push({
         product,
         supplierId: supplierIds.get(supplier.externalRef) ?? null,
         categoryId: category,
+        existingId: known?.id ?? null,
       });
     }
   }
@@ -229,12 +281,62 @@ export async function loadImportPlan(
   const failures: ImportFailure[] = [];
   let created = 0;
   let photosUploaded = 0;
+  let photosAttached = 0;
+  let processed = 0;
   await eachLimited(
     batch,
     options.concurrency ?? 4,
-    async ({ product, supplierId, categoryId }) => {
+    async ({ product, supplierId, categoryId, existingId }) => {
       const uploaded: string[] = [];
       try {
+        if (deps.readyImages !== undefined) {
+          const prepared = product.photos.map((key) => {
+            const image = deps.readyImages?.get(key);
+            if (image === undefined) throw new ImportError(`нет готового фото в манифесте: ${key}`);
+            return image;
+          });
+          if (!options.dryRun) {
+            if (supplierId === null || categoryId === null)
+              throw new ImportError('нет поставщика или подкатегории');
+            const count = await writer.transaction(async (w) => {
+              const id =
+                existingId ??
+                (
+                  await w.createProduct(IMPORT_ACTOR, {
+                    supplier_id: supplierId,
+                    category_id: categoryId,
+                    title: product.title,
+                    description: product.description,
+                    price_rub: product.priceKopecks,
+                    status: 'draft',
+                    source: 'import',
+                    external_ref: product.externalRef,
+                  })
+                ).product.id;
+              let attached = 0;
+              for (const image of prepared)
+                if ((await w.addReadyProductImage(IMPORT_ACTOR, id, image)).created) attached++;
+              return attached;
+            });
+            photosAttached += count;
+          } else {
+            const existingKeys =
+              existingId === null
+                ? []
+                : await db
+                    .selectFrom('product_images')
+                    .select('s3_key')
+                    .where('product_id', '=', existingId)
+                    .where('status', '=', 'ready')
+                    .execute();
+            const knownKeys = new Set(existingKeys.map((i) => i.s3_key));
+            photosAttached += new Set(
+              prepared.map((i) => i.key).filter((key) => !knownKeys.has(key)),
+            ).size;
+          }
+          if (existingId === null) created++;
+          return;
+        }
         for (const path of product.photos) {
           const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
           const contentType = CONTENT_TYPES[ext];
@@ -273,10 +375,14 @@ export async function loadImportPlan(
         failures.push({ externalRef: product.externalRef, reason: describe(error) });
         const s3 = deps.s3;
         if (s3 !== null) await Promise.allSettled(uploaded.map((key) => s3.deleteObject(key)));
-      }
-      const done = created + failures.length;
-      if (!options.dryRun && done % PROGRESS_EVERY === 0) {
-        logger.info({ done, of: batch.length, failed: failures.length }, 'импорт: товары');
+      } finally {
+        processed++;
+        if (!options.dryRun && processed % PROGRESS_EVERY === 0) {
+          logger.info(
+            { done: processed, of: batch.length, failed: failures.length },
+            'импорт: товары',
+          );
+        }
       }
     },
   );
@@ -292,6 +398,8 @@ export async function loadImportPlan(
       deferred: pending.length - batch.length,
     },
     photosUploaded,
+    photosAttached,
+    avatarsAttached,
     failures,
   };
 }
@@ -311,9 +419,12 @@ export interface PublishResult {
 export async function publishImport(
   deps: Pick<ImportDeps, 'db' | 'writer' | 'logger'>,
   source: string,
+  externalRefs?: readonly string[],
 ): Promise<PublishResult> {
   const { db, writer } = deps;
-  const drafts = await db
+  if (externalRefs?.length === 0)
+    return { published: 0, withoutReadyPhoto: 0, suppliersActivated: 0 };
+  let query = db
     .selectFrom('products as p')
     .select((eb) => [
       'p.id',
@@ -330,8 +441,9 @@ export async function publishImport(
     ])
     .where('p.source', '=', 'import')
     .where('p.external_ref', 'like', `${source}:%`)
-    .where('p.status', '=', 'draft')
-    .execute();
+    .where('p.status', '=', 'draft');
+  if (externalRefs !== undefined) query = query.where('p.external_ref', 'in', externalRefs);
+  const drafts = await query.execute();
   let published = 0;
   let withoutReadyPhoto = 0;
   const suppliers = new Set<string>();

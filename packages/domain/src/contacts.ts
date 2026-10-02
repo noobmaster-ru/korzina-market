@@ -139,6 +139,9 @@ function normalizeWhatsapp(raw: string): ContactValidation {
   const url = parseUrlLoose(raw);
   if (url === null || !isHttp(url)) return invalid('invalid_format');
   if (hostIs(url, 'wa.me')) {
+    // WhatsApp Business публикует короткую ссылку с кодом вместо телефона.
+    const business = /^message\/([A-Za-z0-9]{10,64})$/.exec(trimmedPath(url));
+    if (business) return valid(`https://wa.me/message/${business[1]}`);
     const digits = normalizePhoneDigits(trimmedPath(url));
     return digits === null ? invalid('invalid_format') : valid(`https://wa.me/${digits}`);
   }

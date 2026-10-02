@@ -57,6 +57,7 @@
 | Сиды каталога (плитки, категории, FAQ, тариф, настройки) | dev — `pnpm db:seed`; сервер, разово — `deploy.sh compose run --rm --no-deps migrate node dist/seed.js` |
 | Аватары поставщиков Садовода | локально: `node apps/api/src/catalog-avatars.ts prepare sadovod/поставщики_садовод.xlsx sadovod/avatars`; сервер: `node dist/catalog-avatars.js apply /import` — сухой прогон, с `--apply` — загрузка и обработка; ранбук — `infra/deploy/README.md`, «Аватары поставщиков» |
 | Импорт каталога из Excel (Садовод) | сервер: `deploy.sh compose run --rm --no-deps -v "$HOME/sadovod:/import:ro" api-1 node dist/catalog-import.js sadovod /import [--dry-run] [--limit N]`, после проверки — `… sadovod --publish` (ранбук — `infra/deploy/README.md`, «Импорт каталога»); dev, сухой прогон — `node src/catalog-import.ts sadovod ../../sadovod --dry-run` из `apps/api` с `DATABASE_URL` |
+| Импорт новой партии с готовыми S3-фото | локальная подготовка — `node apps/api/src/catalog-import.ts prepare <collected.json> --images <s3-manifest.json> --categories <categories.json> --batch-id <id> --output <batch.json>`; сервер — `node dist/catalog-import.js batch /import/batch.json [--dry-run\|--limit N\|--publish]`; ранбук — `infra/deploy/README.md`, «Импорт новой партии» |
 | Бюджеты размера Mini App (§5.3) | `pnpm size` (после `pnpm build`; конфиг — `apps/miniapp/.size-limit.ts`) |
 | Lighthouse Mini App (§5.3) | `pnpm lighthouse` (после `pnpm build`; нужен Google Chrome; отчёты — `apps/miniapp/.lighthouse/`). Другой профиль — `LH_RTT_MS`, `LH_THROUGHPUT_KBPS`, `LH_CPU` |
 | Общая корзина WB, ручная диагностика | `pnpm marketplaces:probe-basket /tmp/report.json` (ссылка через stdin); `PROBE_MODE=headless\|headed\|cdp\|cdp-headless`, инструкция — [отчёт](docs/stage-7/extensions.md) |
@@ -128,6 +129,7 @@
   - сухой прогон по книге: 87 поставщиков, 6 306 товаров, 17 141 фото, 0 ошибок; тесты — `apps/api/test/catalog-import/`;
   - staging, 30.09.2026: загружено и по «ок» заказчика опубликовано (`--publish`) — 87 поставщиков, 24 новые подкатегории, 6 306 товаров, 17 141 фото, ошибок 0; папка импорта и лог с сервера удалены. Имена папок из macOS в NFD команда находит сама (исправление 345e240; до его выкатки четыре папки переименованы на сервере вручную);
   - обработка фото на staging — 5 ч 40 мин: до 21412e9 worker брал по фото раз в 2 с (пауза опроса pg-boss при ~1 с работы), после — подряд, пока есть очередь (`burstWhenReadyExceeds`); задачи импорта — с приоритетом ниже, чтобы фото модераторов не ждали (решение заказчика 30.09.2026).
+- [x] 1.10 Повторяемый импорт выбранной партии с уже обработанными `images/` (02.10.2026, PLAN §9): JSON-пакет/отчёт, категории из данных, контакты любых поддерживаемых соцсетей, HEAD до записи, ready-фото/аватары через CatalogWriter, повтор без дублей и затирания модерации, публикация только выбранных товаров. Старый Excel-режим сохранён. Пять неоднозначных магазинов оставлены до проверки; staging-импорт/публикация не выполнялись.
 - **Готово, когда:** модератор заводит поставщика и товар с фото, API отдаёт их в пресетах, тест paywall зелёный.
 
 ### Этап 2. Дизайн-система (PLAN §12)
