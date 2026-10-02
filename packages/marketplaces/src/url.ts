@@ -52,6 +52,15 @@ export function inputUrl(text: string): URL {
     [...text].some((char) => char.charCodeAt(0) < 32 && !['\n', '\r', '\t'].includes(char))
   )
     throw new MarketplaceError('invalid_url');
+  // Артикул WB — тот же источник/ключ, что и прямая ссылка (PLAN §6.5.1, дополнение 7.9).
+  // Работаем со строкой: длинный ID нельзя округлять через Number.
+  const article = text.trim();
+  if (/^\d+$/.test(article)) {
+    if (article.length > 24 || /^0+$/.test(article)) throw new MarketplaceError('invalid_url');
+    return allowedUrl(
+      `https://www.wildberries.ru/catalog/${article.replace(/^0+/, '')}/detail.aspx`,
+    );
+  }
   const matches = text.match(/https?:\/\/[^\s<>"]+/gi);
   if (matches?.length !== 1) throw new MarketplaceError('invalid_url');
   return allowedUrl(matches[0].replace(/[),.!?]+$/, ''));

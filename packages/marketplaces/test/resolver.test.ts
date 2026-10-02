@@ -55,6 +55,19 @@ describe('resolver: URL и SSRF до загрузки', () => {
     expect(() => inputUrl(url + 'x'.repeat(2048))).toThrow();
     expect(() => inputUrl(`https://market.yandex.ru/card/${'я'.repeat(400)}/123`)).toThrow();
   });
+  it.each(['103366108', ' \n103366108\t ', '000103366108'])(
+    'артикул %s имеет тот же WB URL и ключ, что ссылка',
+    (raw) => {
+      const direct = productLink(
+        new URL('https://www.wildberries.ru/catalog/103366108/detail.aspx'),
+      );
+      expect(productLink(inputUrl(raw))).toEqual(direct);
+    },
+  );
+  it.each(['0', '000', '1'.repeat(25), '103366108 28696396', '103366108.0', '-103366108'])(
+    'невалидный артикул %s не превращается в URL',
+    (raw) => expect(() => inputUrl(raw)).toThrow(MarketplaceError),
+  );
   it('сохраняет вариант и убирает tracking', () => {
     const first = productLink(
       new URL('https://ozon.ru/product/a-123/?utm_source=share&variant=2#photo'),
@@ -68,6 +81,7 @@ describe('resolver: URL и SSRF до загрузки', () => {
     'https://ozon.ru/category/a/',
     'https://market.yandex.ru/search?text=a',
     'https://wildberries.ru/catalog/men.aspx',
+    'https://www.wildberries.ru/basket?shareId=example',
   ])('раздел %s не загружается', async (raw) => {
     const load = vi.fn();
     await expect(resolveProduct(raw, AbortSignal.timeout(100), load)).rejects.toThrow();
