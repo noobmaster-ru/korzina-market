@@ -1,4 +1,10 @@
-import type { BootstrapResponse, ErrorCode, ErrorResponse, LinkFailure } from '@tema/contracts';
+import type {
+  BasketFailure,
+  BootstrapResponse,
+  ErrorCode,
+  ErrorResponse,
+  LinkFailure,
+} from '@tema/contracts';
 
 // Контракты подключаем только типами: рантайм @tema/contracts тянет zod в стартовый бандл
 // (бюджет 140 КБ gz, §5.3). Путь и формат заголовков сверяет test/api-client.test.ts.
@@ -7,6 +13,7 @@ export const BOOTSTRAP_PATH = '/api/v1/bootstrap';
 /** Ошибка API в едином формате `{ error: { code, message } }` (@tema/contracts). */
 export class ApiError extends Error {
   readonly linkCode: LinkFailure | undefined;
+  readonly basketCode: BasketFailure | undefined;
   readonly status: number;
   readonly code: ErrorCode | undefined;
 
@@ -15,10 +22,12 @@ export class ApiError extends Error {
     code: ErrorCode | undefined,
     message: string,
     linkCode?: LinkFailure,
+    basketCode?: BasketFailure,
   ) {
     super(message);
     this.name = 'ApiError';
     this.linkCode = linkCode;
+    this.basketCode = basketCode;
     this.status = status;
     this.code = code;
   }
@@ -59,17 +68,41 @@ export interface ApiClient {
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  let body: (Partial<ErrorResponse> & { status?: string; code?: LinkFailure }) | undefined;
+  let body: (Partial<ErrorResponse> & { status?: string; code?: string }) | undefined;
   try {
     body = (await response.json()) as Partial<ErrorResponse>;
   } catch {
     body = undefined;
   }
+  const failure = body?.status === 'failed' ? body.code : undefined;
+  const linkCodes: readonly string[] = [
+    'invalid_url',
+    'unsupported_url',
+    'source_unavailable',
+    'title_not_found',
+    'busy',
+    'rate_limited',
+    'expired',
+    'catalog_changed',
+  ];
+  const basketCodes: readonly string[] = [
+    'invalid_url',
+    'unsupported_url',
+    'source_unavailable',
+    'basket_not_found',
+    'basket_too_large',
+    'invalid_basket',
+    'busy',
+    'rate_limited',
+    'expired',
+    'catalog_changed',
+  ];
   return new ApiError(
     response.status,
     body?.error?.code,
     body?.error?.message ?? `HTTP ${response.status}`,
-    body?.status === 'failed' ? body.code : undefined,
+    failure && linkCodes.includes(failure) ? (failure as LinkFailure) : undefined,
+    failure && basketCodes.includes(failure) ? (failure as BasketFailure) : undefined,
   );
 }
 

@@ -50,14 +50,16 @@ export function HomePage() {
   const { search, results } = useCatalogSearch(
     screen.search.q,
     screen.search.source_search,
-    (q, source_search) => {
+    screen.search.basket_search,
+    (q, source_search, basket_search) => {
       void navigate({
         to: '/home',
-        search: (prev) => ({ ...prev, q, source_search }),
+        search: (prev) => ({ ...prev, q, source_search, basket_search }),
         replace: true,
       });
     },
     cards.card,
+    cards.compact,
   );
   const access = boot !== undefined && hasAccessNow(boot.access);
   const noAccess = boot !== undefined && !access;

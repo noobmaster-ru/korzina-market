@@ -61,6 +61,20 @@ describe('search-параметры', () => {
       validateFavoritesSearch({ q: 'https://ozon.ru/product/123/', source_search: id }),
     ).toEqual({ q: 'https://ozon.ru/product/123/', kind: undefined, sort: undefined });
   });
+  it('корзина хранит только UUID, исключает ссылку/q/одиночный поиск и не меняет избранное', () => {
+    const id = '12345678-1234-1234-1234-123456789abc';
+    const raw = 'https://www.wildberries.ru/basket?shareId=private-fixture';
+    expect(validateQuerySearch({ q: raw, basket_search: id, source_search: id })).toEqual({
+      q: undefined,
+      basket_search: id,
+    });
+    expect(validateQuerySearch({ basket_search: raw })).toEqual({ q: undefined });
+    expect(validateFavoritesSearch({ q: 'штаны', basket_search: id })).toEqual({
+      q: 'штаны',
+      sort: undefined,
+      kind: undefined,
+    });
+  });
 
   it('?sort= — «Дешевле» и «Дороже»; «Новинки» и мусор — без параметра (§19 п. 35)', () => {
     expect(validateSortSearch({ sort: 'price_asc' })).toEqual({ sort: 'price_asc' });

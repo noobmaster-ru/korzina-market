@@ -1,14 +1,26 @@
-import type { LinkSearchStart } from '@tema/contracts';
+import type { BasketSearchStart, LinkSearchStart } from '@tema/contracts';
 import { EmptyState, type SearchFieldProps } from '@tema/ui';
 import type { SearchContent } from '@tema/ui/screens';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useApi } from '../api/catalog.ts';
 import { ApiError } from '../api/client.ts';
-import { LINK_SEARCH_TEXTS, SEARCH_PLACEHOLDER } from '../texts.ts';
+import { BASKET_SEARCH_TEXTS, LINK_SEARCH_TEXTS, SEARCH_PLACEHOLDER } from '../texts.ts';
 import type { ProductCards } from './product-cards.tsx';
 import { useSearchResults } from './search.tsx';
 
 const LinkResults = lazy(() => import('./link-results.tsx'));
+const BasketResults = lazy(() => import('./basket-results.tsx'));
+const basketLike = (text: string) => {
+  try {
+    const url = new URL(text.trim());
+    return (
+      ['wildberries.ru', 'www.wildberries.ru'].includes(url.hostname) &&
+      /^\/basket\/?$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+};
 // Лишь source_search попадает в роутер; ссылка и артикул WB не уходят в GET /search.
 // Одни цифры — артикул WB, paste запускает сразу, ручной ввод ждёт Enter (PLAN §6.5.1).
 const sourceLike = (text: string) =>
@@ -17,34 +29,40 @@ const sourceLike = (text: string) =>
 export function useCatalogSearch(
   q: string | undefined,
   id: string | undefined,
-  commit: (q: string | undefined, id: string | undefined) => void,
+  basketId: string | undefined,
+  commit: (q: string | undefined, id: string | undefined, basketId: string | undefined) => void,
   card: ProductCards['card'],
+  compact: ProductCards['compact'],
 ) {
   const api = useApi();
   const [text, setText] = useState(q ?? ''),
     [pending, setPending] = useState(false),
     [error, setError] = useState<string>();
-  const current = useRef({ q, id }),
+  const current = useRef({ q, id, basketId }),
     latest = useRef(commit),
     generation = useRef(0),
     abort = useRef<AbortController | null>(null),
     latestText = useRef(text);
   latest.current = commit;
   latestText.current = text;
-  const publish = (next: string | undefined, searchId: string | undefined) => {
-    current.current = { q: next, id: searchId };
-    latest.current(next, searchId);
+  const publish = (next: string | undefined, searchId: string | undefined, nextBasket?: string) => {
+    current.current = { q: next, id: searchId, basketId: nextBasket };
+    latest.current(next, searchId, nextBasket);
   };
   useEffect(() => {
-    if (q !== current.current.q || id !== current.current.id) {
+    if (
+      q !== current.current.q ||
+      id !== current.current.id ||
+      basketId !== current.current.basketId
+    ) {
       generation.current++;
       abort.current?.abort();
-      current.current = { q, id };
+      current.current = { q, id, basketId };
       setText(q ?? '');
       setError(undefined);
       setPending(false);
     }
-  }, [q, id]);
+  }, [q, id, basketId]);
   useEffect(
     () => () => {
       generation.current++;
@@ -54,16 +72,19 @@ export function useCatalogSearch(
     [],
   );
   useEffect(() => {
-    if (sourceLike(text) || id) return;
+    if (sourceLike(text) || id || basketId) return;
     const timer = setTimeout(() => {
       const next = text.slice(0, 100) || undefined;
       if (next !== current.current.q) publish(next, undefined);
     }, 300);
     return () => clearTimeout(timer);
-  }, [text, id]);
+  }, [text, id, basketId]);
   async function start(raw: string) {
+    const basket = basketLike(raw);
     if (raw.length > 2048) {
-      setError(LINK_SEARCH_TEXTS.errors.invalid_url);
+      setError(
+        basket ? BASKET_SEARCH_TEXTS.errors.invalid_url : LINK_SEARCH_TEXTS.errors.invalid_url,
+      );
       setPending(false);
       return;
     }
@@ -75,20 +96,38 @@ export function useCatalogSearch(
     setError(undefined);
     publish(undefined, undefined);
     try {
-      const result = await api.request<LinkSearchStart>('/api/v1/search/by-link', {
-        method: 'POST',
-        body: { url: raw },
-        signal: controller.signal,
-      });
+      const result = await api.request<LinkSearchStart | BasketSearchStart>(
+        basket ? '/api/v1/search/by-basket' : '/api/v1/search/by-link',
+        {
+          method: 'POST',
+          body: { url: raw },
+          signal: controller.signal,
+        },
+      );
       if (ticket !== generation.current) return;
-      if (result.status === 'failed') setError(LINK_SEARCH_TEXTS.errors[result.code]);
-      else publish(undefined, result.search_id);
+      if (result.status === 'failed') {
+        const messages: Partial<Record<string, string>> = basket
+          ? BASKET_SEARCH_TEXTS.errors
+          : LINK_SEARCH_TEXTS.errors;
+        setError(messages[result.code] ?? LINK_SEARCH_TEXTS.errors.source_unavailable);
+      } else
+        publish(
+          undefined,
+          basket ? undefined : result.search_id,
+          basket ? result.search_id : undefined,
+        );
     } catch (e) {
       if (ticket === generation.current)
         setError(
-          LINK_SEARCH_TEXTS.errors[
-            e instanceof ApiError ? (e.linkCode ?? 'source_unavailable') : 'source_unavailable'
-          ],
+          basket
+            ? BASKET_SEARCH_TEXTS.errors[
+                e instanceof ApiError
+                  ? (e.basketCode ?? 'source_unavailable')
+                  : 'source_unavailable'
+              ]
+            : LINK_SEARCH_TEXTS.errors[
+                e instanceof ApiError ? (e.linkCode ?? 'source_unavailable') : 'source_unavailable'
+              ],
         );
     } finally {
       if (ticket === generation.current) setPending(false);
@@ -100,7 +139,7 @@ export function useCatalogSearch(
     setText(sourceLike(value) ? value : value.slice(0, 100));
     setError(undefined);
     setPending(false);
-    if (id || q || sourceLike(value)) publish(undefined, undefined);
+    if (id || basketId || q || sourceLike(value)) publish(undefined, undefined);
   };
   const search: SearchFieldProps = {
     value: text,
@@ -124,12 +163,12 @@ export function useCatalogSearch(
     },
   };
   const ordinary = useSearchResults(
-    sourceLike(text) || pending || id || error ? undefined : q,
+    sourceLike(text) || pending || id || basketId || error ? undefined : q,
     card,
   );
   const custom = pending ? (
     <EmptyState className="mt-28 px-12" role="status">
-      {LINK_SEARCH_TEXTS.fetching}
+      {basketLike(text) ? BASKET_SEARCH_TEXTS.fetching : LINK_SEARCH_TEXTS.fetching}
     </EmptyState>
   ) : error ? (
     <>
@@ -142,6 +181,17 @@ export function useCatalogSearch(
         {LINK_SEARCH_TEXTS.retry}
       </button>
     </>
+  ) : basketId ? (
+    <Suspense
+      fallback={<EmptyState className="mt-28 px-12">{BASKET_SEARCH_TEXTS.matching}</EmptyState>}
+    >
+      <BasketResults
+        id={basketId}
+        card={card}
+        compact={compact}
+        onRetry={basketLike(text) ? () => void start(text) : undefined}
+      />
+    </Suspense>
   ) : id ? (
     <Suspense
       fallback={<EmptyState className="mt-28 px-12">{LINK_SEARCH_TEXTS.matching}</EmptyState>}

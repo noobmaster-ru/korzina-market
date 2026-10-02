@@ -45,15 +45,17 @@ export function CategoryPage() {
   const { search, results } = useCatalogSearch(
     screen.search.q,
     screen.search.source_search,
-    (q, source_search) => {
+    screen.search.basket_search,
+    (q, source_search, basket_search) => {
       void navigate({
         to: '/$tab/c/$categoryId',
         params: { tab, categoryId },
-        search: (prev) => ({ ...prev, q, source_search }),
+        search: (prev) => ({ ...prev, q, source_search, basket_search }),
         replace: true,
       });
     },
     cards.card,
+    cards.compact,
   );
 
   const open = (subId: string) =>
