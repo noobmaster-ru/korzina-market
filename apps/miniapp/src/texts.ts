@@ -292,8 +292,9 @@ export const LINK_SEARCH_TEXTS = {
   submit: 'Найти похожие',
   sources: { wildberries: 'Wildberries', ozon: 'Ozon', 'yandex-market': 'Яндекс Маркет' },
   errors: {
-    invalid_url: 'Вставьте одну полную ссылку на товар.',
-    unsupported_url: 'Поддерживаются ссылки на товары Wildberries, Ozon и Яндекс Маркета.',
+    invalid_url: 'Вставьте одну полную ссылку на товар или артикул Wildberries.',
+    unsupported_url:
+      'Поддерживаются ссылки на товары Wildberries, Ozon и Яндекс Маркета, а также артикулы Wildberries.',
     source_unavailable:
       'Не удалось получить товар с маркетплейса. Попробуйте позже или найдите товар по названию.',
     title_not_found: 'Не удалось получить название товара. Попробуйте поиск по названию.',

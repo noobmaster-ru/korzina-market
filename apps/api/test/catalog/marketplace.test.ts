@@ -222,6 +222,78 @@ describe('API / worker / БД / Valkey, этап 7', () => {
     const foreign = await call(ctx, other.token, 'GET', `/api/v1/search/by-link/${ids[0]}`);
     expect(foreign.statusCode).toBe(404);
   });
+  it('артикул WB и ссылка дедуплицируются в API/worker; авторизация и флаг источника сохраняются', async () => {
+    const article = '103366108';
+    const direct = `https://www.wildberries.ru/catalog/${article}/detail.aspx`;
+    const before = jobs.length;
+    const disabled = await call(ctx, guest.token, 'POST', '/api/v1/search/by-link', {
+      body: { url: article },
+    });
+    expect(disabled.statusCode).toBe(503);
+    expect(disabled.json().code).toBe('source_unavailable');
+    expect(jobs).toHaveLength(before);
+    const unauth = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/search/by-link',
+      payload: { url: article },
+    });
+    expect(unauth.statusCode).toBe(401);
+
+    const original = store;
+    const redis = ctx.valkey.client.duplicate({ keyPrefix: `${ctx.valkey.prefix}article:` });
+    const queued: ResolveJob[] = [];
+    const resolved = vi.fn(
+      async (): Promise<SourceProduct> => ({
+        ...source,
+        ...productLink(new URL(direct)),
+        title: 'Джемпер трикотажный, тонкий пуловер с принтом',
+        extraction_method: 'wb-cdn',
+      }),
+    );
+    store = createSearchStore({
+      redis,
+      rankingVersion: RANKING_VERSION,
+      config: { enabled: true, sources: ['wildberries'] },
+      enqueue: async (job) => {
+        queued.push(job);
+        return true;
+      },
+      catalogVersion: async () => 1,
+      rank: (product) => rankSimilar(ctx.db, product.title),
+      resolve: resolved,
+    });
+    try {
+      for (const invalid of ['0', '1'.repeat(25)]) {
+        const response = await call(ctx, guest.token, 'POST', '/api/v1/search/by-link', {
+          body: { url: invalid },
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().code).toBe('invalid_url');
+      }
+      expect(queued).toHaveLength(0);
+      const [byArticle, byLink] = await Promise.all([start(guest, article), start(guest, direct)]);
+      expect(byArticle).toBe(byLink);
+      expect(queued).toHaveLength(1);
+      const job = queued[0];
+      if (!job) throw new Error('job');
+      expect(job.url).toBe(direct);
+      await store.run(job, AbortSignal.timeout(5000));
+      expect(resolved).toHaveBeenCalledTimes(1);
+      expect(resolved).toHaveBeenCalledWith(direct, expect.any(AbortSignal));
+      const ready = await call(ctx, guest.token, 'GET', `/api/v1/search/by-link/${byArticle}`);
+      expect(ready.statusCode).toBe(200);
+      expect(ready.json()).toMatchObject({
+        status: 'ready',
+        source: { marketplace: 'wildberries', product_id: article, canonical_url: direct },
+        items: [],
+      });
+      const foreign = await call(ctx, other.token, 'GET', `/api/v1/search/by-link/${byArticle}`);
+      expect(foreign.statusCode).toBe(404);
+    } finally {
+      store = original;
+      redis.disconnect();
+    }
+  });
   it('сбой/потеря metadata и worker не оставляет вечный pending; владельцу expired, чужому 404', async () => {
     const id = await start(guest, 'https://market.yandex.ru/card/other/4715107148');
     // Задача уже старше deadline: worker не обращается к источнику.

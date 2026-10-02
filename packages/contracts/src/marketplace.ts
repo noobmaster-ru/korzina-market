@@ -59,6 +59,7 @@ export const linkSearchStartRoute = defineRoute({
   auth: 'session',
   requiresAccess: false,
   schema: {
+    // Имя url сохраняет совместимость: принимается также артикул WB (PLAN §6.5.1).
     body: z.object({ url: z.string().min(1).max(2048) }),
     response: {
       ...sessionErrorResponses,

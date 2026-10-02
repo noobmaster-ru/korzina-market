@@ -9,8 +9,10 @@ import type { ProductCards } from './product-cards.tsx';
 import { useSearchResults } from './search.tsx';
 
 const LinkResults = lazy(() => import('./link-results.tsx'));
-// Лишь непрозрачный source_search попадает в роутер; внешний URL не уходит в GET /search.
-const linkLike = (text: string) =>
+// Лишь source_search попадает в роутер; ссылка и артикул WB не уходят в GET /search.
+// Одни цифры — артикул WB, paste запускает сразу, ручной ввод ждёт Enter (PLAN §6.5.1).
+const sourceLike = (text: string) =>
+  /^\d+$/.test(text.trim()) ||
   /[a-z][a-z0-9+.-]*:\/\/|https?:\/?\/?$|^(?:www\.|[^\s]+\.(?:ru|com)(?:\/|$))/i.test(text.trim());
 export function useCatalogSearch(
   q: string | undefined,
@@ -52,7 +54,7 @@ export function useCatalogSearch(
     [],
   );
   useEffect(() => {
-    if (linkLike(text) || id) return;
+    if (sourceLike(text) || id) return;
     const timer = setTimeout(() => {
       const next = text.slice(0, 100) || undefined;
       if (next !== current.current.q) publish(next, undefined);
@@ -95,10 +97,10 @@ export function useCatalogSearch(
   const change = (value: string) => {
     generation.current++;
     abort.current?.abort();
-    setText(linkLike(value) ? value : value.slice(0, 100));
+    setText(sourceLike(value) ? value : value.slice(0, 100));
     setError(undefined);
     setPending(false);
-    if (id || q || linkLike(value)) publish(undefined, undefined);
+    if (id || q || sourceLike(value)) publish(undefined, undefined);
   };
   const search: SearchFieldProps = {
     value: text,
@@ -108,7 +110,7 @@ export function useCatalogSearch(
     onChange: (event) => change(event.target.value),
     onPaste: (event) => {
       const value = event.clipboardData.getData('text');
-      if (linkLike(value)) {
+      if (sourceLike(value)) {
         event.preventDefault();
         change(value);
         void start(value);
@@ -116,12 +118,15 @@ export function useCatalogSearch(
     },
     onKeyDown: (event) => {
       if (event.key !== 'Enter') return;
-      if (linkLike(text)) void start(text);
+      if (sourceLike(text)) void start(text);
       else publish(text.slice(0, 100) || undefined, undefined);
       event.currentTarget.blur();
     },
   };
-  const ordinary = useSearchResults(linkLike(text) || pending || id || error ? undefined : q, card);
+  const ordinary = useSearchResults(
+    sourceLike(text) || pending || id || error ? undefined : q,
+    card,
+  );
   const custom = pending ? (
     <EmptyState className="mt-28 px-12" role="status">
       {LINK_SEARCH_TEXTS.fetching}
@@ -150,7 +155,7 @@ export function useCatalogSearch(
         onRetry={() => void start(text)}
       />
     </Suspense>
-  ) : linkLike(text) ? (
+  ) : sourceLike(text) ? (
     <button
       type="button"
       className="block mx-auto mt-28 underline type-body"

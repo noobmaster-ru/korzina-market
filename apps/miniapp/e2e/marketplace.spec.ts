@@ -2,8 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { FOUND, mockApi, uuid, WOMEN } from './mock-api.ts';
 
-async function linkApi(page: Page, { empty = false, failed = false, delay = 0 } = {}) {
+async function linkApi(
+  page: Page,
+  { empty = false, failed = false, delay = 0, wildberries = false } = {},
+) {
   const calls = await mockApi(page, { access: 'inactive' });
+  const inputs: string[] = [];
   let polls = 0,
     posts = 0;
   await page.route('**/api/v1/search/by-link**', async (route) => {
@@ -11,6 +15,7 @@ async function linkApi(page: Page, { empty = false, failed = false, delay = 0 } 
       _url = new URL(req.url());
     if (req.method() === 'POST') {
       posts++;
+      inputs.push(req.postDataJSON().url);
       await route.fulfill({
         status: 202,
         json: { status: 'pending', search_id: uuid(777), phase: 'fetching', retry_after_ms: 2000 },
@@ -33,19 +38,26 @@ async function linkApi(page: Page, { empty = false, failed = false, delay = 0 } 
       json: {
         status: 'ready',
         search_id: uuid(777),
-        source: {
-          marketplace: 'ozon',
-          product_id: '1599981568',
-          canonical_url: 'https://www.ozon.ru/product/plate-1599981568/',
-          title: 'Платье из Ozon',
-        },
+        source: wildberries
+          ? {
+              marketplace: 'wildberries',
+              product_id: '103366108',
+              canonical_url: 'https://www.wildberries.ru/catalog/103366108/detail.aspx',
+              title: 'Джемпер из Wildberries',
+            }
+          : {
+              marketplace: 'ozon',
+              product_id: '1599981568',
+              canonical_url: 'https://www.ozon.ru/product/plate-1599981568/',
+              title: 'Платье из Ozon',
+            },
         catalog_version: 1,
         items: empty ? [] : FOUND,
         next_cursor: null,
       },
     });
   });
-  return { calls, posts: () => posts, polls: () => polls };
+  return { calls, inputs, posts: () => posts, polls: () => polls };
 }
 async function paste(page: Page, text: string) {
   await page.getByPlaceholder('Поиск', { exact: true }).evaluate((input, text) => {
@@ -87,6 +99,21 @@ test('ошибка и повтор отличаются от пустой выд
   await page.getByPlaceholder('Поиск', { exact: true }).fill('Штаны');
   await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
 });
+test('вставка артикула WB запускает подбор; reload не создаёт повторный POST', async ({ page }) => {
+  const api = await linkApi(page, { wildberries: true });
+  await page.goto('/home');
+  await paste(page, '103366108');
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder('Поиск', { exact: true })).toHaveValue('103366108');
+  await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
+  expect(api.inputs).toEqual(['103366108']);
+  expect(api.calls.some((call) => call.includes('/search?'))).toBe(false);
+  await expect(page).toHaveURL(new RegExp(`source_search=${uuid(777)}`));
+  expect(page.url()).not.toContain('103366108');
+  await page.reload();
+  await expect(page.getByText('Джемпер из Wildberries', { exact: true })).toBeVisible();
+  expect(api.posts()).toBe(1);
+});
 test('готовый пустой подбор и возврат на таб', async ({ page }) => {
   const api = await linkApi(page, { empty: true });
   const empty = page
@@ -111,20 +138,28 @@ test('готовый пустой подбор и возврат на таб', a
   await expect(empty).toBeVisible();
   expect(api.posts()).toBe(1);
 });
-test('ручной URL ждёт Enter; смена/очистка не принимает старый результат', async ({ page }) => {
-  const api = await linkApi(page, { delay: 900 });
-  await page.goto('/catalog');
-  const input = page.getByPlaceholder('Поиск', { exact: true });
-  await input.fill('https://www.ozon.ru/product/plate-1599981568/');
-  await page.waitForTimeout(450);
-  expect(api.posts()).toBe(0);
-  await input.press('Enter');
-  await expect.poll(api.posts).toBe(1);
-  await input.fill('Штаны');
-  await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
-  await page.waitForTimeout(1300);
-  await expect(page.getByText('Платье из Ozon')).toHaveCount(0);
-  await input.fill('');
-  await expect(page).toHaveURL(/\/catalog$/);
-  await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toBeVisible();
-});
+for (const raw of ['https://www.ozon.ru/product/plate-1599981568/', '103366108']) {
+  test(`ручной ${raw} ждёт Enter; смена/очистка не принимает старый результат`, async ({
+    page,
+  }) => {
+    const api = await linkApi(page, { delay: 900, wildberries: raw === '103366108' });
+    await page.goto('/catalog');
+    const input = page.getByPlaceholder('Поиск', { exact: true });
+    await input.fill(raw);
+    // Пройти окно обычного debounce: артикул/URL не запускает ни текстовый поиск, ни POST.
+    await page.waitForTimeout(450);
+    expect(api.posts()).toBe(0);
+    expect(api.calls.some((call) => call.includes('/search?'))).toBe(false);
+    await input.press('Enter');
+    await expect.poll(api.posts).toBe(1);
+    expect(api.inputs).toEqual([raw]);
+    await input.fill('Штаны');
+    await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
+    await page.waitForTimeout(1300);
+    await expect(page.getByText('Платье из Ozon')).toHaveCount(0);
+    await expect(page.getByText('Джемпер из Wildberries')).toHaveCount(0);
+    await input.fill('');
+    await expect(page).toHaveURL(/\/catalog$/);
+    await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toBeVisible();
+  });
+}
