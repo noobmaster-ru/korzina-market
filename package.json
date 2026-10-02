@@ -25,6 +25,7 @@
     "dev:init-data": "pnpm --filter @tema/api dev:init-data",
     "relay:test": "bash infra/relay/test/run.sh",
     "marketplaces:probe-basket": "node scripts/marketplaces/wb-basket-probe.mjs",
+    "marketplaces:probe-basket-http": "node scripts/marketplaces/wb-basket-http-probe.mjs",
     "secrets": "bash scripts/secrets.sh"
   },
   "devDependencies": {

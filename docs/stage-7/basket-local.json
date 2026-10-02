@@ -1,0 +1,17 @@
+{
+  "mode": "catalog",
+  "status": "ready",
+  "database_read_only": true,
+  "catalog_visible_count": 0,
+  "with_candidates": 0,
+  "selected": 0,
+  "total": 30,
+  "unique_products": 30,
+  "metadata": 28,
+  "with_attributes": 28,
+  "outside_cdn_map": 2,
+  "errors": {
+    "source_unavailable": 2
+  },
+  "elapsed_ms": 5380
+}
