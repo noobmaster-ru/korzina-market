@@ -1,8 +1,9 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type RequestOptions } from '../src/api/client.ts';
+import { WB_GUIDE_TEXTS } from '../src/catalog/wb-guide-texts.ts';
 import { BACK_LABEL, CATALOG_TEXTS, PRODUCT_TEXTS, SORT_TEXTS, STATE_TEXTS } from '../src/texts.ts';
-import { BLOUSES, boot, DRESSES, photo, product, TILES, uuid, WOMEN } from './data.ts';
+import { BLOUSES, boot, DRESSES, photo, product, uuid, WOMEN } from './data.ts';
 import { renderApp, unmountAll } from './render-app.tsx';
 
 // Каталог, категория, списки и «Акции» (этап 3.3, PLAN §2.2): данные, переходы в стеке таба,
@@ -63,14 +64,16 @@ function button(app: App, name: string): HTMLButtonElement | null {
 }
 
 describe('каталог [9297]', () => {
-  it('плитки из данных старта, без своих запросов; плитка открывает категорию в табе', async () => {
+  it('две кнопки WB вместо категорий, без запросов; инструкция открывается в том же табе', async () => {
     const app = await renderApp('/catalog', { boot: boot(), api: catalogApi });
-    await vi.waitFor(() => expect(app.pane('catalog')?.textContent).toContain(TILES[0]?.title));
-    for (const tile of TILES) expect(app.pane('catalog')?.textContent).toContain(tile.title);
+    await vi.waitFor(() => expect(button(app, WB_GUIDE_TEXTS.product.action)).not.toBeNull());
+    expect(button(app, WB_GUIDE_TEXTS.basket.action)).not.toBeNull();
+    expect(button(app, 'Женщинам')).toBeNull();
     expect(app.requests).toEqual([]);
 
-    await app.click(button(app, 'Новый Год'));
-    expect(app.router.state.location.pathname).toBe(`/catalog/c/${uuid(103)}`);
+    await app.click(button(app, WB_GUIDE_TEXTS.product.action));
+    expect(app.router.state.location.pathname).toBe('/catalog/wb-product');
+    expect(app.pane('catalog')?.textContent).toContain(WB_GUIDE_TEXTS.instructions);
     expect(app.visible('catalog')).toBe(true);
   });
 
@@ -79,7 +82,10 @@ describe('каталог [9297]', () => {
       boot: boot({ access: 'inactive' }),
       api: catalogApi,
     });
-    await vi.waitFor(() => expect(button(app, 'Акции')).not.toBeNull());
+    await vi.waitFor(() => expect(button(app, WB_GUIDE_TEXTS.product.action)).not.toBeNull());
+    await app.click(button(app, WB_GUIDE_TEXTS.basket.action));
+    expect(app.router.state.location.pathname).toBe('/catalog/wb-basket');
+    expect(app.pane('catalog')?.textContent).toContain('shareId');
   });
 
   it('поиск на месте: ?q= от 2 символов — выдача вместо плиток (§19 п. 38)', async () => {
@@ -306,7 +312,7 @@ describe('список товаров [9300] и «Акции» [9318]', () => {
 describe('«назад» на экране стека', () => {
   it('к предыдущему экрану таба — даже после переключения табов', async () => {
     const app = await renderApp('/catalog', { boot: boot(), api: catalogApi });
-    await vi.waitFor(() => expect(button(app, 'Акции')).not.toBeNull());
+    await vi.waitFor(() => expect(button(app, WB_GUIDE_TEXTS.product.action)).not.toBeNull());
     await app.go(`/catalog/c/${WOMEN}`);
     await vi.waitFor(() => expect(button(app, 'Блузки и рубашки')).not.toBeNull());
     await app.click(button(app, 'Блузки и рубашки'));

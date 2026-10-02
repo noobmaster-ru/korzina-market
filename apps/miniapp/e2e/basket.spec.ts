@@ -107,8 +107,8 @@ async function basketApi(
   });
   return { calls, inputs };
 }
-async function paste(page: Page, raw = inputUrl) {
-  await page.getByPlaceholder('Поиск', { exact: true }).evaluate((input, text) => {
+async function paste(page: Page, raw = inputUrl, placeholder = 'Поиск') {
+  await page.getByPlaceholder(placeholder, { exact: true }).evaluate((input, text) => {
     const clipboard = new DataTransfer();
     clipboard.setData('text/plain', text);
     input.dispatchEvent(
@@ -116,11 +116,36 @@ async function paste(page: Page, raw = inputUrl) {
     );
   }, raw);
 }
-test('общая корзина: прогресс, частичный результат, количества/варианты, сумма и ручной выбор', async ({
+test('меню WB → инструкция корзины → подбор; общая ссылка не уходит в URL и текстовый поиск', async ({
   page,
 }, testInfo) => {
   const api = await basketApi(page);
   await page.goto('/catalog');
+  await page.getByRole('button', { name: 'Поиск по ссылке на корзину WB', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalog\/wb-basket$/);
+  await expect(page.getByRole('heading', { name: 'Как пользоваться', exact: true })).toBeVisible();
+  await expect(page.getByText(/не больше 50 позиций/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('wb-basket-guide.png') });
+  await paste(page, inputUrl, 'Ссылка на корзину WB');
+  await expect(page.getByText('Подобрано 2 из 3 позиций')).toBeVisible();
+  expect(api.inputs).toEqual([inputUrl]);
+  expect(
+    api.calls.some((call) => call.includes('/search?') || call.includes('/search/by-link')),
+  ).toBe(false);
+  expect(page.url()).not.toContain('shareId');
+  expect(page.url()).not.toContain('shared-fixture');
+  await page.reload();
+  await expect(page.getByText('Подобрано 2 из 3 позиций')).toBeVisible();
+  expect(api.inputs).toHaveLength(1);
+  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(page.getByRole('heading', { name: 'Поиск WB', exact: true })).toBeVisible();
+});
+test('общая корзина: прогресс, частичный результат, количества/варианты, сумма и ручной выбор', async ({
+  page,
+}, testInfo) => {
+  const api = await basketApi(page);
+  await page.goto('/home');
   await paste(page);
   await expect(page.getByText('Обработано 1 из 3 позиций')).toBeVisible();
   await expect(page.getByText('Подобрано 2 из 3 позиций')).toBeVisible();
@@ -152,7 +177,7 @@ test('общая корзина: прогресс, частичный резул
     .getByText(FOUND[1]?.title ?? '', { exact: true })
     .first()
     .click();
-  await expect(page).toHaveURL(/\/catalog\/p\//);
+  await expect(page).toHaveURL(/\/home\/p\//);
   await page.getByRole('button', { name: 'Назад', exact: true }).click();
   await expect(
     page.getByText(`Стоимость выбранных товаров: ${formatPrice(newSum, 'RUB', null)}`),

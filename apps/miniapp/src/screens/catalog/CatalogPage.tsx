@@ -1,27 +1,18 @@
 import { useNavigate } from '@tanstack/react-router';
-import { CategoryTileSkeleton } from '@tema/ui';
 import { type CatalogContent, CatalogScreen } from '@tema/ui/screens';
-import { useBootstrap } from '../../api/bootstrap.ts';
 import { useCatalogSearch } from '../../catalog/catalog-search.tsx';
 import { useProductCards } from '../../catalog/product-cards.tsx';
-import { skeletons } from '../../catalog/product-grid.tsx';
-import { useTiles } from '../../catalog/tiles.tsx';
+import { WB_GUIDE_TEXTS } from '../../catalog/wb-guide-texts.ts';
 import { useScreen } from '../../shell/screen-context.tsx';
 
-// Каталог (PLAN §2.2, этап 3.3): поиск и плитки разделов [9297] — тот же набор и порядок, что на
-// главной (§6.2 `/v1/tiles`, из bootstrap). Без доступа экран тот же: замка и размытия конкурента
-// нет [9328, решение 5]. Поиск на месте — `/catalog?q=` (§19 п. 38).
-
-/** Скелетоны плиток, пока нет данных старта: четыре ряда по три — экран целиком. */
-const TILE_SKELETONS = 12;
+// Решение заказчика, PLAN §6.5.11: в первой вкладке два входа в поиск WB с инструкциями.
+// Прежний поиск на месте и адреса каталога сохранены; категории остаются на главной.
 
 export function CatalogPage() {
   const screen = useScreen('/catalog');
   const { tab } = screen;
-  const boot = useBootstrap().data;
   const navigate = useNavigate();
   const cards = useProductCards(tab);
-  const tiles = useTiles(tab, boot?.catalog.tiles ?? []);
 
   const { search, results } = useCatalogSearch(
     screen.search.q,
@@ -38,15 +29,49 @@ export function CatalogPage() {
     cards.compact,
   );
 
-  const content: CatalogContent =
-    results ??
-    (boot === undefined
-      ? {
-          mode: 'tiles',
-          tiles: skeletons(TILE_SKELETONS, (key) => <CategoryTileSkeleton key={key} />),
-          busy: true,
-        }
-      : { mode: 'tiles', tiles });
+  const content: CatalogContent = results ?? {
+    mode: 'search',
+    results: null,
+    content: (
+      <section className="mx-12 mt-20 flex flex-col gap-16" aria-labelledby="wb-menu-title">
+        <div>
+          <h1 id="wb-menu-title" className="type-title-page text-text-strong">
+            {WB_GUIDE_TEXTS.title}
+          </h1>
+          <p className="mt-10 type-body text-text-muted">{WB_GUIDE_TEXTS.intro}</p>
+        </div>
+        {(['product', 'basket'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            aria-label={WB_GUIDE_TEXTS[mode].action}
+            className="flex min-h-140 w-full items-center gap-16 rounded-16 bg-placeholder p-20 text-left shadow-tile pressable"
+            onClick={() =>
+              void navigate({
+                to: mode === 'product' ? '/catalog/wb-product' : '/catalog/wb-basket',
+              })
+            }
+          >
+            <img
+              src={`/catalog-icons/${mode === 'product' ? 'shirt' : 'bag'}.svg`}
+              alt=""
+              width={64}
+              height={64}
+              className="shrink-0"
+            />
+            <span className="min-w-0">
+              <span className="block type-title-md text-text-strong">
+                {WB_GUIDE_TEXTS[mode].action}
+              </span>
+              <span className="mt-10 block type-body text-text-body">
+                {WB_GUIDE_TEXTS[mode].summary}
+              </span>
+            </span>
+          </button>
+        ))}
+      </section>
+    ),
+  };
 
   return <CatalogScreen ref={screen.scrollRef} search={search} content={content} />;
 }

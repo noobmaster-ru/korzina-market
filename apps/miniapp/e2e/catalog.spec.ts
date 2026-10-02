@@ -7,29 +7,29 @@ import { BLOUSES, FOUND, LIST, mockApi, PROMO, WOMEN } from './mock-api.ts';
 const catalogScreen = '[data-tab-pane="catalog"] [data-tab-screen]';
 const last = LIST.at(-1);
 
-test('каталог → категория → подкатегория → список [9297, 9299, 9300]', async ({ page }) => {
+test('главная → категория → подкатегория → список [9299, 9300]', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/catalog');
+  await page.goto('/home');
   const icon = page.getByRole('button', { name: 'Новый Год', exact: true }).locator('img');
   await expect(icon).toHaveAttribute('src', '/catalog-icons/tree-tile.svg');
   await expect
     .poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Женщинам', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}$`));
+  await expect(page).toHaveURL(new RegExp(`/home/c/${WOMEN}$`));
   await expect(page.getByRole('heading', { name: 'Женщинам' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Все товары' })).toBeVisible();
 
   // «Все товары» — заголовок списка — название категории [9464].
   await page.getByRole('button', { name: 'Все товары' }).click();
-  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}/${WOMEN}$`));
-  await expect(page.locator(`${catalogScreen} h1`)).toHaveText('Женщинам');
+  await expect(page).toHaveURL(new RegExp(`/home/c/${WOMEN}/${WOMEN}$`));
+  await expect(page.locator('[data-tab-pane="home"] h1')).toHaveText('Женщинам');
   await expect(page.getByText(LIST[0]?.title ?? '', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Назад' }).click();
-  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}$`));
+  await expect(page).toHaveURL(new RegExp(`/home/c/${WOMEN}$`));
 
   await page.getByRole('button', { name: 'Блузки и рубашки' }).click();
-  await expect(page).toHaveURL(new RegExp(`/catalog/c/${WOMEN}/${BLOUSES}$`));
+  await expect(page).toHaveURL(new RegExp(`/home/c/${WOMEN}/${BLOUSES}$`));
   await expect(page.getByRole('heading', { name: 'Блузки и рубашки' })).toBeVisible();
   await expect(page.getByText(LIST[0]?.title ?? '', { exact: true })).toBeVisible();
   // Сетка на всю длину: подгрузка и прокрутка — внутри скролла таба.
@@ -84,17 +84,20 @@ test('поиск в каталоге на месте (§19 п. 38): ?q= и вы�
   await page.getByPlaceholder('Поиск').fill('Штаны');
   await expect(page).toHaveURL(/\/catalog\?q=/);
   await expect(page.getByText(FOUND[0]?.title ?? '', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Поиск по ссылке/артикулу на WB', exact: true }),
+  ).toBeHidden();
 
   await page.getByPlaceholder('Поиск').fill('');
   await expect(page).toHaveURL(/\/catalog$/);
-  await expect(page.getByRole('button', { name: 'Женщинам', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Поиск по ссылке/артикулу на WB', exact: true }),
+  ).toBeVisible();
 });
 
 test('«назад» после переключения табов — к предыдущему экрану этого таба', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/catalog');
-  await page.getByRole('button', { name: 'Женщинам', exact: true }).click();
+  await page.goto(`/catalog/c/${WOMEN}`);
   await page.getByRole('button', { name: 'Блузки и рубашки' }).click();
   await expect(page.getByRole('heading', { name: 'Блузки и рубашки' })).toBeVisible();
 

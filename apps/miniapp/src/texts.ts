@@ -308,6 +308,7 @@ export const LINK_SEARCH_TEXTS = {
 // Новая корзина по решению заказчика: PLAN §6.5.10; предварительные тексты в TEXTS.md.
 export const BASKET_SEARCH_TEXTS = {
   title: 'Похожая корзина',
+  submit: 'Подобрать корзину',
   fetching: 'Получаем корзину Wildberries…',
   matching: 'Подбираем товары для корзины…',
   progress: 'Обработано {completed} из {total} позиций',

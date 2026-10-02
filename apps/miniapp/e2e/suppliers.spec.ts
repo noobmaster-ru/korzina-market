@@ -13,19 +13,20 @@ test('плитка «Поставщики» → список: виртуализ
   page,
 }) => {
   const calls = await mockApi(page);
-  await page.goto('/catalog');
+  await page.goto('/home');
   await page.getByRole('button', { name: 'Поставщики', exact: true }).click();
-  await expect(page).toHaveURL(/\/catalog\/suppliers$/);
+  await expect(page).toHaveURL(/\/home\/suppliers$/);
   await expect(page.getByRole('heading', { name: 'Поставщики', level: 1 })).toBeVisible();
   await expect(page.getByText('Все категории')).toBeVisible();
   await expect(page.getByText(SUPPLIER.name)).toBeVisible();
   // В DOM — только видимые строки и запас, а не вся страница из 30.
-  const rendered = await page.locator(rows).count();
+  const screen = page.locator('[data-tab-pane="home"] [data-tab-screen]');
+  const homeRows = screen.locator('li[data-index]');
+  const rendered = await homeRows.count();
   expect(rendered).toBeGreaterThan(4);
   expect(rendered).toBeLessThan(20);
 
   // До конца списка: вторая страница по курсору, последний поставщик на экране.
-  const screen = page.locator(catalogScreen);
   await expect(async () => {
     await screen.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -33,7 +34,7 @@ test('плитка «Поставщики» → список: виртуализ
     await expect(page.getByText(last?.name ?? '', { exact: true })).toBeVisible({ timeout: 500 });
   }).toPass();
   expect(calls).toContain('GET /api/v1/suppliers?cursor=30');
-  expect(await page.locator(rows).count()).toBeLessThan(20);
+  expect(await homeRows.count()).toBeLessThan(20);
   await expect(page.getByText(SUPPLIER.name)).toHaveCount(0);
 });
 

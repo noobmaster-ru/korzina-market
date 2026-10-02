@@ -10,6 +10,7 @@ import { useSearchResults } from './search.tsx';
 
 const LinkResults = lazy(() => import('./link-results.tsx'));
 const BasketResults = lazy(() => import('./basket-results.tsx'));
+export type CatalogSearchMode = 'product' | 'basket';
 const basketLike = (text: string) => {
   try {
     const url = new URL(text.trim());
@@ -33,6 +34,7 @@ export function useCatalogSearch(
   commit: (q: string | undefined, id: string | undefined, basketId: string | undefined) => void,
   card: ProductCards['card'],
   compact: ProductCards['compact'],
+  mode?: CatalogSearchMode,
 ) {
   const api = useApi();
   const [text, setText] = useState(q ?? ''),
@@ -72,15 +74,15 @@ export function useCatalogSearch(
     [],
   );
   useEffect(() => {
-    if (sourceLike(text) || id || basketId) return;
+    if (mode || sourceLike(text) || id || basketId) return;
     const timer = setTimeout(() => {
       const next = text.slice(0, 100) || undefined;
       if (next !== current.current.q) publish(next, undefined);
     }, 300);
     return () => clearTimeout(timer);
-  }, [text, id, basketId]);
+  }, [text, id, basketId, mode]);
   async function start(raw: string) {
-    const basket = basketLike(raw);
+    const basket = mode ? mode === 'basket' : basketLike(raw);
     if (raw.length > 2048) {
       setError(
         basket ? BASKET_SEARCH_TEXTS.errors.invalid_url : LINK_SEARCH_TEXTS.errors.invalid_url,
@@ -136,7 +138,7 @@ export function useCatalogSearch(
   const change = (value: string) => {
     generation.current++;
     abort.current?.abort();
-    setText(sourceLike(value) ? value : value.slice(0, 100));
+    setText(mode || sourceLike(value) ? value : value.slice(0, 100));
     setError(undefined);
     setPending(false);
     if (id || basketId || q || sourceLike(value)) publish(undefined, undefined);
@@ -149,7 +151,7 @@ export function useCatalogSearch(
     onChange: (event) => change(event.target.value),
     onPaste: (event) => {
       const value = event.clipboardData.getData('text');
-      if (sourceLike(value)) {
+      if (sourceLike(value) || (mode && value.trim())) {
         event.preventDefault();
         change(value);
         void start(value);
@@ -157,18 +159,20 @@ export function useCatalogSearch(
     },
     onKeyDown: (event) => {
       if (event.key !== 'Enter') return;
-      if (sourceLike(text)) void start(text);
+      if (sourceLike(text) || (mode && text.trim())) void start(text);
       else publish(text.slice(0, 100) || undefined, undefined);
       event.currentTarget.blur();
     },
   };
   const ordinary = useSearchResults(
-    sourceLike(text) || pending || id || basketId || error ? undefined : q,
+    mode || sourceLike(text) || pending || id || basketId || error ? undefined : q,
     card,
   );
   const custom = pending ? (
     <EmptyState className="mt-28 px-12" role="status">
-      {basketLike(text) ? BASKET_SEARCH_TEXTS.fetching : LINK_SEARCH_TEXTS.fetching}
+      {(mode ? mode === 'basket' : basketLike(text))
+        ? BASKET_SEARCH_TEXTS.fetching
+        : LINK_SEARCH_TEXTS.fetching}
     </EmptyState>
   ) : error ? (
     <>
@@ -205,13 +209,13 @@ export function useCatalogSearch(
         onRetry={() => void start(text)}
       />
     </Suspense>
-  ) : sourceLike(text) ? (
+  ) : sourceLike(text) || (mode && text.trim()) ? (
     <button
       type="button"
       className="block mx-auto mt-28 underline type-body"
       onClick={() => void start(text)}
     >
-      {LINK_SEARCH_TEXTS.submit}
+      {mode === 'basket' ? BASKET_SEARCH_TEXTS.submit : LINK_SEARCH_TEXTS.submit}
     </button>
   ) : undefined;
   const results: SearchContent | undefined = custom

@@ -305,19 +305,19 @@ describe('поставщики: состояния и доступ', () => {
   });
 
   it('плитка «Поставщики» без доступа — экран поставщиков с карточкой подписки', async () => {
-    const app = await renderApp('/catalog', {
+    const app = await renderApp('/home', {
       boot: boot({ access: 'inactive' }),
       api: suppliersApi,
     });
     const tile = () =>
-      [...(app.pane('catalog')?.querySelectorAll('button') ?? [])].find(
+      [...(app.pane('home')?.querySelectorAll('button') ?? [])].find(
         (element) => element.textContent === 'Поставщики',
       ) ?? null;
     await vi.waitFor(() => expect(tile()).not.toBeNull());
     await app.click(tile());
-    expect(app.router.state.location.pathname).toBe('/catalog/suppliers');
+    expect(app.router.state.location.pathname).toBe('/home/suppliers');
     await vi.waitFor(() =>
-      expect(app.pane('catalog')?.textContent).toContain(SUPPLIERS_TEXTS.locked.title),
+      expect(app.pane('home')?.textContent).toContain(SUPPLIERS_TEXTS.locked.title),
     );
     expect(listRequests(app)).toEqual([]);
   });
