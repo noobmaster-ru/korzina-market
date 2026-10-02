@@ -59,6 +59,7 @@
 | Импорт каталога из Excel (Садовод) | сервер: `deploy.sh compose run --rm --no-deps -v "$HOME/sadovod:/import:ro" api-1 node dist/catalog-import.js sadovod /import [--dry-run] [--limit N]`, после проверки — `… sadovod --publish` (ранбук — `infra/deploy/README.md`, «Импорт каталога»); dev, сухой прогон — `node src/catalog-import.ts sadovod ../../sadovod --dry-run` из `apps/api` с `DATABASE_URL` |
 | Бюджеты размера Mini App (§5.3) | `pnpm size` (после `pnpm build`; конфиг — `apps/miniapp/.size-limit.ts`) |
 | Lighthouse Mini App (§5.3) | `pnpm lighthouse` (после `pnpm build`; нужен Google Chrome; отчёты — `apps/miniapp/.lighthouse/`). Другой профиль — `LH_RTT_MS`, `LH_THROUGHPUT_KBPS`, `LH_CPU` |
+| Общая корзина WB, ручная диагностика | `pnpm marketplaces:probe-basket /tmp/report.json` (ссылка через stdin); `PROBE_MODE=headless\|headed\|cdp\|cdp-headless`, инструкция — [отчёт](docs/stage-7/extensions.md) |
 | Исследование маркетплейсов / нагрузка этапа 7 | Команды и ограничения — [ранбук](docs/stage-7/README.md); живые внешние пробы отдельно от CI |
 | Контрактный тест paywall (§18.8) | `pnpm --filter @tema/api exec vitest run test/paywall.test.ts` |
 | Токены → `theme.css` (§12) | `pnpm --filter @tema/ui-tokens gen` (проверка без записи — `node packages/ui-tokens/scripts/generate-css.ts --check`); как устроено — `packages/ui-tokens/README.md` |
@@ -389,8 +390,8 @@
   - [x] Проверена ссылка заказчика локально и с VPS; HTTP 498/защита WB или таймаут, Chrome локально — защита, Chrome через VPS — таймаут. Состав и публичный endpoint не получены. Подробные пробы, ограничения и предлагаемый серверный/UI путь — [отчёт](docs/stage-7/extensions.md).
   - [x] 02.10.2026 заказчик подтвердил, что товары общей корзины видны в обычном браузере в инкогнито без входа. Для этого примера аккаунт не требуется; автоматизированный доступ и доступ с VPS этим не подтверждены. Кандидат — Playwright без аккаунта с исследованием сетевого JSON.
   - [ ] Подтвердить способ получения состава, количество/варианты, действующие/пустые/истёкшие ссылки с VPS в РФ. Не использовать cookies/логин пользователя и не считать CDN карточек resolver корзины.
-  - [ ] 7.10.1 Воспроизводимый Playwright-прототип без аккаунта: режим с окном/headless, сетевые ответы, конечные ошибки, отчёт без URL/shareId/cookies/содержимого корзины; проверить локально и с выходом в РФ.
-  - [ ] 7.10.2 После подтверждения источника: DTO фактического состава, безопасный resolver/адаптер и фикстуры; измерить доступность и ресурсы браузера в РФ.
+  - [x] 7.10.1 Playwright-прототип без аккаунта: обычный Chrome через CDP получил состав 30 позиций; найден точный публичный endpoint. Он проверен напрямую локально и с VPS в РФ (200, 68/93 мс). CLI обезличивает отчёт; 92 теста marketplaces, typecheck и lint прошли. Браузер на VPS не запускался; выбираем HTTP-адаптер без браузера ([результаты](docs/stage-7/extensions.md)).
+  - [ ] 7.10.2 DTO фактического `{items: [{nmId,chrtId,quantity}]}`, безопасный HTTP-адаптер точного endpoint, фикстуры и живые замеры. Для текущего источника браузер в worker не нужен.
   - [ ] 7.10.3 Подбор по позициям, частичный результат N/M, варианты/количества и выбор аналогов без ложных замен.
   - [ ] 7.10.4 Отдельные API/worker/сессия владельца/TTL и кэш публичных карточек; свои лимиты.
   - [ ] 7.10.5 UI, текущие цены/paywall, регрессии и отдельная приёмка staging. Бюджеты одиночного поиска и внешнюю параллельность не повышать.
