@@ -5,6 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./basket": "./src/basket.ts",
+    "./basket-matching": "./src/basket-matching.ts",
+    "./basket-service": "./src/basket-service.ts",
+    "./public-products": "./src/public-products.ts",
     "./service": "./src/service.ts"
   },
   "scripts": {

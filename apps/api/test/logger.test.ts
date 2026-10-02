@@ -38,5 +38,6 @@ describe('createLogger: redaction (§13.4)', () => {
     );
     expect(redactUrl('/api/v1/bootstrap')).toBe('/api/v1/bootstrap');
     expect(redactUrl('/x?tgWebAppData=abc')).not.toContain('abc');
+    expect(redactUrl('/x?shareId=private-basket&shareId=other-private')).not.toContain('private');
   });
 });

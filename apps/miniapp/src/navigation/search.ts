@@ -13,6 +13,7 @@ export interface SheetSearch {
 }
 
 export interface QuerySearch {
+  basket_search?: string | undefined;
   source_search?: string | undefined;
   /**
    * Поиск на месте: главная `/home?q=` [9319], каталог и категория — так же (§5.1, §19 п. 38).
@@ -38,7 +39,9 @@ export interface SupplierFilterSearch {
   categories?: string | undefined;
 }
 
-export interface FavoritesSearch extends Omit<QuerySearch, 'source_search'>, SortSearch {
+export interface FavoritesSearch
+  extends Omit<QuerySearch, 'source_search' | 'basket_search'>,
+    SortSearch {
   /**
    * Таб «Избранного»: `?kind=suppliers` [9322], без параметра — «Товары» [9295, 9321]. Живёт
    * в адресе, как `?sort=`: «назад» со страницы поставщика возвращает тот же таб. `?q=` — «Найти
@@ -64,6 +67,9 @@ export function validateSheetSearch(search: Record<string, unknown>): SheetSearc
 }
 
 export function validateQuerySearch(search: Record<string, unknown>): QuerySearch {
+  const basket = toText(search.basket_search);
+  if (basket && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(basket))
+    return { q: undefined, basket_search: basket };
   const id = toText(search.source_search);
   const q = toText(search.q);
   return {

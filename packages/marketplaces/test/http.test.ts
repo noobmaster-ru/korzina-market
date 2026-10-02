@@ -69,7 +69,13 @@ vi.mock('node:https', () => ({
   },
 }));
 
-import { loadPage, loadResource, MAX_BODY_BYTES } from '../src/http.ts';
+import {
+  loadBasketPage,
+  loadPage,
+  loadResource,
+  MAX_BASKET_BODY_BYTES,
+  MAX_BODY_BYTES,
+} from '../src/http.ts';
 
 beforeEach(() => {
   dns.addresses = [{ address: '1.1.1.1', family: 4 }];
@@ -150,5 +156,38 @@ describe('адрес соединения, redirects и потоковые ог�
       loadResource(new URL('https://basket-99.wbbasket.ru/file'), AbortSignal.timeout(1000)),
     ).rejects.toThrow();
     expect(net.calls).toBe(0);
+  });
+  const basketApi = new URL(
+    'https://wbx-api-gateway.wildberries.ru/share-basket/api/v1/basket/PublicExample',
+  );
+  it('API корзины закрепляет IP, не расширяя allowlist обычных страниц/CDN', async () => {
+    expect((await loadBasketPage(basketApi, AbortSignal.timeout(1000))).body).toBe('ok');
+    expect(net.pinned).toEqual([[{ address: '1.1.1.1', family: 4 }]]);
+    await expect(loadPage(basketApi, AbortSignal.timeout(1000))).rejects.toThrow();
+    await expect(loadResource(basketApi, AbortSignal.timeout(1000))).rejects.toThrow();
+    expect(net.calls).toBe(1);
+  });
+  it.each([
+    'https://127.0.0.1/share-basket/api/v1/basket/PublicExample',
+    'https://wbx-api-gateway.wildberries.ru.evil.test/share-basket/api/v1/basket/PublicExample',
+    'https://wbx-api-gateway.wildberries.ru/share-basket/api/v1/basket/PublicExample?redirect=evil',
+    'https://wbx-api-gateway.wildberries.ru/other',
+  ])('не загружает запрещённый endpoint корзины: %s', async (url) => {
+    await expect(loadBasketPage(new URL(url), AbortSignal.timeout(1000))).rejects.toThrow();
+    expect(net.calls).toBe(0);
+  });
+  it('redirect API корзины не может незаметно сменить shareId', async () => {
+    net.status = 302;
+    net.location = '/share-basket/api/v1/basket/other';
+    await expect(loadBasketPage(basketApi, AbortSignal.timeout(1000))).rejects.toThrow();
+    expect(net.calls).toBe(1);
+  });
+  it('для корзины действуют DNS/фактический IP и предел распакованного тела 1 МиБ', async () => {
+    net.actual = '127.0.0.1';
+    await expect(loadBasketPage(basketApi, AbortSignal.timeout(1000))).rejects.toThrow();
+    net.actual = '1.1.1.1';
+    net.encoding = 'gzip';
+    net.body = gzipSync(Buffer.alloc(MAX_BASKET_BODY_BYTES + 1));
+    await expect(loadBasketPage(basketApi, AbortSignal.timeout(1000))).rejects.toThrow();
   });
 });

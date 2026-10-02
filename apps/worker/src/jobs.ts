@@ -4,6 +4,7 @@ import type { WorkerConfig } from './config.ts';
 import { registerAccessRecompute } from './jobs/access-recompute.ts';
 import { registerAvatarsCleanup } from './jobs/avatars-cleanup.ts';
 import { registerAvatarsFetch } from './jobs/avatars-fetch.ts';
+import { registerBasket } from './jobs/basket.ts';
 import { registerBillingRefund } from './jobs/billing.ts';
 import { registerBotFaq } from './jobs/bot-faq.ts';
 import { registerBotProfileSync } from './jobs/bot-profile-sync.ts';
@@ -49,6 +50,7 @@ export interface JobDeps {
  */
 export async function registerJobs(boss: PgBoss, deps: JobDeps): Promise<void> {
   await registerMarketplace(boss, deps);
+  await registerBasket(boss, deps);
   await registerImagesProcess(boss, deps);
   await registerFxFetch(boss, deps);
   await registerAvatarsFetch(boss, deps);

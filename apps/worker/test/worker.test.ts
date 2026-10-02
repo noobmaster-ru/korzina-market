@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JOB_QUEUES } from '@tema/db';
 import { testDatabaseUrlFromEnv } from '@tema/db/env';
+import { BASKET_QUEUE } from '@tema/marketplaces/basket-service';
 import { PgBoss } from 'pg-boss';
 import pino from 'pino';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -49,6 +50,11 @@ describe('startWorker', () => {
 
     expect(await boss.isInstalled()).toBe(true);
     expect(await boss.schemaVersion()).toBeGreaterThan(0);
+    expect(await boss.getQueue(BASKET_QUEUE)).toMatchObject({
+      retryLimit: 0,
+      expireInSeconds: 120,
+      retentionSeconds: 120,
+    });
     // Очереди созданы при старте, даже без S3 и канала: API и бот могут ставить задачи до
     // появления обработчиков.
     const queues = await boss.getQueues(Object.values(JOB_QUEUES));

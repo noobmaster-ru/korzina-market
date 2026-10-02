@@ -1,3 +1,4 @@
+import { basketEnabled } from '@tema/marketplaces/basket-service';
 import { type SearchConfig, searchConfig } from '@tema/marketplaces/service';
 import { type ExternalId, toExternalId } from '@tema/platform';
 import type { ImgproxyConfig, S3Config } from '@tema/storage';
@@ -183,6 +184,7 @@ export interface TelegramConfig {
 }
 
 export interface WorkerConfig {
+  basketSearch?: boolean;
   marketplace?: SearchConfig;
   marketplaceValkeyUrl?: string;
   databaseUrl: string;
@@ -313,9 +315,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     throw new Error(`Некорректное окружение apps/worker:\n${(error as Error).message}`);
   }
   const marketplace = searchConfig(env);
+  const basketSearch = basketEnabled(env);
+  if (basketSearch && (!marketplace.enabled || !marketplace.sources.includes('wildberries')))
+    throw new Error('Для BASKET_SEARCH_ENABLED требуется включённый поиск Wildberries');
   if (marketplace.enabled && !data.VALKEY_URL)
     throw new Error('Для MARKETPLACE_SEARCH_ENABLED требуется VALKEY_URL');
   return {
+    ...(basketSearch ? { basketSearch } : {}),
     ...(marketplace.enabled ? { marketplace } : {}),
     ...(marketplace.enabled && data.VALKEY_URL ? { marketplaceValkeyUrl: data.VALKEY_URL } : {}),
     databaseUrl: data.DATABASE_URL,

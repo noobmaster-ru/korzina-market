@@ -92,6 +92,26 @@ describe('bootstrap (§6.1 п. 1)', () => {
 });
 
 describe('request (§6.1 п. 3)', () => {
+  it('различает ошибки корзины/одиночного поиска и не использует неизвестные коды', async () => {
+    for (const code of ['basket_too_large', 'catalog_changed', 'unknown']) {
+      const client = createApiClient({
+        getInitData: () => INIT_DATA,
+        fetch: async (input) =>
+          String(input) === BOOTSTRAP_PATH
+            ? json(200, bootstrapBody('token'))
+            : json(503, { status: 'failed', code }),
+      });
+      try {
+        await client.request('/api/v1/search/by-basket');
+        throw new Error('expected failure');
+      } catch (error) {
+        expect(error).toBeInstanceOf(ApiError);
+        if (!(error instanceof ApiError)) throw error;
+        expect(error.basketCode).toBe(code === 'unknown' ? undefined : code);
+        expect(error.linkCode).toBe(code === 'catalog_changed' ? code : undefined);
+      }
+    }
+  });
   it('ходит с Bearer; без сессии сначала делает bootstrap', async () => {
     const api = fakeApi();
     const client = createApiClient({ getInitData: () => INIT_DATA, fetch: api.fetch });

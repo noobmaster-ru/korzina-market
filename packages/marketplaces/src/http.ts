@@ -44,14 +44,30 @@ export interface HttpPage {
 }
 // 7.1: Маркет >2 МиБ; 4 МиБ — ограниченный предел, не неограниченная загрузка.
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
+export const MAX_BASKET_BODY_BYTES = 1024 * 1024;
 export type PageLoader = (url: URL, signal: AbortSignal) => Promise<HttpPage>;
 
 const RESOURCE_HOSTS = new Set(
   Array.from({ length: 15 }, (_, i) => `basket-${String(i + 1).padStart(2, '0')}.wbbasket.ru`),
 );
-function destination(raw: string, resource = false): URL {
+type ResourcePolicy = boolean | 'basket';
+function destination(raw: string, resource: ResourcePolicy = false): URL {
   if (!resource) return allowedUrl(raw);
   const url = new URL(raw);
+  if (resource === 'basket') {
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.port ||
+      url.hostname !== 'wbx-api-gateway.wildberries.ru' ||
+      !/^\/share-basket\/api\/v1\/basket\/[A-Za-z0-9_-]{1,128}$/.test(url.pathname) ||
+      url.search ||
+      url.hash
+    )
+      throw new MarketplaceError('unsupported_url');
+    return url;
+  }
   if (
     url.protocol !== 'https:' ||
     url.username ||
@@ -65,9 +81,10 @@ function destination(raw: string, resource = false): URL {
 async function one(
   url: URL,
   signal: AbortSignal,
-  resource = false,
+  resource: ResourcePolicy = false,
 ): Promise<{ body: string; status: number; location?: string }> {
   destination(url.href, resource);
+  const maxBytes = resource === 'basket' ? MAX_BASKET_BODY_BYTES : MAX_BODY_BYTES;
   return new Promise((resolve, reject) => {
     const fail = () => new MarketplaceError('source_unavailable');
     let pinned: string | undefined;
@@ -141,14 +158,14 @@ async function one(
         let wire = 0;
         res.on('data', (chunk: Buffer) => {
           wire += chunk.length;
-          if (wire > MAX_BODY_BYTES) req.destroy(fail());
+          if (wire > maxBytes) req.destroy(fail());
         });
         const body = decoder ? res.pipe(decoder) : res;
         let bytes = 0;
         const chunks: Buffer[] = [];
         body.on('data', (chunk: Buffer) => {
           bytes += chunk.length;
-          if (bytes > MAX_BODY_BYTES) {
+          if (bytes > maxBytes) {
             body.destroy(fail());
             req.destroy(fail());
           } else chunks.push(chunk);
@@ -183,7 +200,7 @@ async function one(
     req.end();
   });
 }
-function loader(resource = false): PageLoader {
+function loader(resource: ResourcePolicy = false): PageLoader {
   return async (initial, signal) => {
     const loadSignal = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
     let url = destination(initial.href, resource);
@@ -191,6 +208,8 @@ function loader(resource = false): PageLoader {
     for (let redirects = 0; redirects <= 3; redirects++) {
       const page = await one(url, loadSignal, resource);
       if (page.status === 200) return { url, body: page.body, status: page.status };
+      // У API общей корзины подтверждён прямой 200; redirect может сменить shareId.
+      if (resource === 'basket') throw new MarketplaceError('source_unavailable');
       if (!page.location || redirects === 3) break;
       try {
         url = destination(new URL(page.location, url).href, resource);
@@ -205,3 +224,4 @@ function loader(resource = false): PageLoader {
 }
 export const loadPage = loader();
 export const loadResource = loader(true);
+export const loadBasketPage = loader('basket');

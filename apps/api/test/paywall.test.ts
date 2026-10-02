@@ -16,6 +16,7 @@ import {
   tmaAuthorization,
   topSuppliersResponseSchema,
 } from '@tema/contracts';
+import { RANKING_VERSION } from '@tema/domain';
 import type { SearchStore } from '@tema/marketplaces/service';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registeredRoutes } from '../src/app.ts';
@@ -105,6 +106,42 @@ function expectNoSupplierData(body: unknown, where: string) {
 beforeAll(async () => {
   ctx = await createTestContext({
     deps: {
+      basket: {
+        start: async () => ({ id: '10000000-0000-4000-8000-000000000010', status: 'ready' }),
+        read: async (owner, id) => ({
+          id,
+          owner,
+          url: 'https://www.wildberries.ru/basket?shareId=fixture',
+          key: 'fixture',
+          token: 'fixture',
+          deadline: Date.now() + 120000,
+          status: 'ready',
+          phase: 'matching',
+          total: 1,
+          completed: 1,
+          version: (
+            await ctx.db
+              .selectFrom('app_settings')
+              .select('catalog_version')
+              .executeTakeFirstOrThrow()
+          ).catalog_version,
+          ranking_version: RANKING_VERSION,
+          items: [
+            {
+              line_id: '0',
+              product_id: '1',
+              variant_id: '10',
+              quantity: 2,
+              ranked: [
+                { id: ids.product as string, score: 10 },
+                { id: ids.draft as string, score: 9 },
+              ],
+              selected: ids.product as string,
+            },
+          ],
+        }),
+        run: async () => {},
+      },
       marketplace: {
         start: async () => ({ id: '10000000-0000-4000-8000-000000000007', status: 'ready' }),
         read: async (owner) => ({
@@ -195,6 +232,16 @@ beforeAll(async () => {
     expect(productPageSchema.parse(body).items.map((item) => item.id)).toContain(product);
 
   probes = {
+    basketSearchStart: { body: { url: 'https://www.wildberries.ru/basket?shareId=fixture' } },
+    basketSearchResult: {
+      params: { search_id: '10000000-0000-4000-8000-000000000010' },
+      withoutAccess: (body) =>
+        expect(
+          (body as { items: { candidates: { id: string }[] }[] }).items[0]?.candidates.map(
+            (card) => card.id,
+          ),
+        ).toEqual([product]),
+    },
     linkSearchStart: { body: { url: 'https://market.yandex.ru/card/pizhama-mozuleva/4715107147' } },
     linkSearchResult: {
       params: { search_id: '10000000-0000-4000-8000-000000000007' },

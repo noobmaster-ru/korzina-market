@@ -9,6 +9,7 @@ import * as adminSettings from './admin/settings.ts';
 import * as adminSuppliers from './admin/suppliers.ts';
 import * as adminUploads from './admin/uploads.ts';
 import * as adminUsers from './admin/users.ts';
+import { basketSearchResultRoute, basketSearchStartRoute } from './basket.ts';
 import {
   autorenewRoute,
   billingRoute,
@@ -428,6 +429,8 @@ export {
  * проверки, что API зарегистрировал каждый из них.
  */
 export const routes = {
+  basketSearchStart: basketSearchStartRoute,
+  basketSearchResult: basketSearchResultRoute,
   linkSearchStart: linkSearchStartRoute,
   linkSearchResult: linkSearchResultRoute,
   health: healthRoute,
@@ -480,4 +483,5 @@ export const adminRoutes: Readonly<Record<string, RouteContract>> = Object.freez
   ...routesOf(adminBot),
 });
 
+export * from './basket.ts';
 export * from './marketplace.ts';

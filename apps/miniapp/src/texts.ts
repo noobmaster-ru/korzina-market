@@ -304,3 +304,41 @@ export const LINK_SEARCH_TEXTS = {
     catalog_changed: 'Каталог обновился. Повторите поиск.',
   },
 } as const;
+
+// Новая корзина по решению заказчика: PLAN §6.5.10; предварительные тексты в TEXTS.md.
+export const BASKET_SEARCH_TEXTS = {
+  title: 'Похожая корзина',
+  fetching: 'Получаем корзину Wildberries…',
+  matching: 'Подбираем товары для корзины…',
+  progress: 'Обработано {completed} из {total} позиций',
+  coverage: 'Подобрано {matched} из {total} позиций',
+  sum: 'Стоимость выбранных товаров',
+  variantNote: 'Размер и цвет уточните у поставщика.',
+  empty: 'В общей корзине пока нет товаров.',
+  noMatch: 'Похожий товар пока не нашли',
+  choose: 'Выбрать этот товар',
+  chosen: 'Выбранный товар',
+  alternatives: 'Другие варианты',
+  manual: 'Выберите подходящий товар из вариантов',
+  source: 'Товар на Wildberries',
+  quantity: '{quantity} шт.',
+  article: 'Артикул WB: {id}',
+  pasteAgain: 'Чтобы повторить подбор, вставьте ссылку на корзину ещё раз.',
+  errors: {
+    invalid_url: 'Вставьте полную ссылку на общую корзину Wildberries.',
+    unsupported_url: 'Для подбора корзины нужна общая ссылка Wildberries.',
+    source_unavailable: 'Не удалось получить корзину Wildberries. Попробуйте позже.',
+    basket_not_found: 'Корзина недоступна. Проверьте общую ссылку в Wildberries.',
+    basket_too_large: 'В корзине больше 50 позиций. Поделитесь корзиной меньшего размера.',
+    invalid_basket: 'Не удалось прочитать состав корзины. Попробуйте позже.',
+    busy: 'Подбор корзин занят. Попробуйте через минуту.',
+    rate_limited: 'Слишком много корзин. Попробуйте через минуту.',
+    expired: 'Подбор корзины устарел. Вставьте общую ссылку ещё раз.',
+    catalog_changed: 'Каталог обновился. Повторите подбор корзины.',
+  },
+  itemErrors: {
+    source_unavailable: 'Не удалось получить этот товар Wildberries.',
+    title_not_found: 'Карточка этого товара Wildberries недоступна.',
+    matching_failed: 'Не удалось подобрать аналог для этой позиции.',
+  },
+} as const;

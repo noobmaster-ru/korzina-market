@@ -1,5 +1,6 @@
 import { createDb, rankSimilar } from '@tema/db';
 import { RANKING_VERSION } from '@tema/domain';
+import { BASKET_QUEUE, basketEnabled, createBasketStore } from '@tema/marketplaces/basket-service';
 import { createSearchStore, RESOLVE_QUEUE, searchConfig } from '@tema/marketplaces/service';
 import { createImgproxySigner } from '@tema/storage';
 import { createTelegramAuth } from '@tema/telegram';
@@ -118,8 +119,33 @@ try {
           ),
       })
     : undefined;
+  const basket =
+    basketEnabled() &&
+    marketplaceConfig.enabled &&
+    marketplaceConfig.sources.includes('wildberries')
+      ? createBasketStore({
+          redis: valkey,
+          enabled: true,
+          config: marketplaceConfig,
+          enqueue: (job) => boss.send(BASKET_QUEUE, job),
+          rankingVersion: RANKING_VERSION,
+          catalogVersion: async () =>
+            (
+              await db
+                .selectFrom('app_settings')
+                .select('catalog_version')
+                .executeTakeFirstOrThrow()
+            ).catalog_version,
+          rank: (product) =>
+            rankSimilar(
+              db,
+              `${product.title} ${product.category_hint ?? ''} ${Object.values(product.attributes).join(' ')}`,
+            ),
+        })
+      : undefined;
   app = await buildApp({
     admin,
+    ...(basket ? { basket } : {}),
     ...(marketplace ? { marketplace } : {}),
     db,
     valkey,
