@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "nmId": 1, "chrtId": 10, "quantity": 2 },
+    { "nmId": 1, "chrtId": 11, "quantity": 1 },
+    { "nmId": 1, "chrtId": 10, "quantity": 3 }
+  ],
+  "shareId": "private"
+}

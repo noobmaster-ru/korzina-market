@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./basket": "./src/basket.ts",
     "./service": "./src/service.ts"
   },
   "scripts": {
