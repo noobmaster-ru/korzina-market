@@ -44,11 +44,11 @@ loki=$(image_of grafana/loki)
 alloy=$(image_of grafana/alloy)
 caddy=$(image_of caddy)
 pg_exporter=$(image_of prometheuscommunity/postgres-exporter)
-postgres=$(image_of postgres)
+postgres=postgres:18-alpine # Изолированная проверка legacy-выборки, не сервис приложения.
 
 step "promtool (${prometheus})"
 docker run --rm -v "${here}/prometheus:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool "$prometheus" \
-	test rules tests/tema.test.yml
+	test rules tests/tema.test.yml legacy/wal.test.yml
 # Цели из env: compose собирает файлы targets/*.yml — собираем их так же и проверяем конфиг вместе
 # с ними: синтаксис, правила и то, что каждая цель разбирается через file_sd.
 "${compose[@]}" config --format json >"${tmp}/compose.json"

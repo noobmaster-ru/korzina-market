@@ -3,6 +3,13 @@
 #   sudo infra/backup/install.sh
 set -euo pipefail
 
+# PLAN §13.1: действующие stage/prod используют managed БД. Архивный установщик
+# применим только к явно выбранному старому локальному PostgreSQL.
+[[ "${1:-}" == --legacy-container ]] || {
+  echo 'Для managed Timeweb настройте бэкапы у провайдера; см. infra/deploy/MANAGED.md.' >&2
+  exit 1
+}
+
 here=$(cd "$(dirname "$0")" && pwd)
 
 install -m 0755 "${here}/tema-backup.sh" /usr/local/sbin/tema-backup

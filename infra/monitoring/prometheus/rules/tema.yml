@@ -1,6 +1,6 @@
 # Правила алертов (PLAN §13.4). Полный набор делается на этапе 9.3.
-# Сейчас работают «цель недоступна» и «архивация WAL не работает» (со страховкой на случай,
-# если метрика очереди архивации пропала). Остальные ниже — черновики
+# Сейчас работают «цель недоступна» и недоступность managed PG/Valkey. Правила локального WAL-G перенесены в legacy/.
+# Статус резервных копий managed Timeweb ещё не подключён. Остальные ниже — черновики
 # с именами метрик, которые уже собираются или появятся: включать по одному, с тестом
 # в tests/tema.test.yml.
 # Проверка: promtool check rules rules/tema.yml && promtool test rules tests/tema.test.yml
@@ -17,43 +17,25 @@ groups:
           summary: 'Цель {{ $labels.job }} недоступна'
           description: 'Prometheus не может снять метрики с {{ $labels.instance }} (job={{ $labels.job }}) дольше 2 минут.'
 
-  # «Не выполнен бэкап» (§13.4), непрерывная часть: WAL-G не отправляет WAL в S3.
-  - name: tema-backups
+  - name: korzina-managed-databases
     rules:
-      # Очередь архивации стоит: закрытый сегмент WAL ждёт archive_command дольше 5 минут на
-      # протяжении 5 минут подряд, то есть самому старому сегменту больше 10 минут (+ for).
-      # Тогда WAL копятся в pg_wal до заполнения диска, а PITR невозможен.
-      # Метрика — своя выборка postgres-exporter (postgres-exporter/queries.yaml): возраст самого
-      # старого файла .ready. Почему не счётчики pg_stat_archiver:
-      #   - при недоступном S3 одна попытка wal-g wal-push идёт 16–22 минуты (повторы сетевых
-      #     ошибок), failed_count растёт раз в 20 минут, и правило по increase(…[10m]) мигало
-      #     firing/resolved;
-      #   - зависший archive_command вообще не увеличивает failed_count;
-      #   - возраст последнего успеха растёт и на простое БД, когда архивировать нечего.
-      # Возраст .ready при сбое растёт монотонно и сбрасывается только при успешной архивации.
-      # min_over_time, а не мгновенное значение: пропуск одного-двух сборов (метки staleness) не
-      # даёт ложного resolved; resolved приходит, как только очередь разобрана.
-      - alert: WalArchiveFailing
-        expr: min_over_time(pg_archive_ready_oldest_age_seconds[5m]) > 300
-        for: 5m
+      # Exporter может отдавать HTTP 200, когда сама удалённая БД недоступна.
+      - alert: ManagedPostgresDown
+        expr: pg_up == 0
+        for: 2m
         labels:
           severity: critical
         annotations:
-          summary: 'Архивация WAL-G не работает'
-          description: 'На {{ $labels.instance }} сегмент WAL ждёт архивации дольше {{ $value | humanizeDuration }}: archive_command падает или висит (например, недоступен S3). WAL копятся в pg_wal, PITR невозможен. Проверка: docker compose exec -T postgres tema-walg-check; причина — в логе postgres («archive command failed»).'
-
-      # Без метрики очереди WalArchiveFailing молчит: например, у роли monitoring нет pg_monitor
-      # или в новой версии экспортера убрали --extend.query-path (postgres-exporter/queries.yaml).
-      # При pg_up == 0 (упал сам PostgreSQL) метрик тоже нет, но причина другая — это правило молчит.
-      # [уточнить] Отдельный алерт «PostgreSQL недоступен» по pg_up — этап 9.3 (§13.4).
-      - alert: WalArchiveQueueMetricsMissing
-        expr: (up{job="postgres"} == 1 unless on (job, instance) pg_archive_ready_segments) unless on (job, instance) pg_up == 0
-        for: 15m
+          summary: 'Managed PostgreSQL недоступен'
+          description: 'Экспортер {{ $labels.instance }} не подключается к PostgreSQL дольше 2 минут: проверить сеть, TLS и права пользователя.'
+      - alert: ManagedValkeyDown
+        expr: redis_up == 0
+        for: 2m
         labels:
-          severity: warning
+          severity: critical
         annotations:
-          summary: 'Нет метрики очереди архивации WAL'
-          description: 'postgres-exporter {{ $labels.instance }} работает, но не отдаёт pg_archive_ready_*: алерт WalArchiveFailing не сработает. Причина — в логе postgres-exporter (права роли monitoring, --extend.query-path).'
+          summary: 'Managed Redis/Valkey недоступен'
+          description: 'Экспортер {{ $labels.instance }} не подключается к Redis/Valkey дольше 2 минут: проверить сеть и ACL-учётку.'
 
   # ─── Черновики §13.4 (этап 9.3) ────────────────────────────────────────────────
   # - name: tema-backups-daily

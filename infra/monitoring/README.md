@@ -1,3 +1,9 @@
+> С 03.10.2026 PostgreSQL/Valkey, включая хранилища GlitchTip, вынесены из серверного
+> Compose в managed Timeweb. Нужны PG_EXPORTER_URL, VALKEY_URL, GLITCHTIP_DATABASE_URL и
+> GLITCHTIP_VALKEY_URL; [текущий ранбук](../deploy/MANAGED.md#мониторинг-и-резервные-копии).
+> Старые инструкции внутренних БД/queries WAL-G ниже — архив. Активный Prometheus не
+> загружает legacy WAL-G правила. Мониторинг/бэкапы managed-кластеров ещё не приняты.
+
 # Мониторинг
 
 Здесь собрана наблюдаемость по PLAN §13.1 и §13.4: метрики, логи, ошибки и алерты. Все данные хранятся в РФ, внешних SaaS нет (§4, принцип 1; §15).

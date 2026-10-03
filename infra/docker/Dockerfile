@@ -145,7 +145,8 @@ COPY --from=web-build /out/web /srv/web
 COPY --chmod=755 infra/docker/caddy/entrypoint.sh /usr/local/bin/tema-caddy-entrypoint
 # Проверка конфига при сборке: образ с битым Caddyfile не попадёт в registry. Второе условие —
 # index.html админки несёт шаблон nonce для templates: без него CSP заблокирует стили antd.
-RUN APP_DOMAIN=example.invalid ACME_EMAIL=ops@example.invalid TIMEWEB_DNS_TOKEN=validate-only \
+RUN APP_DOMAIN=example.invalid LANDING_HOSTS=example.invalid APP_HOSTS=app.example.invalid \
+    ADMIN_HOSTS=admin.example.invalid ACME_EMAIL=ops@example.invalid TIMEWEB_DNS_TOKEN=validate-only \
     S3_UPLOAD_ORIGIN=https://bucket.s3.example.invalid S3_UPLOAD_HOST=bucket.s3.example.invalid \
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
  && grep -q 'name="csp-nonce" content="{{placeholder' /srv/admin/index.html

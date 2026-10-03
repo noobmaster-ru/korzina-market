@@ -1,182 +1,74 @@
 # Прод и staging: сборка, деплой, откат
 
-Реализует PLAN §13.1 (VPS в РФ) и §13.3 (CI/CD, секреты). Staging живёт на текущей машине 8 ГБ, прод — на отдельном VPS 8 vCPU / 16 ГБ (§19 п. 1). Структура у обоих одинаковая, различаются только env-файлы.
+PLAN §13.1/13.3, решение заказчика 03.10.2026: `dev` автоматически выкатывается на stage
+**5.42.107.126**; `main` автоматически выпускается в prod **195.58.34.191** после успешного CI (уточнение заказчика 03.10.2026).
+PostgreSQL и Redis/Valkey — отдельные managed-сервисы Timeweb, в серверном Compose их нет.
 
-```
-GitHub Actions (ci.yml)                       VPS в РФ (/opt/tema/<env>)
-  lint / typecheck / test / build / E2E
-  build → Lighthouse; все проверки → check
-  образы api/bot/worker/caddy/postgres ──push──► registry в РФ ──pull──┐
-  bundle.sh → releases/<sha>/ ──────ssh/tar──► releases/<sha>/deploy/deploy.sh deploy
-                                                 архив WAL-G → миграции → api-1 → api-2 → остальное
-```
-
-| Файл | Что это |
-|---|---|
-| `infra/docker/Dockerfile` | образы `api`, `bot`, `worker` (Node 24 alpine, non-root, prod node_modules) и `caddy` (статика Mini App и лендинга, Caddyfile, CSP) |
-| `infra/compose.prod.yaml` | сервисы прода и staging; наружу открыт только Caddy (80, 443/tcp+udp) |
-| `infra/caddy/Caddyfile.prod` | `<domain>`, `app.<domain>` (SPA + `/api` `/img` `/pay`), `admin.<domain>` (SPA админки + `/api/admin/*`, CSP с nonce, опциональный IP allowlist — [«Админка»](#админка)), `:9180` (метрики, только внутри сети compose) |
-| `infra/deploy/<env>.env` | несекретные настройки окружения: домен, registry, S3, лимиты ресурсов |
-| `infra/secrets/<env>.env` | секреты, sops + age ([README](../secrets/README.md)) |
-| `infra/deploy/bundle.sh` | собирает каталог релиза для сервера |
-| `infra/deploy/deploy.sh` | деплой, откат, пересоздание БД, запуск мониторинга — выполняется на сервере |
-| `.github/workflows/ci.yml`, `deploy.yml` | CI, публикация образов, деплой staging; ручной деплой прода и откат |
+Подробные [настройки GitHub и первый перенос БД](MANAGED.md) обязательны перед первым новым
+выпуском: действующий stage ещё использует старую контейнерную БД, её данные нельзя потерять.
 
 ## Как устроен деплой
 
-1. CI на push в `main`:
-   - проверяет код;
-   - собирает образы с тегом = полный SHA коммита;
-   - образ postgres пересобирается только при изменении `infra/postgres`, его тег — хеш дерева каталога;
-   - `bundle.sh` собирает релиз, CI заливает его в `/opt/tema/staging/releases/<sha>/`.
-2. `deploy.sh deploy` на сервере:
-   - расшифровывает секреты в tmpfs (ключ age есть только на сервере);
-   - `docker compose pull`;
-   - поднимает postgres и valkey, **не пересоздавая** их;
-   - проверяет архив WAL-G: `tema-walg-check` в контейнере postgres пишет в хранилище и ждёт архивации нового сегмента (`infra/backup/README.md`). Общий срок — `WALG_CHECK_TIMEOUT` (60 с), при `PG_WAL_ARCHIVE=off` проверка сразу проходит. Если архив не пишется, деплой **останавливается до миграций**: работающий релиз не тронут, откатывать нечего, в логе — причина и что проверить. Без работающего архива миграции шли бы без точки PITR перед изменением схемы. Выкатить осознанно, например исправление во время сбоя S3: `WALG_CHECK=warn …/deploy.sh deploy`, тогда проверка только предупреждает;
-   - запускает миграции `node dist/migrate.js` из нового образа api. Схема меняется по expand/contract, поэтому старый код работает на новой схеме;
-   - перезапускает `api-1`, ждёт healthcheck `/api/health`, выжидает `API_SETTLE_S` (6 с — дольше `health_interval` Caddy, чтобы Caddy успел увидеть вернувшуюся реплику), затем `api-2`. Пока один процесс перезапускается, Caddy отправляет запросы во второй;
-   - перезапускает imgproxy, imgcache, worker, bot и caddy и ждёт у всех `healthy`. У bot и worker нет HTTP: их healthcheck — свежесть файла `HEALTH_FILE`, который процесс обновляет раз в 15 с, пока работает (runner grammY / pg-boss, `infra/docker/Dockerfile`). Недоступность всех ретрансляторов Bot API (§13.2) бот **не** роняет: runner повторяет getUpdates, пульс идёт, контейнер healthy, и деплой во время блокировки ретранслятора проходит, а не откатывает весь релиз. Её видно по событиям пула корней в логе бота, алерт «недоступен ретранслятор» (§13.4) появится вместе с метриками бота (этап 9.3);
-   - `SETTLE_S` (10 с) проверяет, что ни один сервис не перезапустился и не стал нездоровым сразу после выкатки: иначе бот, который упал на первом запросе (например, 401 на отозванный токен) и был поднят `restart: unless-stopped`, выглядел бы успешным деплоем;
-   - переключает симлинки `current` и `previous`.
-3. Если падает любой шаг после проверки архива WAL-G, выполняется автоматический откат на прежний `current`: без миграций, тем же порядком. Скрипт завершается с ошибкой, и CI красный. При непрошедшей проверке архива CI тоже красный, но отката нет: до неё работающие сервисы не меняются.
+1. PR и push в `dev`/`main`: lint, typecheck, test, build/size, E2E, Lighthouse. Барьер `check`
+   сохраняет все прежние проверки и бюджеты.
+2. Push обеих веток после `check`: четыре образа `api/bot/worker/caddy`, тег полного SHA,
+   buildx cache и отдельный stage/prod Timeweb registry. Образ PostgreSQL серверным CI больше не собирается.
+3. Push `dev` при `STAGE_DEPLOY_ENABLED=true`: автоматический Deploy staging. Push `main`: автоматический Deploy prod.
+   Для повтора выпуска/отката: Actions → Deploy → Run workflow → **main / prod** или **dev / staging**,
+   SHA успешного push CI нужной ветки (пусто — HEAD).
+4. SSH с отдельными STAGE_/PROD_ настройками; bundle копируется в `/opt/tema/<env>/releases/<sha>`.
+   Ключ age лежит на сервере; секреты расшифровываются только в tmpfs.
+5. Pull → read-only `getMe` с проверкой username и `service-check` внешних PG/Redis и сравнение источников существующих
+   писателей → миграции → api-1 → api-2 → worker/bot/Caddy/imgproxy/imgcache → stability/health.
+   Preflight блокирует смену живой БД и пустой stage каталог **до миграций**.
+6. При успешном выпуске обновляются `current`/`previous`. Откат приложения использует те же
+   managed-БД, без обратных миграций. Старые релизы с контейнерной БД откатывать нельзя.
+   Первый перенос проводится в окно обслуживания по MANAGED.md.
 
-У Caddy для API только активная проверка здоровья (`Caddyfile.prod`, сниппет `api_upstream`). Пассивная (`fail_duration`, `max_fails`) держит ошибки соединения 30 с: реплика, перезапущенная первой, оставалась «мёртвой» для Caddy, когда деплой уже останавливал вторую, и запросы получали 503 — сотни за деплой (§13.3).
+## Файлы
 
-Проверено:
-- на макете: две реплики API со стартом ~1 с за Caddy с конфигом `api_upstream`, 40 RPS, три поочерёдных перезапуска как в `deploy.sh` — 1454 запроса, все 200. С пассивной проверкой тот же сценарий давал сотни 503;
-- на макете с образами-заглушками: при пересоздании Caddy обрывается одно соединение; автоматический откат при непрошедшем healthcheck; ручной откат;
-- healthcheck bot/worker на заглушке: `compose up --wait` падает на процессе, который падает при старте, а процесс, упавший уже после `healthy`, ловит проверка `SETTLE_S`;
-- ветвление `deploy.sh` на заглушках docker compose (Ubuntu 24.04, bash 5.2, GNU timeout): при непрошедшем `tema-walg-check` деплой останавливается до миграций без отката, `WALG_CHECK=warn` выкатывает дальше, зависшая проверка обрывается через `WALG_CHECK_TIMEOUT + 30` с, `infra` падает с ошибкой; отказ `monitoring up` при чужом мониторинге и защита его релиза от очистки.
+| Файл | Назначение |
+|---|---|
+| `infra/compose.prod.yaml` | серверные приложения, без сервисов/томов БД |
+| `infra/deploy/<env>.env` | домены, каналы, S3, лимиты; registry фиксируется в release.env из GitHub |
+| `infra/secrets/<env>.env` | SOPS/age, URL БД и остальные секреты |
+| `certs/*_ca_postgres.crt` | только публичные CA Timeweb, входят в release bundle |
+| `infra/deploy/managed-env.mjs` | aliases из локального .env → runtime ключи; без вывода секретов по умолчанию |
+| `apps/api/src/service-check.ts` | read-only проверка внешних сервисов в api-образе |
+| `infra/deploy/check-ci.sh` | точный SHA ручного выпуска имеет зелёный push CI и четыре образа |
+| `.github/workflows/ci.yml`, `deploy.yml` | проверки, публикация, автоматический stage/prod, ручной повтор/откат |
 
-Прод деплоится вручную: Actions → **Deploy** → Run workflow → `environment: prod`, `ref: <sha из main, уже проверенный на staging>`. Секреты окружения `prod` доступны только запуску из `main`, а подтверждение ревьюером — если его даёт тариф GitHub (см. «Настройки GitHub»).
+## Подготовка сервера
 
-**Откат** — тот же workflow с `action: rollback` или на сервере:
-```sh
-/opt/tema/<env>/current/deploy/deploy.sh rollback
-```
-
-## Подготовка сервера (один раз на окружение)
-
-Шаги 1–5 ниже выполняет [`prepare-server.sh`](prepare-server.sh): `ssh root@<IP> 'bash -s <staging|prod>' < infra/deploy/prepare-server.sh`. Прод подготовлен так 26.09.2026.
-
-1. **Docker Engine + compose plugin** (compose ≥ 2.24: `--wait`, `start_interval`), `sops` ≥ 3.9, `curl`, `flock` (util-linux), `timeout` (GNU coreutils).
-2. **Пользователь `deploy`** в группе `docker`. SSH только по ключу; ключ CI — отдельный, на этого пользователя.
-3. **Каталог:** `deploy.sh` пишет прямо в `/opt/tema/<env>` (блокировка, симлинки `current`/`previous`), поэтому владелец — `deploy` у обоих каталогов. `install -d -o` назначает владельца только перечисленным каталогам, промежуточные остаются за root:
-   ```sh
-   sudo install -d -o deploy -g deploy /opt/tema/<env> /opt/tema/<env>/releases
-   ```
-4. **Ключ age** — [infra/secrets/README.md](../secrets/README.md), шаг 1.
-5. **Фаервол:** входящие только 22 (лучше с allowlist), 80/tcp, 443/tcp и 443/udp (HTTP/3). Docker публикует порты в обход ufw, поэтому наружу в compose открыт только Caddy, а postgres и valkey не публикуются вовсе.
-6. **Реальный IP клиента.** Для IPv4 Docker сохраняет адрес источника. Если на хосте включён IPv6, в `/etc/docker/daemon.json` должно стоять `"userland-proxy": false` (или `ip6tables: true`). Иначе у клиентов по IPv6 в логах и лимитах будет адрес шлюза.
-7. **Базовые образы.** valkey, nginx и imgproxy тянутся с Docker Hub и ghcr.io — из РФ это ненадёжно (§13.3). Варианты:
-   - `"registry-mirrors": ["https://mirror.gcr.io"]` в `daemon.json` (только для Docker Hub);
-   - указать `VALKEY_IMAGE`, `NGINX_IMAGE`, `IMGPROXY_IMAGE` на зеркало в `infra/deploy/<env>.env` [уточнить: какое зеркало доступно].
-8. **DNS:** A/AAAA-записи `<domain>`, `app.<domain>`, `admin.<domain>` → IP сервера. Сертификаты Let's Encrypt Caddy выпускает сам через DNS-01 (API Timeweb DNS, секрет `TIMEWEB_DNS_TOKEN`): HTTP-01 и TLS-ALPN на части подсетей Timeweb не проходят (`Caddyfile.prod`, отклонение от §13.1).
-9. **Бэкапы:** таймеры systemd из `infra/backup` — по порядку из [infra/backup/README.md](../backup/README.md), раздел «Установка на хост»: переменные и секреты, первый деплой (он же проверяет архив WAL-G), `install.sh`, первая копия. `infra/backup` в релиз (`bundle.sh`) не входит намеренно: юниты ставятся на хост один раз через `sudo` и деплоем не обновляются, а копия в каждом релизе выглядела бы так, будто обновляются. Имя compose-проекта на сервере — `tema-<env>` (`tema-staging`, `tema-prod`).
-10. **Сеть compose** `tema-<env>_default`: подсеть `DOCKER_SUBNET`, динамические адреса — только из `DOCKER_IP_RANGE` (верхняя половина), статический `CADDY_IP` — вне этого диапазона. Иначе после перезагрузки хоста адрес Caddy может занять другой контейнер (особенно с мониторингом в той же сети), и Caddy не стартует. `deploy.sh` проверяет это при каждом запуске. IPAM существующей сети Docker не меняет: если сеть создана со старыми настройками, её нужно пересоздать (`deploy.sh compose down`, предварительно остановив мониторинг, затем деплой).
-
-## CI и повторный запуск проверок
-
-В [ci.yml](../../.github/workflows/ci.yml) `lint`, `typecheck`, `test`, `build` и `e2e` выполняются независимо. Postgres и Valkey нужны только `test`; соответствие типов БД миграциям проверяется там же. `build` проверяет size-limit и отсутствие сторонних пакетов в Node-бандлах, сохраняет сборку Mini App артефактом `miniapp-dist` на 30 дней. `lighthouse` скачивает эту сборку. `check` пропускает образы и деплой только после успеха всех проверок.
-
-Для повторного замера того же коммита: Actions → нужный запуск → **Re-run jobs → Re-run failed jobs**. Через CLI:
-
-```sh
-gh run rerun <run-id> --failed
-```
-
-Например, при падении Lighthouse успешные lint, typecheck, test, build и E2E не повторяются. После успеха Lighthouse продолжаются зависимые джобы, включая образы и деплой staging. Rerun использует прежний коммит и workflow: изменения кода или CI проверяются новым push. Это поведение описано в [документации GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
-
-Отчёты Lighthouse находятся в артефакте `lighthouse-reports-<номер попытки>` даже при успешном замере; traces упавших E2E — в `playwright-reports-<номер попытки>`. Хранятся 7 дней. Скрытый каталог `.lighthouse` включён явно (`include-hidden-files: true`): иначе GitHub не загружает HTML-отчёты.
+`prepare-server.sh <staging|prod>` под root устанавливает Docker, SOPS/age, пользователя deploy,
+файрвол и каталоги. Существующий stage повторно не переустанавливать: подготовка меняет
+конфигурацию Docker/SSH и перезапускает Docker. Существующие CI/operator authorized_keys
+сохраняются и объединяются. Prod host/age/базовый SOPS подготовлены 03.10.2026;
+повторный CI SSH и Docker access подтверждены, приложение ещё не выкачено.
+Закрытый age-ключ сохранить в менеджере паролей; в репозиторий только public recipient
+`.sops.yaml` и зашифрованный файл окружения. Создать отдельный CI SSH-ключ для каждого сервера.
+Бэкапы настраиваются у Timeweb, локальный WAL-G installer для новых серверов не используется.
 
 ## Настройки GitHub
 
-**Репозиторий** (Settings → Secrets and variables → Actions):
-
-| Имя | Тип | Что |
-|---|---|---|
-| `REGISTRY` | variable | полный префикс образов: `tema-registry.registry.twcstorage.ru/tema` (Timeweb), тот же, что в `infra/deploy/<env>.env` |
-| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | secret | учётка с правом push |
-| `NODE_IMAGE`, `CADDY_IMAGE`, `POSTGRES_IMAGE` | variable | базовые образы через зеркало, необязательно |
-| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | variable / secret | авторизованный pull с Docker Hub, необязательно |
-
-**Ветка `main`** (Settings → Branches / Rulesets): запрет прямого push и force-push, слияние только через PR с зелёным CI [уточнить: сколько одобрений].
-
-**Окружения** `staging` и `prod` (Settings → Environments). Обязательно у **обоих**:
-- **Deployment branches and tags → Selected branches and tags → `main`.** Это и есть граница доступа к `DEPLOY_SSH_KEY`. При `workflow_dispatch` GitHub берёт `deploy.yml` из выбранной при запуске ветки, а job с `environment:` можно дописать и в `ci.yml` в PR из ветки этого репозитория. Шаг «Коммит из main» в `deploy.yml` выполняется тем же файлом, который автор ветки может изменить, поэтому он защищает только от ошибки оператора. Без правила окружения любой с правом записи получает ключ, а ключ даёт вход под `deploy` из группы `docker`, то есть root на сервере. На staging это машина, где живёт и dev (§19 п. 1).
-- У `prod` дополнительно — **Required reviewers** и **Prevent self-review** [уточнить, кто подтверждает].
-
-Ограничения тарифов GitHub для **приватного** репозитория (документация GitHub, «Deployments and environments»):
-- Environments и Deployment branches доступны на Pro, Team и Enterprise;
-- Required reviewers (и Prevent self-review) — только на Enterprise. На Free/Pro/Team прод держится на правиле веток окружения и на защите `main`.
-
-[уточнить] Тариф GitHub и сам git-хостинг (PLAN §13.3). Без Pro/Team у приватного репозитория нет правил окружений вовсе, и ключ деплоя доступен любому workflow.
-
-| Имя | Тип | Что |
-|---|---|---|
-| `DEPLOY_TARGET_ENV` | variable | `staging` или `prod` — для какого окружения эти настройки; выкатка в другое окружение отказывает (`deploy.yml`, «Проверка параметров») |
-| `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_PORT` | variable | куда деплоить |
-| `DEPLOY_SSH_KNOWN_HOSTS` | variable | вывод `ssh-keyscan -t ed25519 <host>`, сверенный с отпечатком на сервере |
-| `DEPLOY_DIR` | variable | по умолчанию `/opt/tema/<env>` |
-| `DEPLOY_SSH_KEY` | secret | приватный ключ пользователя `deploy` |
-
-**Пока репозиторий приватный на бесплатном тарифе (с 28.09.2026)** окружений и защиты веток нет: GitHub отвечает «Upgrade to GitHub Pro». Все имена из таблиц выше задаются на уровне репозитория (Settings → Secrets and variables → Actions), `DEPLOY_TARGET_ENV=staging`. CI выкатывает staging, а прод из GitHub не выкатить, пока не будет Pro и окружения `prod` со своими настройками. Ключ деплоя при этом доступен workflow из любой ветки — то есть любому, кто может пушить в репозиторий.
-
-**Ключ CI.** Отдельная пара только для пользователя `deploy`, не личный ключ и не ключ root:
-```sh
-ssh-keygen -t ed25519 -N '' -C 'github-actions tema-staging' -f ~/.ssh/tema_ci_staging
-ssh deploy@<хост> 'cat >> ~/.ssh/authorized_keys' < ~/.ssh/tema_ci_staging.pub
-ssh -i ~/.ssh/tema_ci_staging -o IdentitiesOnly=yes deploy@<хост> 'echo ok'   # проверка: ok
-ssh-keyscan -t ed25519 <хост>        # → DEPLOY_SSH_KNOWN_HOSTS целиком: «<хост> ssh-ed25519 <ключ>»;
-                                     #   отпечаток сверить на сервере:
-                                     #   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
-В `DEPLOY_SSH_KEY` — содержимое `~/.ssh/tema_ci_staging` целиком, со строками `BEGIN`/`END`. Если ключа нет в `authorized_keys` пользователя `deploy`, шаг «Выкатка релиза» падает с `Permission denied (publickey)`, код 255. Повторный `prepare-server.sh` перезаписывает `authorized_keys` пользователя `deploy` ключами root — CI-ключ после него нужно добавить заново.
-
-`REGISTRY` в `infra/deploy/<env>.env` должен совпадать с `vars.REGISTRY`. На сервере нужна учётка registry **только на чтение**: `REGISTRY_USERNAME` и `REGISTRY_PASSWORD` в секретах окружения или разовый `docker login`.
+Точный список variables/secrets и порядок переноса существующих имён — [MANAGED.md](MANAGED.md#настройки-github).
+SSH: `STAGE_DEPLOY_*` и `PROD_DEPLOY_*`; registry credentials отдельные для stage/prod. GitHub не получает
+подключения к БД и ключ age. Ветки и прод-секреты следует защитить доступными на тарифе правилами.
 
 ## Эксплуатация
 
 ```sh
-cd /opt/tema/<env>
-current/deploy/deploy.sh status                    # docker compose ps
-current/deploy/deploy.sh compose logs -f api-1     # любая команда compose с окружением релиза
-current/deploy/deploy.sh rollback                  # вернуть previous
-current/deploy/deploy.sh infra                     # пересоздать postgres/valkey после смены образа (простой БД!), затем tema-walg-check
-current/deploy/deploy.sh compose exec -T postgres tema-walg-check   # архив WAL-G пишется? (deploy и infra делают это сами)
-PULL=0 releases/<sha>/deploy/deploy.sh deploy      # образы уже загружены через docker load
-current/deploy/deploy.sh monitoring up -d          # мониторинг (infra/monitoring) — см. ниже
-current/deploy/deploy.sh compose run --rm --no-deps migrate node dist/seed.js       # сиды каталога, разово (ниже)
-current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <email> --role admin   # админ: только exec, см. «Админка»
+cd /opt/tema/staging # либо /opt/tema/prod
+current/deploy/deploy.sh status
+current/deploy/deploy.sh compose logs --since 10m api-1 api-2 bot worker
+current/deploy/deploy.sh compose run --rm --no-deps migrate node dist/service-check.js
+current/deploy/deploy.sh monitoring up -d # сначала подготовить отдельные managed URL мониторинга
 ```
 
-**Сиды каталога** (плитки, категории, FAQ, тариф, настройки; этап 1.7) запускаются разово на окружение. Они заполняют только пустые таблицы и правки из админки не затирают. Флаги оплаты по умолчанию выключены (миграция и сид, §8.2, §20): их включают в админке, когда способ оплаты готов.
-
-### Мониторинг
-
-`infra/monitoring` входит в релиз (`bundle.sh`), а `deploy.sh monitoring <команда compose>` запускает его compose с теми же env-файлами, что и приложение:
-- секреты мониторинга (`PG_EXPORTER_PASSWORD`, `ALERT_TG_BOT_TOKEN`, `GRAFANA_ADMIN_PASSWORD`, `GLITCHTIP_*`, а также общие `VALKEY_PASSWORD` и `TG_RELAY_SECRET`) лежат в том же sops-файле окружения ([infra/secrets/README.md](../secrets/README.md)) и расшифровываются только в tmpfs на время команды;
-- несекретные параметры (`MONITORING_PROFILES`, `ALERT_TG_API_URL`, `ALERT_TG_CHAT_ID`, при необходимости `SCRAPE_*`, `*_BIND`, `GRAFANA_*`, `GLITCHTIP_*`) — в `infra/deploy/<env>.env`;
-- сеть приложения — `tema-<env>_default` (переопределяется `APP_NETWORK`), профили — `MONITORING_PROFILES` (по умолчанию `agent,server`, раскладки — в [infra/monitoring/README.md](../monitoring/README.md));
-- имя compose-проекта — `tema-monitoring-<env>`, у dev — `tema-monitoring`. Тома у каждого свои, `monitoring up -d` staging не трогает мониторинг dev.
-
-**Один мониторинг на машину.** Порты мониторинга на хосте у всех экземпляров одинаковые. Поэтому `monitoring up|start|restart|create|run` отказывается запускаться, если на хосте уже работает мониторинг другого проекта, и называет этот проект. Остановить его: `docker compose -p <проект> stop`. На машине 8 ГБ, где живут и dev, и staging (§19 п. 1), держим один мониторинг: dev или staging — [уточнить].
-
-```sh
-current/deploy/deploy.sh monitoring up -d          # запуск или обновление конфигов после деплоя
-current/deploy/deploy.sh monitoring ps
-current/deploy/deploy.sh monitoring logs -f prometheus
-```
-
-Мониторинг монтирует конфиги из каталога релиза, из которого его запустили, поэтому `deploy.sh` этот релиз не удаляет при очистке старых. Деплой приложения мониторинг не перезапускает: новые конфиги мониторинга применяются командой `monitoring up -d`. Мониторинг запускается после первого деплоя: ему нужна сеть приложения.
-
-Ручной деплой без CI (с машины, где есть репозиторий и SSH):
-```sh
-infra/deploy/bundle.sh staging "$(git rev-parse HEAD)" /tmp/rel
-tar -C /tmp/rel -czf - . | ssh deploy@<host> "mkdir -p /opt/tema/staging/releases/<sha> && tar -xzf - -C /opt/tema/staging/releases/<sha>"
-ssh deploy@<host> /opt/tema/staging/releases/<sha>/deploy/deploy.sh deploy
-```
+`infra` больше не пересоздаёт БД: настройками PostgreSQL/Valkey управляет Timeweb.
+Не выполнять `down -v` и не удалять старые контейнеры БД/тома до приёмки переноса.
+Секреты не печатать через `compose config`, `docker inspect` или env; использовать проверки,
+которые возвращают только статус. Реальный ручной выпуск prod — через GitHub UI.
 
 ## Админка
 
@@ -298,8 +190,20 @@ Lifecycle не ограничивает размер загрузки. Admin API
 3. **Пробная запись** — та же команда с `--limit 20` вместо `--dry-run`. В админке: «Товары» со статусом «Черновик», фото переходят из «Обрабатывается» в готовые. Поставщиков (выключенными) и новые подкатегории пробная запись заводит сразу все. Включённая подкатегория видна в Mini App и без товаров, поэтому до публикации она будет пустой.
 4. **Полная запись** — та же команда без флагов: 6 300 товаров и 17 тыс. фото в S3 — около 3 минут. Дальше фото обрабатывает worker: по одному и подряд, пока есть очередь. На staging это около 1 с на фото, 17 тыс. — около 5 часов. У каждого фото worker прогревает 8 пресетов, поэтому imgproxy в это время занят почти полностью, а кэш пресетов растёт примерно на 265 КБ на фото, всего около 4,5 ГБ (на staging `IMGCACHE_MAX_SIZE=5g`). Фото, загруженные в админке, обрабатываются раньше фото импорта: у задач импорта приоритет ниже. Ход обработки:
    ```sh
-   ssh tema-staging 'cd /opt/tema/staging && current/deploy/deploy.sh compose exec -T -u postgres postgres \
-     psql -U tema -d tema -c "SELECT status, count(*) FROM product_images GROUP BY 1"'
+   ssh tema-staging 'cd /opt/tema/staging && current/deploy/deploy.sh compose exec -T api-1 node --input-type=module' <<'JS'
+   import pg from 'pg';
+   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+   try {
+     await db.connect();
+     const result = await db.query('SELECT status, count(*) FROM product_images GROUP BY 1');
+     console.table(result.rows);
+   } catch {
+     console.error('Не удалось прочитать статусы фотографий');
+     process.exitCode = 1;
+   } finally {
+     await db.end();
+   }
+   JS
    ```
 5. **Удалить папку с сервера** сразу после полной записи без ошибок: фото уже в S3, а место нужно кэшу. Понадобится повторный импорт — снова п. 1:
    ```sh
@@ -417,64 +321,10 @@ ssh tema-staging 'cd /opt/tema/staging && current/deploy/deploy.sh compose run -
 импортированных поставщиков и удалить временную папку на сервере.
 01.10.2026 на staging обработаны все 87 аватаров, без ошибок.
 
-## Перенос на managed PostgreSQL Timeweb (предложение)
+## Managed PostgreSQL/Valkey Timeweb
 
-Статус на 02.10.2026: исследование выполнено, перенос не начат. Заказчик предложил
-отдельные БД для stage и prod; сроки создания и тарифы уточняются. Предлагаем
-раздельные кластеры PostgreSQL 18 в РФ: staging — 1 vCPU / 2 ГБ RAM,
-prod — 2 vCPU / 4 ГБ RAM с пересмотром после нагрузки. Диск и число реплик
-выбираются по доступным тарифам, росту каталога и требованиям восстановления.
-Для текущей staging-БД (85 МБ) объём фотографий не влияет на размер диска БД:
-сами фотографии остаются в S3. Prod создавать перед его запуском, если заказчик
-не выберет создание обоих кластеров сразу.
-
-[Timeweb поддерживает PostgreSQL 18](https://timeweb.cloud/docs/dbaas/dbaas-create),
-[нужные расширения `unaccent` и `pg_trgm`](https://timeweb.cloud/docs/dbaas/postgresql/extensions)
-и [подключение с TLS и сертификатом](https://timeweb.cloud/docs/dbaas/postgresql/connect-to-database).
-Это документированная совместимость; успешное выполнение миграций и очереди
-на реальном managed-кластере пока не подтверждено. Текущие миграции используют
-`uuidv7()`, конфигурацию русского FTS, функции и триггеры; PostgreSQL 18 обязателен.
-
-1. Получить API-доступ к разделу БД и проверить существующие кластеры и тарифы.
-   `TIMEWEB_S3_TOKEN` из локального `.env` сейчас имеет доступ к S3 (HTTP 200),
-   но `/api/v1/databases` и `/api/v2/presets/dbs` отвечают HTTP 403 `forbidden`.
-   Для подготовки создания нужен `TIMEWEB_API_TOKEN` в локальном `.env`.
-   Токен управления облаком не передавать контейнерам приложения; подключение
-   к самой БД — отдельными учётными данными в SOPS. Стоимость до заказа проверить
-   в аккаунте, включая выбранные бэкапы, реплики и сетевой доступ.
-2. После выбора конфигурации создать staging-кластер в РФ, отдельную БД и роль;
-   настроить расширения, TLS с проверкой сертификата и доступ с VPS. Проверить
-   подключение из образов API, worker и migrate. На отдельной пустой проверочной
-   БД того же кластера выполнить все миграции, создать схему pg-boss, проверить
-   постановку/выполнение задач, русский FTS, триграммы и права роли. Проверочный
-   worker не должен использовать боевые токены или запускать платежные задачи.
-3. Доработать `compose.prod.yaml` для внешнего `DATABASE_URL`, хранения сертификата
-   и отключения зависимости от локального `postgres` в выбранном режиме.
-   Сейчас URL жёстко собран из `POSTGRES_*` и хоста `postgres`; одной смены
-   секрета недостаточно. Учесть миграции, health и суммарные пулы приложений
-   и pg-boss; не превышать лимит соединений выбранного тарифа.
-4. Доработать `deploy.sh`: запуск stateful-сервисов и обязательная проверка
-   локального WAL-G сейчас привязаны к контейнеру PostgreSQL. Для managed-режима
-   нужна проверка его бэкапов и восстановления вместо обхода `WALG_CHECK=warn`.
-   [Бэкапы Timeweb](https://timeweb.cloud/docs/dbaas/dbaas-manage/backup) проверить
-   восстановлением на отдельную БД; фактический RPO/PITR выбранной конфигурации
-   сверить с §13.4. Сохранить независимые зашифрованные логические дампы; текущий
-   `tema-backup.sh` также требует адаптации для внешнего подключения.
-5. Завершить текущую проверку оплаты/чека, затем согласовать окно переключения
-   staging. На финальный дамп остановить запись API, bot и worker; сохранить
-   данные приложения вместе с очередями и outbox. Восстановить под нужной ролью,
-   проверить количество записей и связи, переключить все процессы на одну БД.
-   Не запускать платёжные обработчики одновременно на исходной и новой БД.
-6. Проверить каталог/фото, текстовый поиск/WB/корзину, вход, paywall, статусы
-   подписок, вебхуки, outbox, очередь и health. После появления новых записей
-   в managed-БД простой возврат к старому дампу теряет эти записи: для отката
-   требуется обратный перенос в новом окне записи. Старый том сохранять до
-   подтверждения переноса. Prod настраивать отдельно; данные staging с
-   контрольными оплатами и тестовыми пользователями в prod не копировать.
-
-Кластеры не заказывались; соединения, миграции, восстановление и переключение
-из этого списка пока не проверены. Текущий staging продолжает работать с
-PostgreSQL в Docker.
+Принято заказчиком 03.10.2026. Конфигурация, GitHub settings, CA/TLS, результаты живых проверок,
+первое окно переноса и ограничения отката — [MANAGED.md](MANAGED.md).
 
 ## Заметки
 
@@ -484,8 +334,7 @@ PostgreSQL в Docker.
 - **При каждом деплое пересоздаются** caddy, imgproxy и imgcache: это доли секунды недоступности статики и `/img`. Кэш картинок живёт в томе и не теряется.
 - **Мониторинг** (Prometheus, Grafana, Loki, GlitchTip) — отдельный compose в `infra/monitoring`, запуск — `deploy.sh monitoring` (выше). Метрики Caddy отдаёт внутренний сайт `:9180` (`Caddyfile.prod`), его порт не публикуется; admin API Caddy наружу не открыт.
 - **Логи контейнеров** приложения (`compose.prod.yaml`) и мониторинга пишутся драйвером `json-file` с ротацией (20 МБ × 5). Исключение — шлюз алертов tg-alert-gw: `logging: driver: none`, как у ретранслятора, потому что в URI Bot API токен бота ([infra/monitoring/README.md](../monitoring/README.md), «Шлюз алертов»).
-- **Архив WAL-G** проверяется сам: `deploy` — перед миграциями, `infra` — после пересоздания postgres. Вручную: `current/deploy/deploy.sh compose exec -T postgres tema-walg-check` (`OK, сегмент … в архиве`).
 
 ### Проверка переименования в «Корзина»
 
-После штатного деплоя и миграции `20261003120000_brand_korzina` проверить Mini App, админку, лендинг, тариф/FAQ и редакции документов `2026-10-03.korzina`. Worker `bot.profile_sync` обновляет прежний бренд в имени бота, описаниях и названии закрытого канала; проверить default/ru-имя в Telegram, название закрытого канала и заголовок Main Mini App через BotFather. Username/URL бота и технические имена контейнеров, БД, S3 и namespace не меняются. Старые документы/согласия/платежи остаются историческими. PNG в игнорируемом `logo/` — прежние исходники; новый логотип/баннеры требуют ассетов нового бренда. Внешние названия и живую миграцию пока не считать проверенными.
+После штатного деплоя и миграции `20261003120000_brand_korzina` проверить Mini App, админку, лендинг, тариф/FAQ и редакции документов `2026-10-03.korzina`. Worker `bot.profile_sync` обновляет прежний бренд в имени бота, описаниях и названии закрытого канала; проверить default/ru-имя в Telegram, название закрытого канала и заголовок Main Mini App через BotFather. Username/URL бота и технические имена контейнеров, БД, S3 и namespace не меняются. Старые документы/согласия/платежи остаются историческими. PNG в игнорируемом `logo/` — прежние исходники; новый логотип/баннеры требуют ассетов нового бренда. На staging 03.10.2026 (PR #8, main `82dfde1`) миграция, default-имя «Корзина тест» (ru-override отсутствует) и канал «Корзина тест канал» подтверждены. Заголовок/загрузочный экран Main Mini App и внешние графические ассеты в Telegram требуют ручной проверки; prod не выкатывался.

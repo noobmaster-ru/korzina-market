@@ -2,7 +2,7 @@
 # Собирает каталог релиза для VPS (PLAN §13.3): то, что нужно deploy.sh на сервере.
 # Используется в .github/workflows/deploy.yml; можно запускать и руками.
 #
-#   infra/deploy/bundle.sh <staging|prod> <git-sha> <каталог>
+#   infra/deploy/bundle.sh <staging|prod> <git-sha> <каталог> <registry/namespace>
 #
 # Раскладка повторяет infra/, поэтому относительные пути compose.prod.yaml одинаково
 # работают и в репозитории, и на сервере:
@@ -14,6 +14,7 @@ set -Eeuo pipefail
 env_name="${1:-}"
 sha="${2:-}"
 out="${3:-}"
+registry="${4:-${REGISTRY:-}}"
 
 die() {
   printf 'bundle: %s\n' "$*" >&2
@@ -23,6 +24,8 @@ die() {
 [[ "$env_name" == staging || "$env_name" == prod ]] || die 'окружение: staging или prod'
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die 'нужен полный SHA коммита (он же тег образов)'
 [[ -n "$out" ]] || die 'укажите каталог для релиза'
+[[ "$registry" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] ||
+  die 'укажите registry: hostname/namespace, без https:// и завершающего /'
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$ROOT"
@@ -31,13 +34,15 @@ secrets="infra/secrets/$env_name.env"
 [[ -f "$secrets" ]] || die "нет $secrets — секреты окружения не заведены (infra/secrets/README.md)"
 scripts/secrets.sh check >/dev/null || die 'в infra/secrets есть незашифрованные файлы'
 
-# Тег postgres — хеш дерева infra/postgres в этом коммите (как в ci.yml).
-postgres_tag="pg18-$(git rev-parse --short=12 "$sha:infra/postgres")" ||
-  die "в $sha нет infra/postgres"
-
-mkdir -p "$out"/{deploy,imgproxy,nginx-imgcache,secrets}
+mkdir -p "$out"/{deploy,imgproxy,nginx-imgcache,secrets,certs}
 [[ -z "$(ls -A "$out/deploy")" ]] || die "$out уже не пуст"
 
+for cert in certs/stage_ca_postgres.crt certs/prod_ca_postgres.crt; do
+  grep -q 'BEGIN CERTIFICATE' "$cert" || die "нет публичного CA $cert"
+  ! grep -q 'PRIVATE KEY' "$cert" || die "закрытый ключ недопустим в $cert"
+done
+cp certs/stage_ca_postgres.crt certs/prod_ca_postgres.crt "$out/certs/"
+chmod 644 "$out/certs/"*.crt
 cp infra/compose.prod.yaml "$out/"
 cp infra/deploy/deploy.sh "infra/deploy/$env_name.env" "$out/deploy/"
 cp infra/imgproxy/imgproxy.env infra/imgproxy/presets.conf "$out/imgproxy/"
@@ -53,8 +58,8 @@ git ls-files -z -- infra/monitoring | tar --null -T - -cf - | tar -xf - -C "$out
 cat >"$out/release.env" <<EOF
 DEPLOY_ENV=$env_name
 TAG=$sha
-POSTGRES_TAG=$postgres_tag
 BUILD_ID=${sha:0:12}
+REGISTRY=$registry
 EOF
 
 printf 'bundle: релиз %s для %s собран в %s\n' "${sha:0:12}" "$env_name" "$out" >&2

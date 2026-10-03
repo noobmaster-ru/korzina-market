@@ -1,18 +1,19 @@
 # CI (PLAN §13.3): независимые lint, typecheck, test, build, E2E; Lighthouse — по артефакту build. При push
-# в main — образы в registry и деплой на staging. Прод — вручную через deploy.yml (workflow_dispatch).
+# dev/main — образы в отдельных registry; dev — автодеплой stage после bootstrap.
+# main — автодеплой prod после успешных проверок и публикации образов.
 #
 # Настройки репозитория (Settings → Secrets and variables → Actions):
-#   vars.REGISTRY                    полный префикс образов, напр. cr.yandex/<id>/tema [уточнить]
-#   secrets.REGISTRY_USERNAME / REGISTRY_PASSWORD      push в registry
-#   vars.NODE_IMAGE, vars.CADDY_IMAGE, vars.POSTGRES_IMAGE   базовые образы через зеркало (необязательно)
+#   vars.STAGE_REGISTRY / PROD_REGISTRY  полный префикс образов hostname/korzina
+#   secrets.STAGE_/PROD_REGISTRY_USERNAME и REGISTRY_TOKEN — push в свой registry
+#   vars.NODE_IMAGE, vars.CADDY_IMAGE, vars.CADDY_BUILDER_IMAGE — базовые образы (необязательно)
 #   vars.DOCKERHUB_USERNAME, secrets.DOCKERHUB_TOKEN   авторизованный pull (необязательно)
-# Пока vars.REGISTRY не задан, сборка образов и деплой пропускаются (проверки идут всегда).
+# До первого переноса данных STAGE_DEPLOY_ENABLED=false; образам нужны registry settings.
 # Окружения staging и prod — см. deploy.yml.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -38,6 +39,9 @@ jobs:
       # В репозитории только зашифрованные секреты (CLAUDE.md, правило 5).
       - name: Секреты зашифрованы sops
         run: scripts/secrets.sh check
+
+      - name: Проверки managed-конфигурации и ручного выпуска
+        run: node --test infra/deploy/*.test.mjs
 
   typecheck:
     name: typecheck
@@ -200,21 +204,23 @@ jobs:
   images:
     name: образ ${{ matrix.image }}
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: true
       matrix:
         image: [api, bot, worker, caddy]
+    env:
+      REGISTRY: ${{ vars[format('{0}_REGISTRY', github.ref == 'refs/heads/main' && 'PROD' || 'STAGE')] }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: ./.github/actions/registry-login
         with:
-          registry: ${{ vars.REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets[format('{0}_REGISTRY_USERNAME', github.ref == 'refs/heads/main' && 'PROD' || 'STAGE')] }}
+          password: ${{ secrets[format('{0}_REGISTRY_TOKEN', github.ref == 'refs/heads/main' && 'PROD' || 'STAGE')] }}
           dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -235,61 +241,35 @@ jobs:
           push: true
           # Без attestation-манифестов: их поддерживают не все registry в РФ.
           provenance: false
-          tags: ${{ vars.REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
+          tags: ${{ env.REGISTRY }}/${{ matrix.image }}:${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  # Postgres + WAL-G (infra/postgres). Тег — хеш дерева каталога: образ пересобирается и
-  # пересоздаётся на сервере только при правках infra/postgres.
-  postgres-image:
-    name: образ postgres
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-
-      - id: tag
-        run: echo "tag=pg18-$(git rev-parse --short=12 HEAD:infra/postgres)" >> "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/registry-login
-        with:
-          registry: ${{ vars.REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
-          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
-          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v3
-
-      - id: exists
-        env:
-          IMAGE: ${{ vars.REGISTRY }}/postgres:${{ steps.tag.outputs.tag }}
-        run: |
-          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - if: steps.exists.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: infra/postgres
-          build-args: PG_IMAGE=${{ vars.POSTGRES_IMAGE || 'postgres:18-alpine' }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: ${{ vars.REGISTRY }}/postgres:${{ steps.tag.outputs.tag }}
-          cache-from: type=gha,scope=postgres
-          cache-to: type=gha,mode=max,scope=postgres
-
   deploy-staging:
     name: деплой staging
-    needs: [images, postgres-image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REGISTRY != ''
+    needs: images
+    # Первый перенос БД выполняется в окно обслуживания; до его завершения собираем
+    # stage-образы, но не запускаем писателей автоматически (MANAGED.md).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.STAGE_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/deploy.yml
     with:
       environment: staging
+      ref: ${{ github.sha }}
+    secrets: inherit
+
+  deploy-prod:
+    name: деплой prod
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
       ref: ${{ github.sha }}
     secrets: inherit
