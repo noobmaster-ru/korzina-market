@@ -28,15 +28,20 @@
   отвечает getMe200 с prod. Prod7app-сервисов healthy, preflight/getMe/menu button и seed подтверждены.
   В16:33UTC получены trusted app/root/admin certs: новый prod Mini App/health/admin/offer/privacy200.
   Stage /offer и /privacy200; ссылки разделены по домену окружения. Приёмка prod владельцем открыта.
-- Первый prod создал plans1/settings1/FAQ8/categories19; products0 при проверке.
-  Первый prod делает migrations/seed базового тарифа/settings/FAQ/categories; stage пользователи,
-  оплаты и каталог автоматически не копируются. Prod S3/мониторинг/каталог и резервная копия
-  age владельцем ещё открыты. Новые photo-бакеты не подключались; stage фото на прежнем S3.
+- Первый prod создал только seed. Затем отдельно подключены приватные stage-korzina-photos/prod-korzina-photos
+  и в prod перенесён каталог:7973 товара/132 поставщика/44 категории/26607 связей фото;
+ 2 существующих пользователя prod сохранены, stage пользователи/оплаты/согласия/очереди не копировались.
+  Все42483 каталожных S3-файла совпали в обоих бакетах с источником, повторной загрузки не делали.
+  На обоих стендах категории/подкатегории/поиск/16 фото WebP+AVIF/аватар200;7app-сервисов healthy.
+  27infra/3DB bootstrap-теста прошли. Runtime config применён к зелёным prod144425d/stage1d6c256 образам;
+  каталог/настройки before и source snapshots зашифрованы на prod, S3 config/SOPS before — на обоих VPS.
+  Приёмка владельцем, мониторинг/резервная копия age ещё открыты. Lifecycle/CORS новых бакетов
+  и отдельные ограниченные S3-учётки не проверены. Подробности — infra-managed-cicd.md/MANAGED.md.
 - Шесть GitHub SSH/registry secrets и variables проверены; stage фактический Actions SSH/pull
   успешен. Два registry сохранены. Пароли с## в кавычках, отдельные POSTGRESQL_*/REDIS_* поля
   нормализуются/URI-кодируются; stage PG42501 устранена поддержкой.22infra/6API guard-тестов прошли.
 - Оба VPS в Notification Bot Net, четыре managedDB в Intelligent Amalthea; новые отдельные
-  сети/privateIP ждут ответа поддержки. Бакеты приватные по сообщению владельца, ACL не перепроверены.
+  сети/privateIP ждут ответа поддержки. ACL обоих новых photo-бакетов проверен, публичных grants нет.
   Provider backups/PITR/расписание дампов/restore test отложены. Одноразовая копия переноса их не заменяет.
 - **ЮKassa и смена Telegram-прокси отложены владельцем.** Рабочий endpoint пока
   tg-relay.seller-watcher.ru(201.51.26.53), stage/prod IP allowlist. Новое relay-имя имеет DNS,

@@ -50,8 +50,10 @@
 - [x] Dev/workflow опубликованы, первый stage Deploy из Actions успешен, CI SSH/registry settings работают.
 - [x] Первый prod CI/Deploy 37135907901 для main `144425d` после merge PR #9 владельцем успешен. Семь app-сервисов healthy, getMe/menu button нового бота и managed preflight успешны; seed создал plans/settings/FAQ/categories.
 - [x] Prod app/root/admin доверенный HTTPS получен 03.10.2026 16:33UTC. Внешние Mini App/health/admin/offer/privacy200, stage offer/privacy200; URL документов следуют окружению.
-- [ ] Приёмка prod Mini App владельцем; S3/мониторинг/каталог и копия age в менеджере паролей остаются открытыми.
-- [ ] Новые изолированные сети Корзины stage/prod и проверенные private IP/TLS: оба VPS сейчас в Notification Bot Net, все managed-БД в Intelligent Amalthea; по иконкам похоже BGP/OVN, перенос managed-БД уточняется у Timeweb — владелец написал в поддержку. GitHub variables/KNOWN_HOSTS и наличие новых secrets проверены. Бакеты приватные по сообщению заказчика, ACL повторно не проверены.
+- [x] Photo-S3 разделён: stage→stage-korzina-photos,prod→prod-korzina-photos; новые SOPS и upload/imgproxy origins применены. Все42483 каталожных файла совпали в обоих бакетах с источником по размеру/ETag, публичных ACL grants нет; повторной загрузки не делали.
+- [x] В prod перенесён только каталог:7973 товара/132поставщика/44категории/26607связей фото. Существующие prod UUID категорий/плиток и данные25 остальных public-таблиц сохранены; отдельные encrypted snapshots. На обоих app-доменах bootstrap/категории/подкатегории/поиск/16фото WebP+AVIF/аватар200; версия кэша обновлена.27infra тестов и3интеграционных bootstrap-теста прошли.
+- [ ] Приёмка prod Mini App владельцем; мониторинг и копия age в менеджере паролей остаются открытыми. Lifecycle/CORS новых бакетов и отдельные ограниченные S3-учётки не проверены.
+- [ ] Новые изолированные сети Корзины stage/prod и проверенные private IP/TLS: оба VPS сейчас в Notification Bot Net, все managed-БД в Intelligent Amalthea; по иконкам похоже BGP/OVN, перенос managed-БД уточняется у Timeweb — владелец написал в поддержку. GitHub variables/KNOWN_HOSTS и наличие новых secrets проверены.
 - [ ] Provider backups/PITR/восстановление отложены заказчиком 03.10.2026. Managed-мониторинг открыт; ЮKassa и замена Telegram-прокси отложены заказчиком.
 
 Ранбук и точные GitHub variables/secrets: [infra/deploy/MANAGED.md](infra/deploy/MANAGED.md).

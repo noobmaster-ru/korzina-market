@@ -159,10 +159,13 @@ current/deploy/deploy.sh compose exec api-1 node dist/admin-create.js --email <e
 
 Оба правила действуют **только** на префикс `uploads/`. Правило без префикса удалило бы и `images/`, то есть сам каталог.
 
-**Статус: применено** 27.09.2026 в обоих бакетах — `tema-staging-images` и `tema-prod-images` (оба правила выше). Для нового окружения или смены срока — ключом с правами на настройку бакета (панель S3 провайдера), не ключом приложения; `put` заменяет все правила бакета целиком:
+**Исторический статус:** применено 27.09.2026 в `tema-staging-images` и `tema-prod-images`.
+С 03.10.2026 приложение использует `stage-korzina-photos`/`prod-korzina-photos`
+([результат](MANAGED.md#s3-и-каталог-prod--03102026)); lifecycle этих новых бакетов не подтверждён.
+Для нового окружения или смены срока — ключом с правами на настройку бакета (панель S3 провайдера), не ключом приложения; `put` заменяет все правила бакета целиком:
 ```sh
 aws s3api put-bucket-lifecycle-configuration --endpoint-url https://s3.twcstorage.ru \
-  --bucket tema-<env>-images --lifecycle-configuration file://uploads-lifecycle.json
+  --bucket <photo-bucket> --lifecycle-configuration file://uploads-lifecycle.json
 aws s3api get-bucket-lifecycle-configuration --endpoint-url https://s3.twcstorage.ru --bucket tema-<env>-images
 ```
 Проверка после любой правки — `get-bucket-lifecycle-configuration`: два правила, у обоих `Filter.Prefix = uploads/`. Если API провайдера правило не примет — настроить в панели.
