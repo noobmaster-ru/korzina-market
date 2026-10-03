@@ -38,7 +38,7 @@
   | `tema_backup_last_run_timestamp_seconds{kind}` | время последнего запуска |
   | `tema_backup_last_duration_seconds{kind}` | длительность последнего запуска |
 
-  Черновики правил по этим метрикам лежат в [`infra/monitoring/prometheus/rules/tema.yml`](../monitoring/prometheus/rules/tema.yml), сами правила включаются на этапе 8.3.
+  Черновики правил по этим метрикам лежат в [`infra/monitoring/prometheus/rules/tema.yml`](../monitoring/prometheus/rules/tema.yml), сами правила включаются на этапе 9.3.
 - **Сигнал «архивация WAL не работает»** уже включён: алерт `WalArchiveFailing` по очереди архивации — возрасту самого старого сегмента, который ждёт `archive_command` (`pg_archive_ready_oldest_age_seconds`, своя выборка postgres-exporter, [`infra/monitoring/postgres-exporter/queries.yaml`](../monitoring/postgres-exporter/queries.yaml)). Срабатывает примерно через 15 минут стоящей очереди — и когда `archive_command` падает, и когда висит. Счётчики `pg_stat_archiver` для этого не годятся: при недоступном S3 одна попытка `wal-g wal-push` длится 16–22 минуты, и правило по ним мигало. Подробности — [infra/monitoring/README.md](../monitoring/README.md), «Алерты».
 
 ### Почему таймер systemd на хосте, а не sidecar с cron
