@@ -17,6 +17,10 @@
 	# остальных (замер 27.09.2026), а Caddy по умолчанию ждёт 2 мин и сдаётся.
 	cert_issuer acme {
 		dns timeweb {env.TIMEWEB_DNS_TOKEN}
+		# 03.10.2026: app.staging.korzina-market.ru повторно получил NXDOMAIN/старый TXT
+		# у вторичных валидаторов. Держим запись до первой проверки дольше задержки NS.
+		# https://caddyserver.com/docs/caddyfile/directives/tls#issuers
+		propagation_delay 6m
 		propagation_timeout 20m
 	}
 	# Admin API только внутри контейнера: его читает HEALTHCHECK образа. Наружу не открываем

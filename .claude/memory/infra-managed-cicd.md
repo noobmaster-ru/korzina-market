@@ -218,3 +218,22 @@ Registry deploy дополнительно проверен на quoted dotenv c
 source/eval и интерполяции. Docker config с pull token хранится только в tmpfs и удаляется
 после скрипта. Все 22 infra теста и ShellCheck прошли. Prod getMe через relay после
 действий владельца подтверждён с prod VPS.
+
+## Перенос stage выполнен 03.10.2026
+
+Dev adb9717: CI 37130381880 успешен (все проверки/четыре образа), первоначальный Deploy
+37131433921 успешен из GitHub Actions. Четыре писателя остановлены, зашифрованные финальные
+копии сохранены в /opt/tema/staging/migration-20261003/ (postgres.final.dump.age ~11МБ,
+valkey.final.jsonl.age). Full public+pgboss восстановлен в пустой managed stage, совпали
+число строк/MD5 полного содержимого всех 45 таблиц и sequences. 7973 товара, 132 поставщика,
+26607 ready-связей фото, 5 пользователей, 22 миграции, платежи/согласия/outbox сохранены.
+Все 27 ключей Valkey восстановлены DUMP/RESTORE ABSTTL, значения и абсолютные TTL сверены,
+expired=0. Только остановленные app-контейнеры удалены после проверки; старые PG/Valkey
+контейнеры/тома сохранены. Новый preflight в API-контейнере подтвердил PG18/TLS/CREATE,
+Valkey9.1.0 и getMe korzina_market_test_bot. Все семь app-сервисов healthy.
+
+Новый landing/admin HTTPS 200. Mini App HTTPS ещё ожидает: secondary ACME validator
+сначала NXDOMAIN, потом устаревший TXT; добавлена propagation_delay 6m при прежнем
+propagation_timeout 20m. Caddy adapt/validate успешен, candidate применён runtime reload
+(после публикации новый образ заменит временную конфигурацию). Успех app HTTPS и выкатка
+этой TLS-правки пока не подтверждены. Старый app.staging.seller-watcher.ru/api/health 200.

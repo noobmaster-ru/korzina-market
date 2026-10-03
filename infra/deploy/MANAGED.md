@@ -463,3 +463,18 @@ branch **dev**, environment **staging**, action **deploy**, ref — полный
 выкатывается на stage после первого переноса с STAGE_DEPLOY_ENABLED=true. Ручной workflow
 остаётся для повторов и отката. Проверенный prod username — @korzina_market_bot, stage —
 @korzina_market_test_bot. Preflight останавливает выпуск с токеном другого/старого бота.
+
+## Первая выкатка dev — фактический результат 03.10.2026
+
+CI [37130381880](https://github.com/noobmaster-ru/tema/actions/runs/37130381880) и Deploy
+[37131433921](https://github.com/noobmaster-ru/tema/actions/runs/37131433921) для adb9717
+успешны. Full public/pgboss: 45 таблиц, row counts/контрольные суммы/последовательности
+совпали; 7973 товара, 132 поставщика, 5 пользователей. Valkey: 27 ключей, содержимое
+и абсолютные сроки действия совпали. Финальные копии зашифрованы на stage:
+/opt/tema/staging/migration-20261003/postgres.final.dump.age и valkey.final.jsonl.age.
+Старые PG/Valkey и тома сохранены до отдельной приёмки/проверки восстановления.
+Все app-сервисы healthy на managed stage; контейнерный preflight подтвердил TLS/PG/Valkey
+и правильного бота. Landing/admin нового домена HTTPS 200. Mini App HTTPS пока не готов:
+вторичный DNS валидатор увидел NXDOMAIN/старый TXT. propagation_delay 6m добавлена по
+подтверждённому сбою, timeout 20m сохранён; Caddy candidate прошёл adapt/validate и reload.
+Готовность нового Mini App и приёмка владельцем фиксируются после живой проверки.
