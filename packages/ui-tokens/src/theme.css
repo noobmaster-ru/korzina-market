@@ -30,6 +30,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Segoe UI", sans-serif;
 
   /* §12.1: цвета → bg-*, text-*, border-*, fill-*, stroke-*, ring-* */
+  --color-black: #000000;
   --color-white: #ffffff;
   --color-on-accent: #ffffff;
   --color-tg-header: #8cff8c;

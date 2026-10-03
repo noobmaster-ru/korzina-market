@@ -4,7 +4,12 @@ import type { SearchContent } from '@tema/ui/screens';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useApi } from '../api/catalog.ts';
 import { ApiError } from '../api/client.ts';
-import { BASKET_SEARCH_TEXTS, LINK_SEARCH_TEXTS, SEARCH_PLACEHOLDER } from '../texts.ts';
+import {
+  BASKET_SEARCH_TEXTS,
+  LINK_SEARCH_TEXTS,
+  SEARCH_CLEAR_LABEL,
+  SEARCH_PLACEHOLDER,
+} from '../texts.ts';
 import type { ProductCards } from './product-cards.tsx';
 import { useSearchResults } from './search.tsx';
 
@@ -146,6 +151,14 @@ export function useCatalogSearch(
   const search: SearchFieldProps = {
     value: text,
     placeholder: SEARCH_PLACEHOLDER,
+    clearLabel: SEARCH_CLEAR_LABEL,
+    onClear:
+      text || id || basketId || pending || error
+        ? () => {
+            change('');
+            publish(undefined, undefined);
+          }
+        : undefined,
     maxLength: 2048,
     enterKeyHint: 'search',
     onChange: (event) => change(event.target.value),

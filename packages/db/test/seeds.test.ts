@@ -153,7 +153,7 @@ describe('seedCatalog: состав и порядок', () => {
       'Можно ли оформить возврат?',
       'Кто принимает оплату за заказ?',
       'Почему поставщик не отвечает сразу?',
-      'Безопасно ли заказывать через ТЕМУ?',
+      'Безопасно ли заказывать через Корзину?',
     ]);
     expect(rows.map((row) => row.sort_order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(rows.every((row) => row.is_active)).toBe(true);
@@ -290,7 +290,7 @@ describe('seedCatalog: идемпотентность', () => {
           .execute(),
       ).toEqual([
         {
-          title: 'Подписка ТЕМА',
+          title: 'Подписка Корзина',
           price_rub: 49_900,
           price_xtr: 299,
           trial_days: 30,
@@ -343,7 +343,10 @@ describe('контент сидов 1 в 1 с TEXTS.md', () => {
     // В сидах бренд конкурента заменён нашим (TEXTS.md «Плейсхолдеры», §19 п. 25): для сверки
     // с текстами конкурента подставляем его формы обратно.
     const competitor = (text: string) =>
-      text.replaceAll('ТЕМЕ', 'БАЗЕ').replaceAll('ТЕМУ', 'БАЗУ').replaceAll('ТЕМА', 'БАЗА');
+      text
+        .replaceAll('Корзине', 'БАЗЕ')
+        .replaceAll('Корзину', 'БАЗУ')
+        .replaceAll('Корзина', 'БАЗА');
     const texts = (block: FaqAnswerBlock) =>
       block.type === 'paragraph' ? [block.text] : block.items;
     for (const item of SEED_FAQ) {
@@ -354,14 +357,14 @@ describe('контент сидов 1 в 1 с TEXTS.md', () => {
     }
   });
 
-  it('бренд в сидах — «ТЕМА» в формах из TEXTS.md, без бренда конкурента и плейсхолдеров', () => {
+  it('бренд в сидах — «Корзина» в формах из TEXTS.md, без бренда конкурента и плейсхолдеров', () => {
     const json = JSON.stringify([SEED_FAQ, SEED_PLAN]);
     expect(json).not.toMatch(/БАЗ[АЕУЫ]|BAZA|\{BRAND/);
     // Каждая форма бренда описана в таблице «Плейсхолдеры».
     const start = TEXTS.indexOf('## Плейсхолдеры');
     const table = TEXTS.slice(start, TEXTS.indexOf('\n## ', start));
-    const used = new Set(json.match(/ТЕМ[АЕУЫ]/g));
-    expect([...used].sort()).toEqual(['ТЕМА', 'ТЕМЕ', 'ТЕМУ']);
+    const used = new Set(json.match(/Корзин[аеу]/g));
+    expect([...used].sort()).toEqual(['Корзина', 'Корзине', 'Корзину']);
     for (const form of used) expect(table).toContain(`«${form}»`);
   });
 });

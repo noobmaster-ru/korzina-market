@@ -1,5 +1,5 @@
 // Истории SuccessSheet (§12.7): «Автопродление отключено» после отмены подписки [9443] — со
-// сверкой. Тексты и бренд — как на эталоне (в приложении — «ТЕМА», TEXTS.md «Настройки»).
+// сверкой. Тексты и бренд — как на эталоне (в приложении — «Корзина», TEXTS.md «Настройки»).
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { VisualParams } from '../../visual/harness/shared.ts';
 import { REF_BRAND } from '../_fixtures/reference.ts';

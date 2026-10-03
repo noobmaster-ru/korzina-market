@@ -58,9 +58,9 @@ describe('createStarsInvoiceLink (§8.4 п. 1)', () => {
   it('подписка на 30 дней в XTR, provider_token пустой, одна позиция — цена тарифа', async () => {
     const { api, calls } = fakeApi(() => 'https://t.me/$invoice');
     const invoice = await createStarsInvoiceLink(api, USER_ID, {
-      title: 'Подписка ТЕМА',
+      title: 'Подписка Корзина',
       description: STARS_INVOICE_DESCRIPTION,
-      label: 'Подписка ТЕМА',
+      label: 'Подписка Корзина',
       priceXtr: 299,
     });
     expect(invoice.url).toBe('https://t.me/$invoice');
@@ -69,12 +69,12 @@ describe('createStarsInvoiceLink (§8.4 п. 1)', () => {
       {
         method: 'createInvoiceLink',
         payload: {
-          title: 'Подписка ТЕМА',
+          title: 'Подписка Корзина',
           description: STARS_INVOICE_DESCRIPTION,
           payload: invoice.payload,
           provider_token: '',
           currency: 'XTR',
-          prices: [{ label: 'Подписка ТЕМА', amount: 299 }],
+          prices: [{ label: 'Подписка Корзина', amount: 299 }],
           subscription_period: STARS_SUBSCRIPTION_PERIOD_S,
         },
       },

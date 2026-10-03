@@ -12,7 +12,7 @@ const NOTE =
 const base = { title: 'Настройки', backLabel: 'Назад', note: NOTE };
 
 const paid = (onCancel?: () => void): SettingsSubscription => ({
-  caption: 'Подписка ТЕМА',
+  caption: 'Подписка Корзина',
   status: { text: 'Оплачен', variant: 'success' },
   price: '499 ₽',
   period: '/мес',
@@ -49,7 +49,7 @@ describe('SettingsScreen', () => {
       <SettingsScreen
         {...base}
         subscription={{
-          caption: 'Подписка ТЕМА',
+          caption: 'Подписка Корзина',
           status: { text: 'Неактивен', variant: 'neutral' },
           title: 'Нет активного доступа',
           description: 'Текущий доступ к каталогу неактивен.',
@@ -70,7 +70,7 @@ describe('SettingsScreen', () => {
         {...base}
         busy
         subscription={{
-          caption: 'Подписка ТЕМА',
+          caption: 'Подписка Корзина',
           rows: [{ icon: 'calendar', label: 'Доступ активен до' }],
           action: { label: 'Отменить подписку', disabled: true },
         }}

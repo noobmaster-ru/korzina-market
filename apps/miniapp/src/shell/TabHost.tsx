@@ -18,22 +18,39 @@ import type { TabEntry, TabsState } from './tab-state.ts';
 // autoCodeSplitting, их догружает сам роутер при переходе). Рендерим его здесь, а не через
 // <Outlet>: Outlet показывает только текущий match, а скрытым табам нужен их собственный.
 
-export function TabHost({ state }: { state: TabsState }) {
+export function TabHost({
+  state,
+  resets,
+}: {
+  state: TabsState;
+  resets?: Partial<Record<Tab, number>>;
+}) {
   return TABS.map((tab) => {
     const entry = state.entries[tab];
     if (entry === undefined) return null;
     const active = tab === state.active;
     return (
       <Activity key={tab} mode={active ? 'visible' : 'hidden'}>
-        <TabPane tab={tab} entry={entry} active={active} />
+        <TabPane tab={tab} entry={entry} active={active} reset={resets?.[tab] ?? 0} />
       </Activity>
     );
   });
 }
 
-function TabPane({ tab, entry, active }: { tab: Tab; entry: TabEntry; active: boolean }) {
+function TabPane({
+  tab,
+  entry,
+  active,
+  reset,
+}: {
+  tab: Tab;
+  entry: TabEntry;
+  active: boolean;
+  reset: number;
+}) {
   const Screen = routeById(useRouter().routesById, entry.routeId)?.options.component;
-  const scrollRef = useMemo(() => createScrollMemoryRef(entry.key), [entry.key]);
+  const instanceKey = `${entry.key}:${reset}`;
+  const scrollRef = useMemo(() => createScrollMemoryRef(instanceKey), [instanceKey]);
   const pane = useMemo<PaneContextValue>(
     () => ({ tab, entry, active, scrollRef }),
     [tab, entry, active, scrollRef],
@@ -42,7 +59,7 @@ function TabPane({ tab, entry, active }: { tab: Tab; entry: TabEntry; active: bo
     <div data-tab-pane={tab} className="absolute inset-0">
       <PaneProvider value={pane}>
         {/* Экземпляр экрана — по ключу записи: новый путь в табе — новый экран (tab-state.ts). */}
-        <ScreenBoundary key={entry.key} routeId={entry.routeId}>
+        <ScreenBoundary key={instanceKey} routeId={entry.routeId}>
           <Suspense fallback={null}>{Screen ? <Screen /> : null}</Suspense>
         </ScreenBoundary>
       </PaneProvider>

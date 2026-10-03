@@ -11,7 +11,7 @@ export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
 /** Действующий тариф (`plans`, §8.1). */
 export const planSchema = z.object({
-  /** «Подписка ТЕМА» [9305] — название тарифа из админки. */
+  /** «Подписка Корзина» [9305] — название тарифа из админки. */
   title: z.string(),
   /** «/мес» [9305]. */
   period_label: z.string(),

@@ -2,6 +2,32 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { FOUND, mockApi, uuid, WOMEN } from './mock-api.ts';
 
+test('длинная ссылка WB очищается крестиком; курсор чёрный, новый поиск работает', async ({
+  page,
+}) => {
+  const fixture = await linkApi(page, { wildberries: true });
+  await page.goto('/catalog/wb-product');
+  const input = page.getByPlaceholder('Ссылка или артикул WB');
+  await input.fill(
+    'https://www.wildberries.ru/catalog/103366108/detail.aspx?utm_source=long-fixture',
+  );
+  await expect(input).toHaveCSS('caret-color', 'rgb(0, 0, 0)');
+  const clear = page.getByRole('button', { name: 'Очистить поиск' });
+  await expect(clear).toBeInViewport();
+  await clear.click();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+  await expect(clear).toHaveCount(0);
+  await input.fill('103366108');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/source_search=/);
+  await page.getByRole('button', { name: 'Очистить поиск' }).click();
+  await expect(page).toHaveURL(/\/catalog\/wb-product$/);
+  await expect(input).toHaveValue('');
+  await expect(page.getByText('Как пользоваться', { exact: true })).toBeVisible();
+  expect(fixture.inputs).toEqual(['103366108']);
+});
+
 async function linkApi(
   page: Page,
   { empty = false, failed = false, delay = 0, wildberries = false } = {},

@@ -10,7 +10,7 @@ import type { DB } from './generated/db.ts';
 export const DEV_TELEGRAM_USER = {
   id: 100_000_001,
   first_name: 'Dev',
-  last_name: 'Tema',
+  last_name: 'Korzina',
   username: 'tema_dev',
   language_code: 'ru',
   allows_write_to_pm: true,

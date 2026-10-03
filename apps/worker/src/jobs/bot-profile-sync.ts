@@ -22,7 +22,7 @@ export const BOT_PROFILE_SYNC_CRON = '0 3 * * *';
  */
 export const BOT_PROFILE_SYNC_QUEUE = { policy: 'stately' } as const satisfies Omit<Queue, 'name'>;
 
-/** Повторы 1–8 минут переживают сбой ретранслятора; попытка — восемь запросов к Bot API. */
+/** Повторы 1–8 минут переживают сбой ретранслятора; сначала читаем поля, пишем только изменённые. */
 export const BOT_PROFILE_SYNC_JOB_OPTIONS = {
   retryLimit: 5,
   retryDelay: 60,
@@ -57,7 +57,13 @@ export async function registerBotProfileSync(
   }
 
   await boss.work<BotProfileSyncJob, ProfileSyncResult>(queue, async () =>
-    runProfileSync({ db: deps.db, api, logger, miniAppUrl }),
+    runProfileSync({
+      db: deps.db,
+      api,
+      logger,
+      miniAppUrl,
+      ...(deps.config.channel ? { channelId: deps.config.channel.chatId } : {}),
+    }),
   );
   await boss.schedule(
     queue,

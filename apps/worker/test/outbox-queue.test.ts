@@ -99,7 +99,7 @@ describe('outbox.dispatch через pg-boss', () => {
     expect(toA.map((send) => send.text.slice(0, 20))).toEqual([
       'Информация: Статус п',
       'Если у тебя возникли',
-      '<b>Документы ТЕМЫ</b',
+      '<b>Документы Корзины</b>'.slice(0, 20),
     ]);
     for (let i = 1; i < toA.length; i += 1) {
       expect(toA[i]?.start).toBeGreaterThanOrEqual(toA[i - 1]?.end ?? Number.POSITIVE_INFINITY);
@@ -174,7 +174,7 @@ describe('outbox.dispatch: одна выборка, пачкой', () => {
       expect(toA.map((send) => send.text.slice(0, 20))).toEqual([
         'Информация: Статус п',
         'Если у тебя возникли',
-        '<b>Документы ТЕМЫ</b',
+        '<b>Документы Корзины</b>'.slice(0, 20),
       ]);
       for (let i = 1; i < toA.length; i += 1) {
         expect(toA[i]?.start).toBeGreaterThanOrEqual(toA[i - 1]?.end ?? Number.POSITIVE_INFINITY);
