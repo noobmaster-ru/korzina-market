@@ -22,6 +22,8 @@ function scenario({
   migrateFail = false,
   legacyPrevious = false,
   action = 'deploy',
+  environment = 'staging',
+  firstDeploy = false,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'korzina-deploy-test-'));
   try {
@@ -65,24 +67,24 @@ function scenario({
       copyFileSync('infra/deploy/deploy.sh', join(release, 'deploy/deploy.sh'));
       writeFileSync(
         join(release, 'release.env'),
-        `DEPLOY_ENV=staging\nTAG=${name}\nREGISTRY=${name}.registry.invalid/korzina\n`,
+        `DEPLOY_ENV=${environment}\nTAG=${name}\nREGISTRY=${name}.registry.invalid/korzina\n`,
       );
       writeFileSync(
-        join(release, 'deploy/staging.env'),
-        'DEPLOY_ENV=staging\nAPP_DOMAIN=staging.example.invalid\nREGISTRY=obsolete.registry.invalid/tema\n',
+        join(release, `deploy/${environment}.env`),
+        `DEPLOY_ENV=${environment}\nAPP_DOMAIN=example.invalid\nREGISTRY=obsolete.registry.invalid/tema\n`,
       );
       writeFileSync(
         join(release, 'compose.prod.yaml'),
         legacy ? 'services:\n  postgres:\n' : 'services:\n  api-1:\n',
       );
       writeFileSync(
-        join(release, 'secrets/staging.env'),
+        join(release, `secrets/${environment}.env`),
         legacy
           ? 'POSTGRES_PASSWORD=fake\n'
           : 'DATABASE_URL=postgres://fake:fake@managed.invalid/catalog\nVALKEY_URL=redis://fake:fake@redis.invalid/0\nREGISTRY_USERNAME=fixture-user\nREGISTRY_PASSWORD=fixture-password\n',
       );
     }
-    symlinkSync(join(dir, 'releases/old'), join(dir, 'current'));
+    if (!firstDeploy) symlinkSync(join(dir, 'releases/old'), join(dir, 'current'));
     symlinkSync(join(dir, 'releases/old'), join(dir, 'previous'));
     writeFileSync(join(dir, 'fake-age-key'), 'fixture only');
     const result = spawnSync('bash', [join(dir, 'releases/new/deploy/deploy.sh'), action], {
@@ -118,6 +120,23 @@ const migrationCalls = (calls) =>
     (a) => a[0] === 'compose' && a.includes('run') && !a.includes('dist/service-check.js'),
   );
 const upCalls = (calls) => calls.filter((a) => a[0] === 'compose' && a.includes('up'));
+
+test('only a first prod deploy seeds base settings after migrations and before writers', () => {
+  for (const [environment, firstDeploy, seeds] of [
+    ['prod', true, 1],
+    ['prod', false, 0],
+    ['staging', true, 0],
+  ]) {
+    const r = scenario({ environment, firstDeploy });
+    assert.equal(r.status, 0, r.stderr);
+    const seedCalls = r.calls.filter((a) => a.includes('dist/seed.js'));
+    assert.equal(seedCalls.length, seeds);
+    if (seeds) {
+      assert.ok(r.calls.indexOf(seedCalls[0]) > r.calls.indexOf(migrationCalls(r.calls)[0]));
+      assert.ok(r.calls.indexOf(seedCalls[0]) < r.calls.indexOf(upCalls(r.calls)[0]));
+    }
+  }
+});
 
 test('failed external preflight leaves current release untouched, with no migration/rollback', () => {
   const r = scenario({ preflightFail: true });

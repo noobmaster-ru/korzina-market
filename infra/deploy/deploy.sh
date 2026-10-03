@@ -402,6 +402,13 @@ roll_out() {
   if [[ "$skip_migrations" != yes ]]; then
     log 'миграции'
     compose run --rm --no-deps migrate || return 1
+    # Первый prod — пустой managed-кластер. Заполняем базовый тариф/настройки/FAQ/
+    # категории штатным идемпотентным seed; пользователей/товары stage не копируем.
+    # На следующих выпусках и откатах seed не возвращает удалённый админом контент.
+    if [[ "$ENV_NAME" == prod && -z "$(current_release)" ]]; then
+      log 'начальные настройки нового prod'
+      compose run --rm --no-deps migrate node dist/seed.js || return 1
+    fi
   fi
 
   # API по одному (§13.3): пока один перезапускается, Caddy отправляет запросы во второй.
