@@ -4,6 +4,24 @@ import { formatPrice } from '../src/format.ts';
 import { FOUND, mockApi, SUPPLIER, uuid, WOMEN } from './mock-api.ts';
 
 const inputUrl = 'https://www.wildberries.ru/basket?shareId=shared-fixture';
+
+test('очистка общей ссылки и результата корзины возвращает инструкцию; курсор чёрный', async ({
+  page,
+}) => {
+  await basketApi(page);
+  await page.goto('/catalog/wb-basket');
+  const input = page.getByPlaceholder('Ссылка на корзину WB');
+  await input.fill(inputUrl);
+  await expect(input).toHaveCSS('caret-color', 'rgb(0, 0, 0)');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/basket_search=/);
+  await page.getByRole('button', { name: 'Очистить поиск' }).click();
+  await expect(page).toHaveURL(/\/catalog\/wb-basket$/);
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+  await expect(page.getByText('Как пользоваться', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Очистить поиск' })).toHaveCount(0);
+});
 const source = (id: string) => ({
   marketplace: 'wildberries' as const,
   product_id: id,

@@ -97,7 +97,7 @@ async function one(
         headers: {
           accept: 'text/html,application/json',
           'accept-encoding': 'gzip, br',
-          'user-agent': 'TemaCatalog/1.0',
+          'user-agent': 'KorzinaCatalog/1.0',
         },
         lookup: (hostname, _options, callback) => {
           lookup(hostname, { all: true }, (error, addresses) => {

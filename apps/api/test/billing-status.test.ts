@@ -119,7 +119,7 @@ describe('GET /api/v1/billing', () => {
     const { token } = await signIn();
     expect(await billing(token)).toEqual({
       plan: {
-        title: 'Подписка ТЕМА',
+        title: 'Подписка Корзина',
         period_label: '/мес',
         price_rub: 49_900,
         price_xtr: 299,

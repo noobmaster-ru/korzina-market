@@ -29,7 +29,7 @@ const meta = {
   component: PaywallSheet,
   args: {
     defaultOpen: true,
-    title: 'Подписка ТЕМА',
+    title: 'Подписка Корзина',
     price: '499 ₽',
     period: '/мес',
     methods: { card: true },

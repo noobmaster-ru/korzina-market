@@ -75,7 +75,7 @@ describe('маршрут с requiresAccess', () => {
     expect(body.error.code).toBe('payment_required');
     expect(body.paywall).toEqual({
       plan: {
-        title: 'Подписка ТЕМА',
+        title: 'Подписка Корзина',
         period_label: '/мес',
         price_rub: 49900,
         price_xtr: 299,

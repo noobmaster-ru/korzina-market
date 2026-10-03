@@ -12,8 +12,8 @@ import { loadBotTexts, loadCatalogCounts } from './texts.ts';
 //
 // Каждое поле сначала читаем и пишем, только если оно отличается: задача идёт при каждом старте
 // worker, после правки профиля в админке и раз в сутки (число поставщиков в описании), а
-// лишние set-запросы Telegram ограничивает. Имя, аватар, экран загрузки и Main Mini App —
-// только в BotFather (ранбук infra/deploy/README.md, «Бот в BotFather»).
+// лишние set-запросы Telegram ограничивает. Старый бренд в имени также заменяется (PLAN §19 п. 63),
+// суффикс тестового бота сохраняется. Аватар, экран загрузки и Main Mini App — в BotFather.
 
 /** Команды меню в этом порядке (§7.1): /start, обязательная для Stars /paysupport, /terms. */
 const COMMANDS = [
@@ -24,6 +24,10 @@ const COMMANDS = [
 
 /** Методы Bot API профиля — часть `Api` grammY; в тестах подменяются. */
 export interface BotProfileApi {
+  getMyName(): Promise<{ name: string }>;
+  setMyName(name: string): Promise<true>;
+  getChannelTitle(chatId: number): Promise<string | undefined>;
+  setChannelTitle(chatId: number, title: string): Promise<true>;
   getMyDescription(): Promise<{ description: string }>;
   setMyDescription(description: string): Promise<true>;
   getMyShortDescription(): Promise<{ short_description: string }>;
@@ -37,6 +41,13 @@ export interface BotProfileApi {
 /** `BotProfileApi` поверх `Api` grammY. */
 export function botProfileApi(api: Api): BotProfileApi {
   return {
+    getMyName: () => api.getMyName(),
+    setMyName: (name) => api.setMyName(name),
+    getChannelTitle: async (chatId) => {
+      const chat = await api.getChat(chatId);
+      return 'title' in chat ? chat.title : undefined;
+    },
+    setChannelTitle: (chatId, title) => api.setChatTitle(chatId, title),
     getMyDescription: () => api.getMyDescription(),
     setMyDescription: (description) => api.setMyDescription(description),
     getMyShortDescription: () => api.getMyShortDescription(),
@@ -55,9 +66,17 @@ export interface ProfileSyncContext {
   readonly logger: Logger;
   /** URL Mini App для кнопки меню (MINIAPP_URL). */
   readonly miniAppUrl: string;
+  /** Настроенный закрытый канал (TG_CHANNEL_ID). */
+  readonly channelId?: number;
 }
 
-export type ProfileField = 'description' | 'short_description' | 'commands' | 'menu_button';
+export type ProfileField =
+  | 'name'
+  | 'channel_title'
+  | 'description'
+  | 'short_description'
+  | 'commands'
+  | 'menu_button';
 
 export interface ProfileSyncResult {
   /** Какие поля пришлось записать; пусто — профиль уже совпадал. */
@@ -71,6 +90,10 @@ function sameMenuButton(current: MenuButton, wanted: MenuButton): boolean {
     current.text === wanted.text &&
     current.web_app.url === wanted.web_app.url
   );
+}
+
+function rebrandName(name: string): string {
+  return name.replace(/(?<![\p{L}\p{N}_])ТЕМА(?![\p{L}\p{N}_])/giu, 'Корзина');
 }
 
 export async function runProfileSync(ctx: ProfileSyncContext): Promise<ProfileSyncResult> {
@@ -93,6 +116,12 @@ export async function runProfileSync(ctx: ProfileSyncContext): Promise<ProfileSy
   };
 
   const changed: ProfileField[] = [];
+  const currentName = (await api.getMyName()).name;
+  const name = rebrandName(currentName);
+  if (name !== currentName) {
+    await api.setMyName(name);
+    changed.push('name');
+  }
   if ((await api.getMyDescription()).description !== description) {
     await api.setMyDescription(description);
     changed.push('description');
@@ -108,6 +137,13 @@ export async function runProfileSync(ctx: ProfileSyncContext): Promise<ProfileSy
   if (!sameMenuButton(await api.getChatMenuButton(), menuButton)) {
     await api.setChatMenuButton(menuButton);
     changed.push('menu_button');
+  }
+  if (ctx.channelId !== undefined) {
+    const title = await api.getChannelTitle(ctx.channelId);
+    if (title !== undefined && rebrandName(title) !== title) {
+      await api.setChannelTitle(ctx.channelId, rebrandName(title));
+      changed.push('channel_title');
+    }
   }
   if (changed.length > 0) {
     ctx.logger.info(

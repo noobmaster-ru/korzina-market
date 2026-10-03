@@ -6,9 +6,9 @@ import type { AdminIdentity } from '../api/auth-provider.ts';
 import { ROLE_LABEL } from '../lib/labels.ts';
 
 // Каркас админки: боковое меню ресурсов (скрывает недоступные роли, accessControlProvider),
-// шапка с текущим админом. Бренд — «ТЕМА» (решение заказчика 29.09.2026, §19 п. 25).
+// шапка с текущим админом. Бренд — «Корзина» (переименование 03.10.2026, §19 п. 63).
 
-export const APP_TITLE = 'ТЕМА — админка';
+export const APP_TITLE = 'Корзина — админка';
 
 export function AppTitle({ collapsed }: { collapsed: boolean }) {
   return <ThemedTitle collapsed={collapsed} text={APP_TITLE} icon={null} />;

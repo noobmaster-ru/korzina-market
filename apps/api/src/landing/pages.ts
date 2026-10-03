@@ -56,7 +56,7 @@ export const REQUISITES =
 const NBSP = ' ';
 
 export interface LandingData {
-  /** «Подписка ТЕМА». */
+  /** «Подписка Корзина». */
   readonly planTitle: string;
   /** Копейки: 49 900 → «499 ₽». */
   readonly priceRub: number;
@@ -118,7 +118,7 @@ ${options.noindex ? '<meta name="robots" content="noindex">\n' : ''}<title>${esc
 ${options.body}
 <footer>
 <nav><a href="/offer">Публичная оферта</a><a href="/offer#autopay">Условия автоплатежей</a><a href="/privacy">Политика обработки персональных данных</a><a href="/privacy#consent">Согласие на обработку персональных данных</a></nav>
-<p>© ТЕМА. ${escapeHtml(REQUISITES)}</p>
+<p>© Корзина. ${escapeHtml(REQUISITES)}</p>
 </footer>
 </main>
 </body>
@@ -126,7 +126,7 @@ ${options.body}
 `;
 }
 
-const logo = '<a class="logo" href="/">ТЕМА</a>';
+const logo = '<a class="logo" href="/">Корзина</a>';
 
 export function landingHtml(data: LandingData): string {
   const bot =
@@ -161,11 +161,11 @@ ${trial}<p>Затем — ${price} за ${data.periodDays}${NBSP}дней при
 </section>
 <section>
 <h2>Контакты</h2>
-<p>Поддержка — в боте «ТЕМА»: кнопка «Тех поддержка» или команда /paysupport${support}.</p>
+<p>Поддержка — в боте «Корзина»: кнопка «Тех поддержка» или команда /paysupport${support}.</p>
 <p>${escapeHtml(REQUISITES)}</p>
 </section>`;
   return layout({
-    title: 'ТЕМА — каталог поставщиков в Telegram',
+    title: 'Корзина — каталог поставщиков в Telegram',
     description:
       'Проверенные поставщики одежды и товаров для дома в Telegram: каталог, контакты, подписка.',
     noindex: data.noindex,
@@ -189,7 +189,7 @@ ${documentBodyHtml(document.body)}
     )
     .join('\n');
   return layout({
-    title: `${title} — ТЕМА`,
+    title: `${title} — Корзина`,
     description: title,
     noindex,
     header: `${logo}<a href="/">На главную</a>`,

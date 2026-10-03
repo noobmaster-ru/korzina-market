@@ -120,20 +120,20 @@ export function HeroFavButton({
 }
 
 /**
- * Заглушка логотипа: название «ТЕМА» в `brand-lime` по центру слота ≈97×28 (§12.5). Логотип
+ * Заглушка логотипа: название «Корзина» в `brand-lime` по центру слота ≈97×28 (§12.5). Логотип
  * конкурента на эталонах — «BAZA» 146,67–243,33 × 20–48,33; в сверке он под маской манифеста.
  * Кегль заглушки (24/900) — не из дизайна: её заменит SVG-ассет заказчика [ждём ассет].
  */
 function LogoStub() {
   return (
     <span className="flex size-full items-center justify-center text-[24px] leading-none font-black text-brand-lime">
-      ТЕМА
+      Корзина
     </span>
   );
 }
 
 export interface AppHeaderProps extends Omit<ComponentProps<'header'>, 'children'> {
-  /** Логотип — ассет заказчика (SVG), в слоте ≈97×28. По умолчанию — заглушка «ТЕМА». */
+  /** Логотип — ассет заказчика (SVG), в слоте ≈97×28. По умолчанию — заглушка «Корзина». */
   logo?: ReactNode;
   /**
    * Декор хедера — SVG-ассет заказчика цвета `hero-decor` (§12.1): слой под логотипом и поиском,

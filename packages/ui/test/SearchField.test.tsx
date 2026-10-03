@@ -6,6 +6,26 @@ import { SearchField } from '../src/controls/SearchField.tsx';
 afterEach(cleanup);
 
 describe('SearchField', () => {
+  it('очистка доступна одним нажатием и возвращает фокус полю', () => {
+    function Controlled() {
+      const [value, setValue] = useState('https://www.wildberries.ru/basket?shareId=long-fixture');
+      return (
+        <SearchField
+          placeholder="Ссылка"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onClear={value ? () => setValue('') : undefined}
+          clearLabel="Очистить поиск"
+        />
+      );
+    }
+    render(<Controlled />);
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    const input = screen.getByRole('searchbox') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole('button', { name: 'Очистить поиск' })).toBeNull();
+  });
   it('поле type="search" с доступным именем из плейсхолдера; лупа скрыта от скринридера', () => {
     render(<SearchField placeholder="Поиск" />);
     const input = screen.getByRole('searchbox', { name: 'Поиск' });

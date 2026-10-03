@@ -144,7 +144,7 @@ export function chatMemberUpdate(options: {
   return {
     update_id: nextUpdateId++,
     chat_member: {
-      chat: { id: options.chatId ?? CHANNEL_ID, type: 'channel', title: 'ТЕМА' },
+      chat: { id: options.chatId ?? CHANNEL_ID, type: 'channel', title: 'Корзина' },
       from: user,
       date: Math.floor(Date.now() / 1000),
       old_chat_member: chatMember(options.from),
@@ -196,7 +196,7 @@ export function channelRightsUpdate(
   return {
     update_id: nextUpdateId++,
     my_chat_member: {
-      chat: { id: chatId, type: 'channel', title: 'ТЕМА' },
+      chat: { id: chatId, type: 'channel', title: 'Корзина' },
       from: { id: 1, is_bot: false, first_name: 'Владелец' },
       date: Math.floor(Date.now() / 1000),
       old_chat_member: admin({ canInviteUsers: true, canRestrictMembers: true }),

@@ -117,7 +117,7 @@ export const starsInvoiceRoute = defineRoute({
  * floor. Даты — по концу оплаченного периода, без запаса на продление.
  */
 export const billingStatusSchema = z.object({
-  /** Действующий тариф: «Подписка ТЕМА», «/мес», цены. */
+  /** Действующий тариф: «Подписка Корзина», «/мес», цены. */
   plan: planSchema,
   /** `paid` → «Оплачен» [9305], `inactive` → «Неактивен» [9327], `trial`, `past_due` [уточнить]. */
   status: accessStateSchema,

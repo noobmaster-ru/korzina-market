@@ -1,16 +1,19 @@
 // SearchField (PLAN §12.6, §12.7): поле поиска с лупой. Два варианта:
 // - default — каталог [9297, 9328], категория [9299, 9298], избранное [9295, 9321, 9322];
 // - hero — в синем хедере главной [9294, 9326, 9319, свернутый — 9325].
-// Кнопки очистки на скриншотах нет — её нет и здесь. Ширину задаёт родитель (поле тянется).
+// Очистка — опциональная кнопка (решение заказчика 03.10.2026, PLAN §6.5.12).
 import { iconStroke, icons } from '@tema/ui-tokens';
-import { Search } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { Search, X } from 'lucide-react';
+import { type ComponentProps, useRef } from 'react';
 import { cx } from '../lib/cx.ts';
+import { useMergedRef } from '../lib/use-merged-ref.ts';
 
 export type SearchFieldVariant = 'default' | 'hero';
 
 export interface SearchFieldProps extends Omit<ComponentProps<'input'>, 'type' | 'size'> {
   variant?: SearchFieldVariant;
+  onClear?: () => void;
+  clearLabel?: string;
   /**
    * Плейсхолдер (TEXTS.md): «Поиск», в избранном — «Найти в избранном». Без `aria-label`
    * он же становится доступным именем поля, поэтому обязателен: плейсхолдер есть на всех
@@ -70,9 +73,14 @@ export function SearchField({
   placeholder,
   'aria-label': ariaLabel,
   enterKeyHint = 'search',
+  onClear,
+  clearLabel,
+  ref: outerRef,
   ...props
 }: SearchFieldProps) {
   const spec: VariantSpec = VARIANTS[variant];
+  const ref = useRef<HTMLInputElement>(null);
+  const mergedRef = useMergedRef(ref, outerRef);
   return (
     // Корень — label: тап по любому месту поля (и по лупе) ставит фокус в input. `className`
     // идёт на корень (внешние отступы, ширина), остальные пропсы и `ref` — на input.
@@ -87,6 +95,7 @@ export function SearchField({
         strokeWidth={spec.iconStroke}
       />
       <input
+        ref={mergedRef}
         type="search"
         enterKeyHint={enterKeyHint}
         placeholder={placeholder}
@@ -95,10 +104,11 @@ export function SearchField({
           // `type-input` 18/500 (§12.3): высота «П» 13 на 9297 и 9294, глифы на 2 % шире 18 px
           // в Chrome — кегль 18,33 только на стенде (компенсация рендера). Введённый текст — `text-primary` #202A36 (9319
           // «Штаны»), плейсхолдер — `text-placeholder` #AAB2BB.
-          'h-full w-full min-w-0 appearance-none truncate rounded-[inherit] bg-transparent pr-16',
-          'type-input text-text-primary outline-none',
+          'h-full w-full min-w-0 appearance-none truncate rounded-[inherit] bg-transparent',
+          onClear ? 'pr-56' : 'pr-16',
+          'type-input text-text-primary caret-black outline-none',
           'placeholder:text-text-placeholder',
-          // Нативные крестик и лупа WebKit у type="search" не нужны: очистки на скринах нет.
+          // Нативный крестик заменяет наша кнопка с доступным именем и обработчиком отмены.
           '[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none',
           // [уточнить] disabled на скриншотах нет (§12.7): текст и плейсхолдер `icon-muted`.
           'disabled:cursor-default disabled:text-icon-muted disabled:placeholder:text-icon-muted',
@@ -106,6 +116,22 @@ export function SearchField({
         )}
         {...props}
       />
+      {onClear && (
+        <button
+          type="button"
+          aria-label={clearLabel}
+          disabled={props.disabled}
+          className="absolute right-6 top-1/2 flex size-44 -translate-y-1/2 items-center justify-center rounded-full text-icon-search-field pressable disabled:opacity-60"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            onClear();
+            ref.current?.focus();
+          }}
+        >
+          <X aria-hidden size={icons.button44.size} strokeWidth={iconStroke.width} />
+        </button>
+      )}
     </label>
   );
 }

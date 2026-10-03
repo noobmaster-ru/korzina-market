@@ -24,6 +24,7 @@ const BACK_SETTLE_MS = 1000;
 export function AppShell() {
   const bootstrap = useBootstrap();
   const tabs = useTabsState();
+  const [tabResets, setTabResets] = useState<Partial<Record<Tab, number>>>({});
   const keyboard = useKeyboardInset();
   const navigate = useNavigate();
   const router = useRouter();
@@ -57,9 +58,11 @@ export function AppShell() {
       if (tab !== active) {
         // Таб открывается там, где его оставили: экран и прокрутка целы (§5.1).
         void navigate({ href: entry?.href ?? TAB_ROOTS[tab] });
-      } else if (entry !== undefined && entry.pathname !== TAB_ROOTS[tab]) {
-        // Нажатие на активный таб ведёт к его корню (§5.1; у конкурента не видно, решено 28.09.2026).
-        void navigate({ href: TAB_ROOTS[tab] });
+      } else {
+        // PLAN §5.1/§6.5.12: повторный тап сбрасывает и корень, включая локальный ввод и скролл.
+        void navigate({ href: TAB_ROOTS[tab] }).then(() => {
+          setTabResets((resets) => ({ ...resets, [tab]: (resets[tab] ?? 0) + 1 }));
+        });
       }
     };
     const back = () => {
@@ -90,7 +93,7 @@ export function AppShell() {
   return (
     <ShellProvider value={shell}>
       <div className="fixed inset-0 overflow-hidden">
-        <TabHost state={tabs} />
+        <TabHost state={tabs} resets={tabResets} />
         <Paywall entry={tabs.active === undefined ? undefined : tabs.entries[tabs.active]} />
         <BottomNav
           active={tabs.active ?? 'home'}

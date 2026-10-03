@@ -15,7 +15,7 @@ afterEach(unmountAll);
 
 const T = SETTINGS_TEXTS;
 const PLAN = {
-  title: 'Подписка ТЕМА',
+  title: 'Подписка Корзина',
   period_label: '/мес',
   price_rub: 49_900,
   price_xtr: 299,
@@ -109,7 +109,7 @@ describe('состояния (§8.1)', () => {
       api: billingApi(status()).handler,
     });
     await vi.waitFor(() => expect(card(app)?.textContent).toContain(T.chips.paid));
-    expect(card(app)?.textContent).toContain('Подписка ТЕМА');
+    expect(card(app)?.textContent).toContain('Подписка Корзина');
     expect(plain(card(app)?.textContent)).toContain('499 ₽/мес');
     expect(rows(app)).toEqual([
       'Доступ активен до — 26 октября 2026',
@@ -259,7 +259,7 @@ describe('«Отменить подписку» (376-ФЗ; шторки 9441, 94
     );
     await vi.waitFor(() => expect(dialog()?.textContent).toContain(T.done.title));
     expect(dialog()?.textContent).toContain(
-      'Доступ к ТЕМЕ сохранится до 26 октября 2026. Новых списаний не будет.',
+      'Доступ к Корзине сохранится до 26 октября 2026. Новых списаний не будет.',
     );
     await vi.waitFor(() => expect(rows(app)[2]).toBe('Автопродление — Выключено'));
     expect(card(app)?.textContent).toContain(T.active);

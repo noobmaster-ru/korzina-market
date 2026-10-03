@@ -15,6 +15,8 @@ export type Color = HexColor | RgbaColor;
  * в таблицах §12.1 отдельной строкой.
  */
 export const baseColors = {
+  /** Чёрный курсор поля поиска (решение заказчика 03.10.2026, PLAN §6.5.12). */
+  black: '#000000',
   /** «Белый»: цифра бейджа, `hot`, `nav-badge`, `btn-primary`, `cta`, иконка пламени. */
   white: '#FFFFFF',
   /** Текст на акцентном фоне — активный таб (`tab`: on-accent / muted-strong). */

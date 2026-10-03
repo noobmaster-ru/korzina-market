@@ -62,7 +62,7 @@ describe('bootstrap: новый пользователь на пустом ка�
     expect(body.fx).toBeNull();
     expect(body.payments).toEqual({
       plan: {
-        title: 'Подписка ТЕМА',
+        title: 'Подписка Корзина',
         period_label: '/мес',
         price_rub: 49900,
         price_xtr: 299,

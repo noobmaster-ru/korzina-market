@@ -694,7 +694,7 @@ describe('строки по умолчанию: тариф и настройки
     expect(plans).toHaveLength(1);
     expect(plans[0]).toMatchObject({
       // Строку вставляет 20260927100100, бренд подставляет 20260929100000_brand_tema.
-      title: 'Подписка ТЕМА',
+      title: 'Подписка Корзина',
       period_label: '/мес',
       price_rub: 49900,
       price_xtr: 299,

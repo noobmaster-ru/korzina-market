@@ -133,7 +133,7 @@ test('«Настройки» [9305, 9440]: «Отменить подписку»
   const done = page.getByRole('dialog');
   await expect(done.getByRole('heading', { name: 'Автопродление отключено' })).toBeVisible();
   await expect(
-    done.getByText(/^Доступ к ТЕМЕ сохранится до .+\. Новых списаний не будет\.$/),
+    done.getByText(/^Доступ к Корзине сохранится до .+\. Новых списаний не будет\.$/),
   ).toBeVisible();
   await done.getByRole('button', { name: 'Готово' }).click();
   await expect(done).toBeHidden();

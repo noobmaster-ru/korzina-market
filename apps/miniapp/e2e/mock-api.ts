@@ -203,7 +203,7 @@ export const FAQ: FaqResponse = {
       id: uuid(801),
       question: 'Как оформить заказ?',
       answer_blocks: [
-        { type: 'paragraph', text: 'ТЕМА — это каталог поставщиков, а не интернет-магазин.' },
+        { type: 'paragraph', text: 'Корзина — это каталог поставщиков, а не интернет-магазин.' },
         {
           type: 'bullets',
           items: ['Откройте пост поставщика.', 'Свяжитесь с поставщиком напрямую.'],
@@ -300,7 +300,7 @@ export function bootstrap(
     fx: { kzt_per_rub: 5.94, date: '2026-09-28' },
     payments: {
       plan: {
-        title: 'Подписка ТЕМА',
+        title: 'Подписка Корзина',
         period_label: '/мес',
         price_rub: 49_900,
         price_xtr: 299,

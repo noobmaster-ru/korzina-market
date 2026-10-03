@@ -58,16 +58,16 @@ async function consent(userId: string, type: (typeof CONSENT_TYPES)[number], doc
 }
 
 describe('legal_documents', () => {
-  it('действует редакция card-only всех четырёх документов, прежние редакции сохранены; sha256 — от текста', async () => {
+  it('действует редакция Корзины всех четырёх документов, прежние редакции сохранены; sha256 — от текста', async () => {
     const documents = await loadCurrentDocuments(db);
     expect([...documents.keys()].sort()).toEqual([...LEGAL_DOCUMENT_TYPES].sort());
     for (const document of documents.values()) {
-      expect(document.version).toBe('2026-10-01.card-only');
+      expect(document.version).toBe('2026-10-03.korzina');
     }
     const currentBodies = await db
       .selectFrom('legal_documents')
       .select('body')
-      .where('version', '=', '2026-10-01.card-only')
+      .where('version', '=', '2026-10-03.korzina')
       .execute();
     expect(currentBodies).toHaveLength(4);
     for (const document of currentBodies) {
@@ -85,6 +85,7 @@ describe('legal_documents', () => {
       '2026-09-29',
       '2026-09-29.2',
       '2026-10-01.card-only',
+      '2026-10-03.korzina',
     ]);
     for (const offer of offers) {
       expect(offer.sha256).toBe(createHash('sha256').update(offer.body, 'utf8').digest('hex'));

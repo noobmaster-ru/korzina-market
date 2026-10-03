@@ -196,7 +196,7 @@ describe('GET /pay/checkout', () => {
       capture: true,
       save_payment_method: true,
       confirmation: { type: 'redirect', return_url: RETURN_URL },
-      description: 'Подписка ТЕМА',
+      description: 'Подписка Корзина',
       metadata: { payment_row_id: row?.id, kind: 'initial', period_no: '1' },
       receipt: { customer: { email: 'buyer@example.com' } },
     });

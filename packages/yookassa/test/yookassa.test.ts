@@ -46,7 +46,7 @@ beforeEach(() => {
 const BODY = {
   amount: { value: '499.00', currency: 'RUB' },
   capture: true,
-  description: 'Подписка ТЕМА',
+  description: 'Подписка Корзина',
   metadata: { payment_row_id: '0192f000-0000-7000-8000-000000000001', kind: 'initial' },
   save_payment_method: true,
   confirmation: { type: 'redirect', return_url: 'https://t.me/tema_bot' },
@@ -237,7 +237,7 @@ describe('PaymentProvider (§4.1)', () => {
     const created = await provider.createPayment({
       amount: { amount: 49_900, currency: 'RUB' },
       idempotenceKey: 'provider-initial',
-      description: 'Подписка ТЕМА',
+      description: 'Подписка Корзина',
       metadata: { paymentRowId: 'row-1', subscriptionId: null, kind: 'initial', periodNo: 1 },
       savePaymentMethod: true,
       receiptEmail: 'buyer@example.com',
@@ -257,7 +257,7 @@ describe('PaymentProvider (§4.1)', () => {
         customer: { email: 'buyer@example.com' },
         items: [
           {
-            description: 'Подписка ТЕМА',
+            description: 'Подписка Корзина',
             quantity: '1.00',
             amount: { value: '499.00', currency: 'RUB' },
             vat_code: 1,
@@ -272,7 +272,7 @@ describe('PaymentProvider (§4.1)', () => {
     const renewal = await provider.createPayment({
       amount: { amount: 49_900, currency: 'RUB' },
       idempotenceKey: 'provider-renew',
-      description: 'Подписка ТЕМА',
+      description: 'Подписка Корзина',
       metadata: { paymentRowId: 'row-2', subscriptionId: 'sub-1', kind: 'renewal', periodNo: 2 },
       savePaymentMethod: false,
       paymentMethodId: 'pm-1',

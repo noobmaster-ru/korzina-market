@@ -6,6 +6,49 @@ import { FOUND, mockApi } from './mock-api.ts';
 
 const homeScreen = '[data-tab-pane="home"] [data-tab-screen]';
 
+for (const { tab, label, start } of [
+  { tab: 'home', label: 'Главная', start: '/home?q=Штаны' },
+  { tab: 'catalog', label: 'Каталог', start: '/catalog/wb-product' },
+  {
+    tab: 'favorites',
+    label: 'Избранное',
+    start: '/favorites?kind=suppliers&q=Штаны&sort=price_desc',
+  },
+  { tab: 'profile', label: 'Профиль', start: '/profile/settings' },
+]) {
+  test(`повторное нажатие «${label}» сбрасывает экран и параметры; работает и в корне`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto(start);
+    const screen = page.locator(`[data-tab-pane="${tab}"] [data-tab-screen]`);
+    await expect(screen).toBeVisible();
+    const input = screen.getByRole('searchbox');
+    if (await input.count()) await input.fill('несохранённый ввод');
+    const menu = page.getByRole('button', { name: label, exact: true });
+    await menu.click();
+    await expect(page).toHaveURL(new RegExp(`/${tab}$`));
+    await expect(screen).toBeVisible();
+    if (await input.count()) await expect(input).toHaveValue('');
+    await screen.evaluate((element) => {
+      element.scrollTop = 400;
+    });
+    await menu.click();
+    await expect.poll(() => screen.evaluate((element) => element.scrollTop)).toBe(0);
+    if (await input.count()) await expect(input).toHaveValue('');
+  });
+}
+
+test('повторный тап в корне сбрасывает локальный незапущенный артикул', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/home');
+  const input = page.getByPlaceholder('Поиск');
+  await input.fill('103366108');
+  await expect(page).toHaveURL(/\/home$/);
+  await page.getByRole('button', { name: 'Главная', exact: true }).click();
+  await expect(input).toHaveValue('');
+});
+
 test('возврат на таб — прокрутка экрана на месте', async ({ page }) => {
   await mockApi(page);
   await page.goto('/home?q=Штаны');

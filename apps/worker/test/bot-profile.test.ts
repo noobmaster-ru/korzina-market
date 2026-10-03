@@ -18,6 +18,8 @@ const MINIAPP = 'https://app.staging.example.ru/?v=build-42';
 interface FakeProfile {
   api: BotProfileApi;
   state: {
+    name: string;
+    channel_title: string;
     description: string;
     short_description: string;
     commands: BotCommand[];
@@ -28,6 +30,8 @@ interface FakeProfile {
 
 function fakeProfile(): FakeProfile {
   const state: FakeProfile['state'] = {
+    name: 'Корзина',
+    channel_title: 'Корзина',
     description: '',
     short_description: '',
     commands: [],
@@ -38,6 +42,18 @@ function fakeProfile(): FakeProfile {
     state,
     sets,
     api: {
+      getMyName: async () => ({ name: state.name }),
+      setMyName: async (name) => {
+        sets.push('name');
+        state.name = name;
+        return true;
+      },
+      getChannelTitle: async () => state.channel_title,
+      setChannelTitle: async (_chatId, title) => {
+        sets.push('channel_title');
+        state.channel_title = title;
+        return true;
+      },
       getMyDescription: async () => ({ description: state.description }),
       setMyDescription: async (description) => {
         sets.push('description');
@@ -110,6 +126,32 @@ beforeEach(async () => {
 });
 
 describe('runProfileSync', () => {
+  it('переименовывает только старый бренд в настроенном канале; повтор не делает set', async () => {
+    const fake = fakeProfile();
+    fake.state.channel_title = 'ТЕМА — поставщики';
+    const context = {
+      db: testDb.db,
+      api: fake.api,
+      logger,
+      miniAppUrl: MINIAPP,
+      channelId: -1001234567890,
+    };
+    expect((await runProfileSync(context)).changed).toContain('channel_title');
+    expect(fake.state.channel_title).toBe('Корзина — поставщики');
+    fake.sets.length = 0;
+    expect((await runProfileSync(context)).changed).toEqual([]);
+    expect(fake.sets).toEqual([]);
+  });
+  it('переименовывает старый бренд в имени, сохраняя суффикс; повтор не делает set', async () => {
+    const fake = fakeProfile();
+    fake.state.name = 'ТЕМА тест';
+    const context = { db: testDb.db, api: fake.api, logger, miniAppUrl: MINIAPP };
+    expect((await runProfileSync(context)).changed).toContain('name');
+    expect(fake.state.name).toBe('Корзина тест');
+    fake.sets.length = 0;
+    expect((await runProfileSync(context)).changed).toEqual([]);
+    expect(fake.sets).toEqual([]);
+  });
   it('пустой профиль: описание с числом поставщиков, короткое, команды и кнопка меню', async () => {
     const fake = fakeProfile();
     const result = await runProfileSync({
