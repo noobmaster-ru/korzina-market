@@ -9,8 +9,15 @@ CI [37133648482](https://github.com/noobmaster-ru/tema/actions/runs/37133648482)
 app — доверенный Let's Encrypt (YE2). STAGE_DEPLOY_ENABLED=true уже выставлен в GitHub.
 Техническая проверка успешна; приёмка владельцем в Telegram ещё открыта.
 
-`dev` опубликован от 4594deb + merge origin/main 29c95ac; main пока 82dfde1.
-Владелец сольёт main сам после проверки stage. Prod приложение ещё не выпущено.
+`dev` опубликован от 4594deb + merge origin/main 29c95ac. Финальный stage CI/автодеплой
+[37135078645](https://github.com/noobmaster-ru/tema/actions/runs/37135078645) для `9dc65c1` успешен,
+PR CI37135160613 также success. Владелец слил [PR#9](https://github.com/noobmaster-ru/tema/pull/9)
+в main `144425d` 03.10.2026 16:10UTC. Первый prod CI/автодеплой
+[37135907901](https://github.com/noobmaster-ru/tema/actions/runs/37135907901) успешен,
+7app-сервисов healthy; getMe/preflight/seed подтверждены. Dev fast-forward синхронизирован
+с origin/main. В16:33UTC получены доверенные production ACME-сертификаты app/root/admin. Новый prod
+HTTPS Mini App/health/admin/offer/privacy200, stage offer/privacy также200. Причина временной
+недоступности при первом запуске — ожидание DNS-0112m, без отдельной ошибки страниц.
 Первый CI dev имел только Lighthouse warm LCP 1606/1600 мс; последующие полные CI прошли,
 бюджет не изменён. Регулярные бэкапы/PITR, VPC, новый прокси и ЮKassa остаются открытыми.
 
@@ -109,15 +116,19 @@ Ubuntu26.04.1, 4CPU/16ГБ/48ГБ FS; Docker29.8.2/Compose5.6.0/SOPS3.13.3/age1.
 Swap2ГБ, UFW22/80/443TCP+443UDP,10050 только Timeweb agent IP; password/kbd SSH off,
 root prohibit-password. Deploy в docker; prepare-server объединяет authorized_keys атомарно,
 CI/операторские ключи сохранены (7 bootstrap тестов). CI-ключ ~/.ssh/korzina_ci_prod не root.
-SSH deploy без пароля и known_hosts совпали; prod авторизация именно из Actions ещё не проверена.
+SSH deploy без пароля и known_hosts совпали; первый prod Deploy из Actions подтвердил CI-ключ/pull.
 
 Отдельный prod age private /etc/tema/age.key root:deploy440 остался на сервере; его резервная
 копия владельцем в менеджере паролей **не подтверждена**. Prod SOPS11keys: managedPG/Valkey,
 правильный bot/DNS/registry/relay, новые IMGPROXY_KEY/SALT/ADMIN_TOTP_KEY. Round-trip/Compose7services/
-registry login успешны. PG/Valkey доступны с prod, пока0tables/0keys, writes/migrations/appdeploy не было.
+registry login успешны. PG/Valkey доступны с prod; первый preflight/migrations/seed/appdeploy прошли.
+Первый prod выполнил migrations + seed до запуска писателей: plans1/settings1/FAQ8/categories19.
+Products0 на момент проверки; новые пользователи уже могут приходить через работающего бота.
+Menu button: https://app.korzina-market.ru/?v=144425d6749f. GetMe/preflight PG TLS/Valkey успешны.
 Первый prod выполняет migrations + seed базового тарифа/settings/FAQ/categories до запуска писателей;
 последующие релизы/откаты не seed. Stage users/payments/catalog автоматически не копируются.
-Prod S3/каталог/мониторинг отдельно открыты; credentials ЮKassa в prod не заданы.
+Первоначально prod S3/каталог отсутствовали; теперь подключены и проверены, см. следующий блок.
+Мониторинг открыт; credentials ЮKassa в prod не заданы.
 
 Оба VPS в Notification Bot Net, все4managedDB в Intelligent Amalthea. По иконкам BGP/OVN —
 только вывод, API не подтвердил. Владелец написал поддержке о новых изолированных stage/prod
@@ -127,4 +138,35 @@ public до подтверждения адресов/routing/TLS. Текущи�
 
 Ранбук и точные GitHub settings: [MANAGED.md](../../../infra/deploy/MANAGED.md).
 Этап8 качества WB не начат, этап9 пилота отложен. Приёмку владельцем, новую сеть, бэкапы,
-prod запуск/S3/мониторинг/каталог и остальные живые платежные сценарии не отмечать выполненными.
+приёмку prod владельцем, мониторинг и остальные живые платежные сценарии не отмечать выполненными.
+
+## S3 и наполнение prod — 03.10.2026, актуальное дополнение
+
+Владелец уже скопировал объекты. Повторной загрузки не выполняли. Подключены **stage-korzina-photos**
+для stage и **prod-korzina-photos** для prod: S3_BUCKET/upload origins, IMG_SOURCE_PREFIX,
+S3 ключи API/worker и IMGPROXY_S3 ключи обновлены; прочие SOPS значения сохранены.
+Stage23/prod15 ключей round-trip проверены без plaintext-файлов. В обоих бакетах43209 объектов;
+все42483 объекта, на которые ссылается каталог, совпадают с прежним stage по размеру/ETag,
+недостающих/конфликтующих0. ACL обоих бакетов прочитан, публичных grants нет.
+Общая выданная S3-учётка читает оба новых бакета; изоляция прав/read-only imgproxy не проверена.
+Lifecycle/CORS новых бакетов не переносились автоматически и ещё не проверены.
+
+В prod отсутствовали товары/поставщики, были только19 seed категорий; поэтому проблема была
+не только в S3. Через infra/deploy/catalog-bootstrap.mjs перенесены7 каталожных таблиц одной
+транзакцией:44 категории/15 плиток/132 поставщика/132 связи категорий/203 контакта/
+7973 товара/26607 связей фото. Сохранены prod UUID прежних категорий/плиток, FK сопоставлены;
+FTS/версия кэша — штатные триггеры. Содержимое25 остальных public-таблиц и настройки сверены
+в транзакции;2 prod пользователя сохранены. Stage пользователи/платежи/согласия/pgboss/Redis
+не копировались. Audit_log получил только запись catalog_bootstrap.
+Encrypted catalog-before/source-catalog snapshots лежат на prod в
+/opt/tema/prod/catalog-bootstrap-20261003/; config/SOPS before — на каждом VPS в s3-switch-20261003/.
+
+Runtime-конфигурация применена штатным deploy.sh на уже зелёных образах prod144425d/stage1d6c256;
+никаких новых образов вне CI. Семь app-сервисов обоих стендов healthy. Prod version2→3,
+stage33541→33542; FLUSHDB не использовался. На обоих новых app-доменах bootstrap/категории/
+подкатегории/списки/текстовый поиск200,13 корней+31подкатегория+15плиток;8 товаров×AVIF/WebP
+(16 картинок) и аватар поставщика200. Временные auth sessions удалены.
+27 infra-тестов/3 интеграционных теста на одноразовых PostgreSQL прошли, lint/db typecheck/SOPS check зелёные.
+Каталожный bootstrap после заполнения prod повторно запрещён; новые товары — штатным batch/админкой.
+Новые batch-манифесты должны указывать новый бакет окружения, исторические автоматически не переписываются.
+Ранбук: infra/deploy/MANAGED.md, раздел S3 и каталог prod. Приёмка в Telegram владельцем открыта.
