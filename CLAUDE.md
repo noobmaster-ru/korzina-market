@@ -1,6 +1,6 @@
 # CLAUDE.md — проект «Корзина»: Telegram-бот + Mini App, аналог «БАЗА»
 
-Платная подписка открывает доступ к каталогу поставщиков. **Этап 6 и базовая версия этапа 7 приняты заказчиком; корзина WB (7.10) также принята.** Артикул 7.9 и меню/инструкции 7.11 опубликованы на staging (PR #7, main `2ea56e4`, успешный CI/deploy), отдельная приёмка открыта. **Следующий этап 8 — качество подбора товаров и корзин WB: мультимодальные эмбеддинги, pgvector, гибридный поиск, реранкер и до 20 кандидатов (PLAN §6.6/§17.2). Прежний этап 8 стал этапом 9 — hardening и запуск пилота; он остаётся отложенным.** Ozon/Яндекс Маркет отключены, расширение каталога — отдельная работа. Оплата только банковской картой ЮKassa; боевой магазин проверен, незавершённые живые сценарии этапа 5 перечислены ниже. Прод-сервер по последним данным ожидается.
+Платная подписка открывает доступ к каталогу поставщиков. **Этап 6 и базовая версия этапа 7 приняты заказчиком; корзина WB (7.10) также принята.** Артикул 7.9 и меню/инструкции 7.11 опубликованы на staging (PR #7, main `2ea56e4`, успешный CI/deploy), отдельная приёмка открыта. **Следующий этап 8 — качество подбора товаров и корзин WB: мультимодальные эмбеддинги, pgvector, гибридный поиск, реранкер и до 20 кандидатов (PLAN §6.6/§17.2). Прежний этап 8 стал этапом 9 — hardening и запуск пилота; он остаётся отложенным.** Ozon/Яндекс Маркет отключены, расширение каталога — отдельная работа. Оплата только банковской картой ЮKassa; боевой магазин проверен, незавершённые живые сценарии этапа 5 перечислены ниже. Прод-сервер: заказчик сообщил IP `195.58.34.191` (03.10.2026), DNS `korzina-market.ru` подтверждён; развёртывание приложения ещё не проверено. Переезд stage на новый домен/нового тестового бота подготовлен заказчиком, HTTPS и подключение новых переменных к runtime ещё открыты; ЮKassa и замена Telegram-прокси отложены, см. актуальную память.
 
 ## Источники правды
 | Файл | Что там |
@@ -27,13 +27,29 @@
   - бот: grammY 1.46;
   - админка: Refine v5 + antd;
   - монорепо: pnpm + Turborepo; проверки — Biome, tsc 7, Vitest, Playwright, k6.
-- **Хостинг.** Все данные на VPS в РФ (152-ФЗ). Прод: 8 vCPU / 16 ГБ / 150+ ГБ NVMe. Текущая машина на 8 ГБ — под dev и staging. VPS в Нидерландах — **только** ретранслятор Bot API: Caddy без логов, бот работает через long polling с `apiRoot`.
+- **Хостинг.** Приложения на VPS, PostgreSQL/Valkey в отдельных managed-сервисах Timeweb в РФ (152-ФЗ); серверные контейнеры БД больше не создавать. По схеме заказчика 03.10.2026: prod 4 vCPU / 16 ГБ / 50 ГБ, stage 2 vCPU / 2 ГБ / 40 ГБ; imgcache prod 10 ГБ. VPS в Нидерландах — **только** ретранслятор Bot API: Caddy без логов, бот работает через long polling с `apiRoot`.
 - **Один origin** `app.<domain>`: `/`, `/api`, `/img`, `/pay`.
 - **Оплата.** ЮKassa (ссылка в боте, как у конкурента; риск по ToS принят, есть флаги) только банковской картой; Stars убраны решением заказчика 01.10.2026 (PLAN §19 п. 60). Тариф: **месяц бесплатно без карты** (триал со старта `/start`), затем **499 ₽/мес** с автопродлением.
 - **Без доступа каталог виден.** Скрыты контакты, список, страница и ассортимент поставщиков. Замок и размытие конкурента **не переносим**.
 - **«Оформить подписку»** открывает шторку оплаты в Mini App.
 - **Только Telegram, но с заделом под MAX:** `user_identities`, интерфейсы в `packages/platform`, фронтовый модуль `apps/miniapp/src/platform`.
 - **Бренд** — «Корзина» (переименование по решению заказчика 03.10.2026, PLAN §19 п. 63). Лого, баннеры и иллюстрации заказчик пришлёт позже, до этого — заглушки.
+
+## Инфраструктура перед этапом 8 — 03.10.2026
+
+- [x] Подготовлены CI для dev/main, автодеплой dev на stage и автоматический prod после успешного CI (последнее уточнение заказчика); раздельные STAGE_DEPLOY_*/PROD_DEPLOY_* settings и два STAGE_/PROD_REGISTRY. Первый bootstrap с STAGE_DEPLOY_ENABLED=false. Постоянный образ PostgreSQL из CI убран.
+- [x] Серверный Compose и мониторинг переведены на managed PostgreSQL/Valkey без контейнеров/томов БД. Локальные/CI тестовые БД сохранены.
+- [x] Добавлены нормализация POSTGRESQL_*/REDIS_* credentials, URI-кодирование, публичные CA/verify-full, preflight перед миграциями и блокировка смены источников у существующих писателей.
+- [x] Stage SOPS подготовлен: новые DATABASE_URL/VALKEY_URL/BOT_TOKEN/TIMEWEB_DNS_TOKEN, остальные ключи сохранены; шифрование и round-trip проверены без plaintext-файлов. Новому @korzina_market_test_bot подтверждены admin/права канала.
+- [x] Stage PostgreSQL после повторного применения прав поддержкой подключается локально/с VPS, TLS и CREATE на БД/public подтверждены. Redis stage/prod и prod PostgreSQL отвечают; stage Redis проверен с VPS. Managed stage пуст, каталог ещё не восстановлен.
+- [x] Все шесть новых GitHub SSH/registry secrets присутствуют. Вход на prod как deploy через отдельный CI-ключ проверен без пароля; права .ssh/authorized_keys и совпадение host key с GitHub variable подтверждены. Авторизация из Actions не проверялась.
+- [x] Prod host подготовлен: Docker29.8.2/Compose5.6.0/SOPS3.13.3/age1.2.1, deploy в docker, swap/UFW/SSH hardening, CI-ключ сохранён. Созданы отдельный prod age и базовый prod SOPS, проверены round-trip/Compose/registry login. 21 infra тест успешен. Через SSH forwarding prod подтверждены PG18.6/TLS/CREATE и Valkey9.1.0 без writes; application-container preflight и выкатка не запускались.
+- [ ] Перенос полного public/pgboss и Redis с TTL, проверка миграций/очередей/доступов, приёмка новых HTTPS/бота. Действующий stage не менялся.
+- [ ] Публикация dev/workflow, проверка deploy из Actions; prod S3/мониторинг/каталог и копия age в менеджере паролей. Prod автоматически после merge main и успешного CI; host/SSH/базовый SOPS подготовлены.
+- [ ] Новые изолированные сети Корзины stage/prod и проверенные private IP/TLS: оба VPS сейчас в Notification Bot Net, все managed-БД в Intelligent Amalthea; по иконкам похоже BGP/OVN, перенос managed-БД уточняется у Timeweb — владелец написал в поддержку. GitHub variables/KNOWN_HOSTS и наличие новых secrets проверены. Бакеты приватные по сообщению заказчика, ACL повторно не проверены.
+- [ ] Provider backups/PITR/восстановление отложены заказчиком 03.10.2026. Managed-мониторинг открыт; ЮKassa и замена Telegram-прокси отложены заказчиком.
+
+Ранбук и точные GitHub variables/secrets: [infra/deploy/MANAGED.md](infra/deploy/MANAGED.md).
 
 ## Команды
 Нужны Node ≥ 24 (прод — 24 LTS, `.node-version`), pnpm 12 (`packageManager`), Docker. Для секретов — `sops` и `age`.
@@ -74,8 +90,8 @@
 | Секреты | `pnpm secrets edit\|encrypt\|decrypt\|rotate\|check <staging\|prod>` (порядок — `infra/secrets/README.md`) |
 | Проверка ключа S3 приложения (запись и удаление в `avatars/`) | `SOPS_AGE_KEY_FILE=<ключ age> sops exec-env infra/secrets/<env>.env 'node scripts/s3-check.ts <env>'` |
 | Образы | `docker build -f infra/docker/Dockerfile --target <api\|bot\|worker\|caddy> .` |
-| Деплой / откат | staging — автоматически из CI на push в `main`; prod — GitHub Actions → Deploy (workflow_dispatch). На сервере: `deploy.sh deploy\|rollback\|status\|infra` (ранбук — `infra/deploy/README.md`) |
-| Бэкапы | `infra/backup/selftest.sh` (локально), `sudo infra/backup/install.sh` (на хосте), восстановление — `infra/backup/RESTORE.md` |
+| Деплой / откат | staging — автоматически из CI на push в `dev`; prod — только GitHub Actions → Deploy (workflow_dispatch) из `main`. На сервере: `deploy.sh deploy\|rollback\|status`; `infra` отключён для managed-БД (ранбук — `infra/deploy/MANAGED.md`) |
+| Бэкапы | Managed-БД — резервные копии Timeweb и независимые зашифрованные дампы, настройка/восстановление ещё открыты (`infra/deploy/MANAGED.md`). `infra/backup/selftest.sh` и `install.sh --legacy-container` относятся только к прежней контейнерной БД |
 | Мониторинг | проверка конфигов — `infra/monitoring/check.sh`; на сервере — `deploy.sh monitoring up -d\|ps\|logs` (ранбук — `infra/monitoring/README.md`) |
 
 ---

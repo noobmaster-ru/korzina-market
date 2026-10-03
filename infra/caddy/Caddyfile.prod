@@ -5,7 +5,7 @@
 #   admin.{$APP_DOMAIN}  — админка (SPA apps/admin) + /api/admin/* — свой origin для cookie (§11);
 #   :9180                — метрики для Prometheus, только внутри сети compose (§13.4).
 # Встроен в образ caddy (infra/docker/Dockerfile) вместе со статикой и /etc/caddy/csp.caddy.
-# Переменные: APP_DOMAIN, ACME_EMAIL, S3_UPLOAD_ORIGIN, S3_UPLOAD_HOST, ADMIN_IP_ALLOWLIST (infra/deploy/<env>.env),
+# Переменные: LANDING_HOSTS, APP_HOSTS, ADMIN_HOSTS (списки доменов с пробелом после запятой), ACME_EMAIL, S3_UPLOAD_ORIGIN, S3_UPLOAD_HOST, ADMIN_IP_ALLOWLIST (infra/deploy/<env>.env),
 # TIMEWEB_DNS_TOKEN (секрет sops).
 {
 	email {$ACME_EMAIL}
@@ -104,7 +104,7 @@
 # документы — действующие редакции legal_documents, те же, на которые дают согласие в шторке
 # оплаты. Свой CSP (стиль по хэшу, без скриптов) ставит API. Остальное — статика apps/web/public
 # (robots.txt, позже — логотип и иконки заказчика).
-{$APP_DOMAIN} {
+{$LANDING_HOSTS} {
 	import security_headers
 	import deny_framing
 	import access_log
@@ -121,7 +121,7 @@
 
 # ─── Mini App ───────────────────────────────────────────────────────────────
 
-app.{$APP_DOMAIN} {
+{$APP_HOSTS} {
 	import security_headers
 	import access_log
 	# CSP ровно по §13.1 с sha256 инлайн-скриптов и стилей текущей сборки miniapp.
@@ -178,7 +178,7 @@ app.{$APP_DOMAIN} {
 # SPA админки (apps/admin, §11) и её API на одном origin: cookie сессии `tema_admin`
 # (HttpOnly; Secure; SameSite=Strict; Path=/api/admin) ставит и читает admin API, скрипт
 # страницы её не видит. Остальной /api отсюда недоступен.
-admin.{$APP_DOMAIN} {
+{$ADMIN_HOSTS} {
 	import security_headers
 	import access_log
 	# CSP админки (§13.1, §15). Отличия от Mini App:

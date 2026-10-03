@@ -6,19 +6,10 @@
 # из CI, а этот скрипт остаётся запасным путём. Порядок на сервере тот же, что у CI: bundle.sh →
 # deploy.sh (миграции, api-1, api-2, остальное, автооткат), отличается только источник образов.
 #
-#   infra/deploy/manual-deploy.sh <staging|prod> <user@host> [опции ssh…]
-#
-# Примеры (staging с этого Mac доступен только через прод — ProxyJump):
-#   infra/deploy/manual-deploy.sh prod deploy@5.42.107.126
-#   infra/deploy/manual-deploy.sh staging deploy@185.39.206.253 -J deploy@5.42.107.126
-#
-# Деплоится текущий HEAD; незакоммиченные изменения запрещены — образ должен соответствовать тегу.
-#
-# BUILD_ON=<user@host> — собрать образы на другом сервере и передать на целевой (docker save |
-# docker load через эту машину). Нужно, если целевой сервер не достаёт до npm: со staging
-# 185.39.206.253 TLS 1.3 к registry.npmjs.org и release-assets.githubusercontent.com не проходит
-# (проверено 26.09.2026, с прода 5.42.107.126 — проходит). Опции ssh для BUILD_ON — BUILD_SSH_OPTS.
-#   BUILD_ON=deploy@5.42.107.126 infra/deploy/manual-deploy.sh staging deploy@185.39.206.253 -J deploy@5.42.107.126
+#   REGISTRY=<stage-hostname/namespace> infra/deploy/manual-deploy.sh staging deploy@5.42.107.126 [опции ssh…]
+# Prod выпускается только через GitHub UI (решение 03.10.2026).
+# Деплоится текущий HEAD; незакоммиченные изменения запрещены.
+# BUILD_ON=<user@host> / BUILD_SSH_OPTS — необязательная отдельная машина сборки.
 set -Eeuo pipefail
 
 die() {
@@ -29,7 +20,7 @@ log() { printf 'manual-deploy: %s\n' "$*" >&2; }
 
 env_name="${1:-}"
 target="${2:-}"
-[[ "$env_name" == staging || "$env_name" == prod ]] || die 'окружение: staging или prod'
+[[ "$env_name" == staging ]] || die 'только staging; prod — Actions → Deploy → Run workflow'
 [[ -n "$target" ]] || die 'укажите user@host сервера'
 shift 2
 ssh_opts=(-o BatchMode=yes "$@")
@@ -40,13 +31,12 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   die 'есть незакоммиченные изменения: образы должны соответствовать коммиту'
 fi
 sha="$(git rev-parse HEAD)"
-registry="$(sed -n 's/^REGISTRY=//p' "infra/deploy/$env_name.env")"
-[[ -n "$registry" ]] || die "в infra/deploy/$env_name.env нет REGISTRY"
+registry="${REGISTRY:-}"
+[[ -n "$registry" ]] || die 'задайте REGISTRY — префикс stage-реестра'
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-infra/deploy/bundle.sh "$env_name" "$sha" "$tmp/release"
-postgres_tag="$(sed -n 's/^POSTGRES_TAG=//p' "$tmp/release/release.env")"
+infra/deploy/bundle.sh "$env_name" "$sha" "$tmp/release" "$registry"
 
 base="/opt/tema/$env_name"
 build="$base/build/$sha"
@@ -85,7 +75,6 @@ tar -C "$tmp/release" -cf - . | remote "set -e
 }
 
 images=("$registry/api:$sha" "$registry/bot:$sha" "$registry/worker:$sha" "$registry/caddy:$sha")
-pg_image="$registry/postgres:$postgres_tag"
 log "сборка образов на ${build_on:-целевом сервере} (несколько минут)"
 builder "set -e
   cd '$build'
@@ -95,14 +84,10 @@ builder "set -e
     docker build -q -f infra/docker/Dockerfile --target \"\$image\" --build-arg APP=\"\$image\" \
       --label org.opencontainers.image.revision='$sha' -t '$registry/'\"\$image\"':$sha' . >/dev/null
   done
-  if ! docker image inspect '$pg_image' >/dev/null 2>&1; then
-    echo 'manual-deploy: образ postgres' >&2
-    docker build -q -t '$pg_image' infra/postgres >/dev/null
-  fi"
+  "
 
 if [[ -n "$build_on" ]]; then
   ship=("${images[@]}")
-  remote "docker image inspect '$pg_image' >/dev/null 2>&1" || ship+=("$pg_image")
   log "передача образов ${build_on} → ${target}"
   builder "docker save ${ship[*]} | gzip -1" | remote 'gunzip | docker load -q' >/dev/null
   # Со сборочного сервера убираем только теги: слои остаются в кэше сборки для следующего раза.

@@ -21,6 +21,7 @@ export default defineConfig({
       input: {
         main: 'src/main.ts',
         migrate: 'src/migrate.ts',
+        'service-check': 'src/service-check.ts',
         // Создание администратора в прод-образе (§11): node dist/admin-create.js --email … --role …
         'admin-create': 'scripts/admin-create.ts',
         // Сиды каталога (1.7), разово на окружение: node dist/seed.js

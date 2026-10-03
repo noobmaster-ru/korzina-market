@@ -39,3 +39,7 @@ storybook-static/
 
 sadovod/
 logo/
+# Публичные CA Timeweb для managed PostgreSQL (не закрытые ключи).
+!certs/
+!certs/stage_ca_postgres.crt
+!certs/prod_ca_postgres.crt

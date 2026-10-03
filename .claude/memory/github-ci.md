@@ -1,3 +1,8 @@
+> Обновление 03.10.2026: новый поток `dev` → stage автоматически, `main` → prod только
+> GitHub UI. STAGE_DEPLOY_*/PROD_DEPLOY_* заменяют общие DEPLOY_*; [текущая заметка](infra-managed-cicd.md)
+> и [ранбук](../../../infra/deploy/MANAGED.md). Пока только подготовлено локально, старый опубликованный
+> workflow ещё действует. Исторические Free/settings/ветки ниже сверять с GitHub API.
+
 ---
 name: github-ci
 description: "GitHub и CI (28.09.2026): приватный репозиторий на Free, настройки деплоя — уровня репозитория + DEPLOY_TARGET_ENV; staging деплоится CI из main; пуш в main делает пользователь; ловушки первого запуска"

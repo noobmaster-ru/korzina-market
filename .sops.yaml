@@ -4,7 +4,7 @@
 # У каждого окружения свой ключ age. Приватная часть лежит только на VPS этого окружения
 # (/etc/tema/age.key) и в менеджере паролей. Здесь — только публичные ключи.
 #
-# Ключи заведены на обоих VPS. Как завести ключ заново
+# Ключи stage/prod заведены. Как завести ключ заново
 # (на VPS окружения, никогда в каталоге репозитория; подробно — infra/secrets/README.md, шаг 1):
 #   sudo age-keygen -o /etc/tema/age.key     # публичный ключ печатается в stderr
 #   sudo age-keygen -y /etc/tema/age.key     # показать публичный ключ ещё раз
@@ -17,8 +17,8 @@ creation_rules:
   - path_regex: infra/secrets/staging\.env$
     age: >-
       age19tnuh69lnz6auxdgc8r0g5d5dfw4x76t7e98rfqkhqh0fx5g9das0xkl4q
-  # [уточнить] Прод — отдельный сервер 8 vCPU / 16 ГБ (§13.1), ещё не заказан. Ключ — после
-  # prepare-server.sh на нём (infra/secrets/README.md).
+  # Прод 195.58.34.191: отдельный age-ключ создан 03.10.2026 через prepare-server.sh.
+  # Приватная часть остаётся на prod в /etc/tema/age.key; копия в менеджере паролей открыта.
   - path_regex: infra/secrets/prod\.env$
     age: >-
-      age1replacewithprodvpspublickey
+      age1s5scs6z2z9fx7euhs9u9ux2cwlyp64va7uj4rlec33g2vdqrfvpszh65tf

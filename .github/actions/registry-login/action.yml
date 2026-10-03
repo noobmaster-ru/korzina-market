@@ -4,7 +4,7 @@ name: registry-login
 description: Docker login в registry проекта и (необязательно) в Docker Hub
 inputs:
   registry:
-    description: Полный префикс образов, например cr.yandex/<id>/tema (vars.REGISTRY)
+    description: Полный префикс образов из STAGE_REGISTRY или PROD_REGISTRY
     required: true
   username:
     description: Пользователь registry с правом push
@@ -32,8 +32,8 @@ runs:
       env:
         REGISTRY: ${{ inputs.registry }}
       run: |
-        if [[ -z "$REGISTRY" ]]; then
-          echo '::error::Не задан vars.REGISTRY — registry, доступный из РФ [уточнить], PLAN §13.3'
+        if [[ ! "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]]; then
+          echo '::error::Задайте STAGE_REGISTRY/PROD_REGISTRY: hostname/namespace, без https:// и завершающего /'
           exit 1
         fi
         echo "host=${REGISTRY%%/*}" >> "$GITHUB_OUTPUT"

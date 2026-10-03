@@ -1,3 +1,9 @@
+> Решение 03.10.2026: БД stage/prod теперь managed Timeweb; текущие ключи и порядок
+> подготовки — [MANAGED.md](../deploy/MANAGED.md). Ниже инструкции WAL-G/локального
+> PostgreSQL сохранены как архив; они не входят в новый серверный Compose. Отдельный prod
+> age и базовый prod SOPS созданы/проверены 03.10.2026; S3/мониторинг и копия ключа в менеджере
+> паролей ещё открыты, ЮKassa отложена. Приложение prod пока не выкачено.
+
 # Секреты staging и прода
 
 Секреты хранятся в git только в зашифрованном виде: sops + age (PLAN §13.3, CLAUDE.md, правило 5).
@@ -7,7 +13,7 @@
 | `staging.env` | staging (текущая машина 8 ГБ) | ключ age staging: `/etc/tema/age.key` на её VPS + менеджер паролей |
 | `prod.env` | прод | ключ age прода: `/etc/tema/age.key` на прод-VPS + менеджер паролей |
 
-Формат — dotenv. Правила шифрования лежат в [`.sops.yaml`](../../.sops.yaml), работа с файлами идёт через [`scripts/secrets.sh`](../../scripts/secrets.sh). Файлов пока нет: их заводят, когда появятся серверы и ключи (см. ниже).
+Формат — dotenv. Правила шифрования лежат в [`.sops.yaml`](../../.sops.yaml), работа с файлами идёт через [`scripts/secrets.sh`](../../scripts/secrets.sh). Зашифрованные staging/prod файлы заведены; prod содержит базовые секреты и требует завершения настройки перед выпуском.
 
 ## Первичная настройка окружения
 
@@ -36,8 +42,8 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 
 | Переменная | Что это | Как получить |
 |---|---|---|
-| `POSTGRES_PASSWORD` | пароль БД | `openssl rand -hex 32` (только hex: пароль идёт в URL без экранирования) |
-| `VALKEY_PASSWORD` | пароль Valkey (`requirepass`) | `openssl rand -hex 32` |
+| `DATABASE_URL` | managed PostgreSQL Timeweb: DNS-имя, credentials, БД, `sslmode=verify-full`, `sslrootcert=/run/certs/...` | `managed-env.mjs`, [MANAGED.md](../deploy/MANAGED.md) |
+| `VALKEY_URL` | managed Redis/Valkey, username/password URI-encoded | `managed-env.mjs` из STAGE_/PROD_REDIS_* |
 | `BOT_TOKEN` | токен бота из BotFather. У staging и прода **разные** боты (§13.3). Его используют бот и worker: задача `avatars.fetch` берёт фото профиля пользователя через Bot API (§5.4, §10) | BotFather |
 | `TG_RELAY_SECRET` | секретный заголовок `X-Relay-Key` ретранслятора Bot API (§13.2). Его используют бот, worker (`avatars.fetch`) и шлюз алертов tg-alert-gw (мониторинг, ниже) | `openssl rand -hex 32`; равен `RELAY_KEY` в конфиге ретранслятора |
 | `IMGPROXY_KEY`, `IMGPROXY_SALT` | подпись URL картинок; свои для каждого окружения | `openssl rand -hex 64` |
@@ -65,18 +71,19 @@ SOPS_AGE_KEY="$(<достать из менеджера паролей>)" script
 
 Несекретные параметры бэкапов (бакеты, открытые ключи age `BACKUP_AGE_RECIPIENTS`) лежат в `infra/deploy/<env>.env`, подробности — в `infra/backup/README.md`. Закрытые ключи age для дампов в этот файл **не** кладём: они только в менеджере паролей, иначе взломанный сервер прочитал бы снятые дампы (§13.1).
 
-Мониторинг (`infra/monitoring`). Нужны, когда он запускается на этом VPS: `deploy.sh monitoring up -d` берёт их из этого же файла и расшифровывает только в tmpfs ([infra/deploy/README.md](../deploy/README.md), «Мониторинг»). Контейнерам они попадают файлами `/run/secrets/*` (docker secrets из env). Профиль `agent` использует `PG_EXPORTER_PASSWORD` и `VALKEY_PASSWORD`, профиль `server` — остальные.
+Мониторинг (`infra/monitoring`). Нужны, когда он запускается на этом VPS: `deploy.sh monitoring up -d` берёт их из этого же файла и расшифровывает только в tmpfs ([infra/deploy/README.md](../deploy/README.md), «Мониторинг»). Контейнерам они попадают файлами `/run/secrets/*` (docker secrets из env). Профиль `agent` использует `PG_EXPORTER_URL` и `VALKEY_URL`, профиль `server` — остальные.
 
 | Переменная | Что это | Как получить |
 |---|---|---|
-| `PG_EXPORTER_PASSWORD` | пароль роли `monitoring` (`pg_monitor`) для postgres-exporter | `openssl rand -hex 32`; тот же пароль — в `CREATE ROLE monitoring` ([infra/monitoring/README.md](../monitoring/README.md)) |
+| `PG_EXPORTER_URL` | полный managed URL отдельной роли monitoring (`pg_monitor`) с TLS и CA | учётка/доступ в Timeweb, [MANAGED.md](../deploy/MANAGED.md) |
 | `ALERT_TG_BOT_TOKEN` | токен бота, который шлёт алерты в чат админов (использует только tg-alert-gw) | BotFather. По умолчанию **отдельный бот алертов**, не `BOT_TOKEN` основного бота [уточнить у заказчика]: при утечке скомпрометирован только чат админов, лимиты отправки основного бота не тратятся ([infra/monitoring/README.md](../monitoring/README.md), «Секреты») |
 | `GRAFANA_ADMIN_PASSWORD` | пароль администратора Grafana | `openssl rand -hex 24` |
 | `GLITCHTIP_SECRET_KEY` | секретный ключ Django в GlitchTip | `openssl rand -hex 32` |
-| `GLITCHTIP_DB_PASSWORD` | пароль собственной PostgreSQL GlitchTip | `openssl rand -hex 32` |
+| `GLITCHTIP_DATABASE_URL` | отдельная managed БД GlitchTip, TLS/CA | отдельная БД/пользователь Timeweb |
+| `GLITCHTIP_VALKEY_URL` | отдельное пространство Redis/Valkey GlitchTip | ACL/DB1, если разрешён SELECT |
 | `GLITCHTIP_EMAIL_URL` | SMTP GlitchTip с логином и паролем в URL, если SMTP заведут [уточнить] | у почтового провайдера |
 
-Мониторинг использует и общие секреты приложения: `VALKEY_PASSWORD` (redis-exporter) и `TG_RELAY_SECRET` — его подставляет шлюз tg-alert-gw в заголовок `X-Relay-Key`, отправляя алерты через ретранслятор (§13.2); у Alertmanager ни этого ключа, ни токена бота нет. Несекретные параметры мониторинга (`MONITORING_PROFILES`, `ALERT_TG_API_URL`, `ALERT_TG_CHAT_ID`, `SCRAPE_*`, `*_BIND`) — в `infra/deploy/<env>.env`. Если сервер мониторинга стоит на отдельной VM, на ней нет ни релиза приложения, ни ключа age окружения: ей нужен свой sops-файл со своим ключом (правило в `.sops.yaml` добавится вместе с VM) [уточнить раскладку], а запуск — через `sops exec-env <файл> '…'`, тоже без расшифрованного файла на диске.
+Мониторинг использует и общие секреты приложения: `VALKEY_URL` (redis-exporter) и `TG_RELAY_SECRET` — его подставляет шлюз tg-alert-gw в заголовок `X-Relay-Key`, отправляя алерты через ретранслятор (§13.2); у Alertmanager ни этого ключа, ни токена бота нет. Несекретные параметры мониторинга (`MONITORING_PROFILES`, `ALERT_TG_API_URL`, `ALERT_TG_CHAT_ID`, `SCRAPE_*`, `*_BIND`) — в `infra/deploy/<env>.env`. Если сервер мониторинга стоит на отдельной VM, на ней нет ни релиза приложения, ни ключа age окружения: ей нужен свой sops-файл со своим ключом (правило в `.sops.yaml` добавится вместе с VM) [уточнить раскладку], а запуск — через `sops exec-env <файл> '…'`, тоже без расшифрованного файла на диске.
 
 Ключи ЮKassa, SMTP и прочие секреты следующих этапов добавляются сюда же, и вместе с ними — в `infra/compose.prod.yaml`.
 

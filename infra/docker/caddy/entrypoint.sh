@@ -6,6 +6,11 @@
 # маршруты), и после деплоя они должны продолжать загружаться, а не отдавать 404.
 # Файлы, которых нет в последних релизах дольше ASSETS_RETENTION_DAYS дней, удаляются.
 set -eu
+# Совместимость с диагностикой, где задан только APP_DOMAIN; Compose передаёт aliases явно.
+export LANDING_HOSTS="${LANDING_HOSTS:-${APP_DOMAIN:?}}"
+export APP_HOSTS="${APP_HOSTS:-app.${APP_DOMAIN}}"
+export ADMIN_HOSTS="${ADMIN_HOSTS:-admin.${APP_DOMAIN}}"
+
 
 src=/srv/app/assets
 dst=/srv/assets

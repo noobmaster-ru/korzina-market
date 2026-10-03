@@ -7,8 +7,54 @@
 #   ssh root@<IP> 'bash -s <staging|prod>' < infra/deploy/prepare-server.sh
 # После запуска: приватный ключ age (/etc/tema/age.key) — в менеджер паролей, публичный
 # (печатается в конце) — в .sops.yaml (infra/secrets/README.md).
+# Существующий CI-ключ deploy сохраняется при первом и повторном bootstrap.
+# Функцию можно импортировать для проверки без запуска установки пакетов.
+merge_authorized_keys() {
+  local destination="${1:?authorized_keys destination}" source="${2:?authorized_keys source}"
+  local owner="${3:?owner}" group="${4:?group}" merged
+  local -a input_files=()
+  [[ ! -f "$destination" ]] || input_files+=("$destination")
+  [[ ! -f "$source" ]] || input_files+=("$source")
+  if [[ ${#input_files[@]} -eq 0 ]]; then
+    printf 'Нет публичных SSH-ключей для deploy; bootstrap остановлен.\n' >&2
+    return 1
+  fi
+  merged=$(mktemp "$(dirname "$destination")/.authorized_keys.XXXXXX") || return 1
+  if ! awk 'NF && !seen[$0]++ { print }' "${input_files[@]}" > "$merged" ||
+     ! ssh-keygen -lf "$merged" >/dev/null 2>&1; then
+    rm -f "$merged"
+    printf 'Не удалось проверить публичные SSH-ключи; существующий файл сохранён.\n' >&2
+    return 1
+  fi
+  if ! chown "$owner:$group" "$merged" || ! chmod 600 "$merged" ||
+     ! mv -f "$merged" "$destination"; then
+    rm -f "$merged"
+    return 1
+  fi
+}
+
+# При source доступна только функция выше. bash -s остаётся поддержан.
+if [[ "${BASH_SOURCE[0]:-$0}" != "$0" ]]; then
+  return 0
+fi
+
 set -euo pipefail
-ENV_NAME="${1:?staging|prod}"
+ENV_NAME="${1:-}"
+case "$ENV_NAME" in
+  staging|prod) ;;
+  *) printf 'Использование: prepare-server.sh <staging|prod>\n' >&2; exit 1 ;;
+esac
+if [[ "$EUID" -ne 0 ]]; then
+  printf 'Для подготовки сервера требуется root.\n' >&2
+  exit 1
+fi
+# Скрипт использует Ubuntu apt и закреплённый бинарник SOPS linux.amd64.
+# shellcheck source=/dev/null
+. /etc/os-release
+if [[ "${ID:-}" != ubuntu || "$(uname -m)" != x86_64 ]]; then
+  printf 'Поддерживается Ubuntu x86_64; установка не начата.\n' >&2
+  exit 1
+fi
 export DEBIAN_FRONTEND=noninteractive
 log() { printf '[prep %s] %s\n' "$ENV_NAME" "$*"; }
 
@@ -70,7 +116,7 @@ log "пользователь deploy"
 id deploy >/dev/null 2>&1 || useradd -m -s /bin/bash deploy
 usermod -aG docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-install -m 600 -o deploy -g deploy /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+merge_authorized_keys /home/deploy/.ssh/authorized_keys /root/.ssh/authorized_keys deploy deploy
 install -d -m 755 /opt/tema
 install -d -o deploy -g deploy "/opt/tema/${ENV_NAME}" "/opt/tema/${ENV_NAME}/releases"
 

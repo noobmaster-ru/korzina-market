@@ -1,0 +1,90 @@
+rule_files:
+  - wal-rules.yml
+evaluation_interval: 30s
+tests:
+  # S3 недоступен: самый старый сегмент ждёт архивации всё дольше (age = 60·t с), счётчик
+  # ошибок растёт раз в ~20 минут и в правиле не участвует. На 20–21-й минуте два сбора не
+  # прошли (метки staleness), на 30-й минуте S3 вернулся и очередь разобрана.
+  - interval: 1m
+    input_series:
+      - series: 'pg_archive_ready_oldest_age_seconds{job="postgres", instance="postgres-exporter:9187", server="postgres:5432"}'
+        values: '0+60x19 stale stale 1320+60x7 0x5'
+    alert_rule_test:
+      # min_over_time(…[5m]) > 300 с 10-й минуты, for: 5m ещё не истёк.
+      - eval_time: 14m
+        alertname: WalArchiveFailing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: WalArchiveFailing
+        exp_alerts:
+          - exp_labels: &wal_labels
+              severity: critical
+              job: postgres
+              instance: postgres-exporter:9187
+              server: postgres:5432
+            exp_annotations:
+              summary: 'Архивация WAL-G не работает'
+              description: 'На postgres-exporter:9187 сегмент WAL ждёт архивации дольше 12m 0s: archive_command падает или висит (например, недоступен S3). WAL копятся в pg_wal, PITR невозможен. Проверка: docker compose exec -T postgres tema-walg-check; причина — в логе postgres («archive command failed»).'
+      # Пропуск сборов не даёт ложного resolved.
+      - eval_time: 21m
+        alertname: WalArchiveFailing
+        exp_alerts:
+          - exp_labels: *wal_labels
+            exp_annotations:
+              summary: 'Архивация WAL-G не работает'
+              description: 'На postgres-exporter:9187 сегмент WAL ждёт архивации дольше 17m 0s: archive_command падает или висит (например, недоступен S3). WAL копятся в pg_wal, PITR невозможен. Проверка: docker compose exec -T postgres tema-walg-check; причина — в логе postgres («archive command failed»).'
+      # Очередь разобрана — resolved сразу, без ожидания окна.
+      - eval_time: 30m
+        alertname: WalArchiveFailing
+        exp_alerts: []
+
+  # Короткий сбой S3: сегмент ждал 7 минут и ушёл в архив — алерта нет.
+  - interval: 1m
+    input_series:
+      - series: 'pg_archive_ready_oldest_age_seconds{job="postgres", instance="postgres-exporter:9187", server="postgres:5432"}'
+        values: '0 0 60+60x6 0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: WalArchiveFailing
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: WalArchiveFailing
+        exp_alerts: []
+
+  # Экспортер жив, но метрики очереди нет (права роли, флаг экспортера) — WalArchiveFailing
+  # ослеп. Где метрика есть, алерта нет.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x20'
+      - series: 'up{job="postgres", instance="vps-2:9187"}'
+        values: '1x20'
+      - series: 'pg_archive_ready_segments{job="postgres", instance="vps-2:9187", server="postgres:5432"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: WalArchiveQueueMetricsMissing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: WalArchiveQueueMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: postgres
+              instance: postgres-exporter:9187
+            exp_annotations:
+              summary: 'Нет метрики очереди архивации WAL'
+              description: 'postgres-exporter postgres-exporter:9187 работает, но не отдаёт pg_archive_ready_*: алерт WalArchiveFailing не сработает. Причина — в логе postgres-exporter (права роли monitoring, --extend.query-path).'
+
+  # Упал сам PostgreSQL (pg_up == 0): метрик очереди тоже нет, но права и флаг экспортера
+  # ни при чём — WalArchiveQueueMetricsMissing молчит.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x20'
+      - series: 'pg_up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: WalArchiveQueueMetricsMissing
+        exp_alerts: []

@@ -3,7 +3,7 @@
 #
 # Файл работает в двух раскладках (§13.1: «на этом же VPS или на отдельной VM в РФ»), профили:
 #   agent  — всегда на VPS приложения: node-exporter, cadvisor, postgres-exporter, redis-exporter, alloy;
-#   server — хранение и интерфейсы: prometheus, alertmanager, grafana, loki, glitchtip (+ свои postgres и valkey).
+#   server — хранение и интерфейсы: prometheus, alertmanager, grafana, loki, glitchtip (БД/Valkey — managed Timeweb).
 # Один VPS:      COMPOSE_PROFILES=agent,server
 # Отдельная VM:  на VPS приложения — agent, на VM — server; адреса задаются переменными SCRAPE_*,
 #                LOKI_PUSH_URL и *_BIND (infra/monitoring/README.md).
@@ -83,16 +83,10 @@ services:
     restart: unless-stopped
     logging: *logging
     # Отдельная роль с pg_monitor, а не владелец БД (SQL — в README.md).
-    # Своя выборка queries.yaml — очередь архивации WAL-G (pg_archive_ready_*), по ней алерт
-    # WalArchiveFailing; pg_monitor нужен и для неё (pg_ls_archive_statusdir).
-    command: [--extend.query-path=/etc/postgres-exporter/queries.yaml]
     environment:
-      DATA_SOURCE_URI: ${PG_EXPORTER_TARGET:-postgres:5432/tema?sslmode=disable}
-      DATA_SOURCE_USER: ${PG_EXPORTER_USER:-monitoring}
-      DATA_SOURCE_PASS_FILE: /run/secrets/pg_exporter_password
-    secrets: [pg_exporter_password]
+      DATA_SOURCE_NAME: ${PG_EXPORTER_URL:-}
     volumes:
-      - ./postgres-exporter/queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+      - ../certs:/run/certs:ro
     ports:
       - ${EXPORTERS_BIND:-127.0.0.1}:9187:9187
     networks: [monitoring, app]
@@ -103,9 +97,7 @@ services:
     restart: unless-stopped
     logging: *logging
     environment:
-      REDIS_ADDR: ${VALKEY_EXPORTER_TARGET:-redis://valkey:6379}
-      # Тот же пароль, что у Valkey в compose.prod.yaml (--requirepass); в dev пусто.
-      REDIS_PASSWORD: ${VALKEY_PASSWORD:-}
+      REDIS_ADDR: ${VALKEY_URL:-}
     ports:
       - ${EXPORTERS_BIND:-127.0.0.1}:9121:9121
     networks: [monitoring, app]
@@ -279,17 +271,10 @@ services:
     restart: unless-stopped
     logging: *logging
     command: ./bin/run-all-in-one.sh
-    depends_on:
-      glitchtip-postgres:
-        condition: service_healthy
-      glitchtip-valkey:
-        condition: service_started
     environment:
-      DATABASE_HOST: glitchtip-postgres
-      DATABASE_NAME: glitchtip
-      DATABASE_USER: glitchtip
-      DATABASE_PASSWORD_FILE: /run/secrets/glitchtip_db_password
-      VALKEY_URL: redis://glitchtip-valkey:6379/0
+      # Отдельная БД GlitchTip в managed-кластере, не БД приложения.
+      DATABASE_URL: ${GLITCHTIP_DATABASE_URL:-}
+      VALKEY_URL: ${GLITCHTIP_VALKEY_URL:-}
       SECRET_KEY_FILE: /run/secrets/glitchtip_secret_key
       # Адрес, который GlitchTip подставляет в ссылки и DSN. По умолчанию — SSH-туннель.
       # Приложения на том же VPS шлют события на http://glitchtip:8000 (сеть приложения).
@@ -305,45 +290,13 @@ services:
       GLITCHTIP_ENABLE_LOGS: 'false'
       GLITCHTIP_ENABLE_UPTIME: 'false'
       GLITCHTIP_RETENTION_DAYS: ${GLITCHTIP_RETENTION_DAYS:-30}
-    secrets: [glitchtip_secret_key, glitchtip_db_password]
+    secrets: [glitchtip_secret_key]
     volumes:
       - glitchtip-uploads:/code/uploads
+      - ../certs:/run/certs:ro
     ports:
       - ${GLITCHTIP_BIND:-127.0.0.1}:8000:8000
-    networks: [glitchtip, app]
-
-  glitchtip-postgres:
-    image: postgres:18-alpine
-    profiles: [server]
-    restart: unless-stopped
-    logging: *logging
-    # GlitchTip партиционирует таблицы событий: запросы берут блокировки на все партиции,
-    # поэтому upstream рекомендует поднять max_locks_per_transaction.
-    command: [postgres, -c, max_locks_per_transaction=512]
-    environment:
-      POSTGRES_USER: glitchtip
-      POSTGRES_DB: glitchtip
-      POSTGRES_PASSWORD_FILE: /run/secrets/glitchtip_db_password
-    secrets: [glitchtip_db_password]
-    volumes:
-      - glitchtip-pgdata:/var/lib/postgresql
-    healthcheck:
-      test: [CMD-SHELL, pg_isready -U glitchtip -d glitchtip]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-    networks: [glitchtip]
-
-  glitchtip-valkey:
-    image: valkey/valkey:9-alpine
-    profiles: [server]
-    restart: unless-stopped
-    logging: *logging
-    # Очередь задач GlitchTip: AOF, чтобы задачи переживали перезапуск.
-    command: [valkey-server, --appendonly, 'yes', --appendfsync, everysec]
-    volumes:
-      - glitchtip-valkey:/data
-    networks: [glitchtip]
+    networks: [monitoring, app]
 
 # ═══ Цели Prometheus из env (§13.1: адреса целей через env) ═════════════════════════════════
 # По умолчанию — имена сервисов на том же VPS. На отдельной VM — host:port во внутренней сети,
@@ -407,8 +360,6 @@ configs:
           #     send_resolved: true
 
 secrets:
-  pg_exporter_password:
-    environment: PG_EXPORTER_PASSWORD
   alert_tg_bot_token:
     environment: ALERT_TG_BOT_TOKEN
   tg_relay_secret:
@@ -417,14 +368,9 @@ secrets:
     environment: GRAFANA_ADMIN_PASSWORD
   glitchtip_secret_key:
     environment: GLITCHTIP_SECRET_KEY
-  glitchtip_db_password:
-    environment: GLITCHTIP_DB_PASSWORD
 
 networks:
   monitoring: {}
-  # БД и очередь GlitchTip видны только самому GlitchTip.
-  glitchtip:
-    internal: true
   # Сеть compose-проекта приложения: через неё экспортеры видят postgres и valkey, Prometheus —
   # Caddy, а приложения шлют ошибки в GlitchTip. dev — tema_default, compose.prod.yaml —
   # tema-<DEPLOY_ENV>_default. На отдельной VM мониторинга этой сети нет: APP_NETWORK_EXTERNAL=false
@@ -439,6 +385,4 @@ volumes:
   grafana-data:
   loki-data:
   alloy-data:
-  glitchtip-pgdata:
-  glitchtip-valkey:
   glitchtip-uploads:
