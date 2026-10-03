@@ -7,7 +7,7 @@
 # deploy.sh (миграции, api-1, api-2, остальное, автооткат), отличается только источник образов.
 #
 #   REGISTRY=<stage-hostname/namespace> infra/deploy/manual-deploy.sh staging deploy@5.42.107.126 [опции ssh…]
-# Prod выпускается только через GitHub UI (решение 03.10.2026).
+# Prod — CI main; ручной повтор/откат через GitHub UI (решение 03.10.2026).
 # Деплоится текущий HEAD; незакоммиченные изменения запрещены.
 # BUILD_ON=<user@host> / BUILD_SSH_OPTS — необязательная отдельная машина сборки.
 set -Eeuo pipefail

@@ -44,6 +44,7 @@ export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-/etc/tema/age.key}"
 SCRIPT_REL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BASE="$(dirname "$(dirname "$SCRIPT_REL")")"
 TMP_FILES=()
+TMP_DIRS=()
 
 log() { printf '%s [deploy] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 die() {
@@ -55,6 +56,7 @@ cleanup() {
   # Расшифрованные секреты живут только на время работы скрипта.
   local f
   for f in ${TMP_FILES[@]+"${TMP_FILES[@]}"}; do rm -f -- "$f"; done
+  for f in ${TMP_DIRS[@]+"${TMP_DIRS[@]}"}; do rm -rf -- "$f"; done
 }
 trap cleanup EXIT
 
@@ -70,8 +72,14 @@ lock_env() {
 # Значение ключа из dotenv-файла (последнее присваивание). Файл не исполняется: в
 # секретах могут быть любые символы.
 env_get() {
-  local key="$1" file="$2"
-  sed -n "s/^${key}=//p" "$file" | tail -n 1
+  local key="$1" file="$2" value
+  value="$(sed -n "s/^${key}=//p" "$file" | tail -n 1)"
+  # managed-env.mjs заключает credentials в кавычки: Compose их снимает,
+  # docker login получает значение напрямую. Файл не source/eval: $ остаётся текстом.
+  if [[ "$value" == \'*\' || "$value" == \"*\" ]]; then
+    value="${value:1:${#value}-2}"
+  fi
+  printf '%s\n' "$value"
 }
 
 release_env() { env_get DEPLOY_ENV "$1/release.env"; }
@@ -337,12 +345,18 @@ use_release() {
 # Учётка registry только на чтение — в секретах окружения. Если её нет, считаем,
 # что docker login на сервере уже выполнен.
 registry_login() {
-  local registry user password
+  local registry user password dir
   registry="$(env_get REGISTRY "$REL/release.env")"
   [[ -n "$registry" ]] || registry="$(env_get REGISTRY "$REL/deploy/$ENV_NAME.env")"
   user="$(env_get REGISTRY_USERNAME "$SECRETS")"
   password="$(env_get REGISTRY_PASSWORD "$SECRETS")"
   if [[ -n "$user" && -n "$password" ]]; then
+    # docker login сохраняет token в config.json. Только tmpfs на время выпуска,
+    # затем cleanup; не оставляем pull credentials в ~/.docker на диске VPS.
+    dir="${XDG_RUNTIME_DIR:-/dev/shm}"
+    DOCKER_CONFIG="$(umask 077 && mktemp -d "$dir/korzina-registry.XXXXXX")"
+    export DOCKER_CONFIG
+    TMP_DIRS+=("$DOCKER_CONFIG")
     printf '%s' "$password" |
       docker login --username "$user" --password-stdin "${registry%%/*}" >/dev/null ||
       die "docker login в ${registry%%/*} не удался"

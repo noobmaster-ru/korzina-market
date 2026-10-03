@@ -48,7 +48,8 @@ function scenario({
     );
     fake(
       'docker',
-      `import {appendFileSync} from 'node:fs';const a=process.argv.slice(2);appendFileSync(process.env.KORZINA_TEST_LOG,JSON.stringify(a)+'\\n');
+      `import {appendFileSync,readFileSync} from 'node:fs';const a=process.argv.slice(2);appendFileSync(process.env.KORZINA_TEST_LOG,JSON.stringify(a)+'\\n');
+      if(a[0]==='login' && (!process.env.DOCKER_CONFIG || a[a.indexOf('--username')+1]!=='fixture-user' || readFileSync(0,'utf8')!=='fixture-password'))process.exit(1);
       if(a[0]==='compose' && a.includes('pull') && process.env.KORZINA_PULL_FAIL==='true')process.exit(1);
       if(a[0]==='compose' && a.includes('run')){
         if(a.includes('dist/service-check.js'))process.exit(process.env.KORZINA_PREFLIGHT_FAIL==='true'?1:0);
@@ -81,7 +82,7 @@ function scenario({
         join(release, `secrets/${environment}.env`),
         legacy
           ? 'POSTGRES_PASSWORD=fake\n'
-          : 'DATABASE_URL=postgres://fake:fake@managed.invalid/catalog\nVALKEY_URL=redis://fake:fake@redis.invalid/0\nREGISTRY_USERNAME=fixture-user\nREGISTRY_PASSWORD=fixture-password\n',
+          : "DATABASE_URL=postgres://fake:fake@managed.invalid/catalog\nVALKEY_URL=redis://fake:fake@redis.invalid/0\nREGISTRY_USERNAME='fixture-user'\nREGISTRY_PASSWORD='fixture-password'\n",
       );
     }
     if (!firstDeploy) symlinkSync(join(dir, 'releases/old'), join(dir, 'current'));
