@@ -9,8 +9,15 @@ CI [37133648482](https://github.com/noobmaster-ru/tema/actions/runs/37133648482)
 app — доверенный Let's Encrypt (YE2). STAGE_DEPLOY_ENABLED=true уже выставлен в GitHub.
 Техническая проверка успешна; приёмка владельцем в Telegram ещё открыта.
 
-`dev` опубликован от 4594deb + merge origin/main 29c95ac; main пока 82dfde1.
-Владелец сольёт main сам после проверки stage. Prod приложение ещё не выпущено.
+`dev` опубликован от 4594deb + merge origin/main 29c95ac. Финальный stage CI/автодеплой
+[37135078645](https://github.com/noobmaster-ru/tema/actions/runs/37135078645) для `9dc65c1` успешен,
+PR CI37135160613 также success. Владелец слил [PR#9](https://github.com/noobmaster-ru/tema/pull/9)
+в main `144425d` 03.10.2026 16:10UTC. Первый prod CI/автодеплой
+[37135907901](https://github.com/noobmaster-ru/tema/actions/runs/37135907901) успешен,
+7app-сервисов healthy; getMe/preflight/seed подтверждены. Dev fast-forward синхронизирован
+с origin/main. В16:33UTC получены доверенные production ACME-сертификаты app/root/admin. Новый prod
+HTTPS Mini App/health/admin/offer/privacy200, stage offer/privacy также200. Причина временной
+недоступности при первом запуске — ожидание DNS-0112m, без отдельной ошибки страниц.
 Первый CI dev имел только Lighthouse warm LCP 1606/1600 мс; последующие полные CI прошли,
 бюджет не изменён. Регулярные бэкапы/PITR, VPC, новый прокси и ЮKassa остаются открытыми.
 
@@ -109,12 +116,15 @@ Ubuntu26.04.1, 4CPU/16ГБ/48ГБ FS; Docker29.8.2/Compose5.6.0/SOPS3.13.3/age1.
 Swap2ГБ, UFW22/80/443TCP+443UDP,10050 только Timeweb agent IP; password/kbd SSH off,
 root prohibit-password. Deploy в docker; prepare-server объединяет authorized_keys атомарно,
 CI/операторские ключи сохранены (7 bootstrap тестов). CI-ключ ~/.ssh/korzina_ci_prod не root.
-SSH deploy без пароля и known_hosts совпали; prod авторизация именно из Actions ещё не проверена.
+SSH deploy без пароля и known_hosts совпали; первый prod Deploy из Actions подтвердил CI-ключ/pull.
 
 Отдельный prod age private /etc/tema/age.key root:deploy440 остался на сервере; его резервная
 копия владельцем в менеджере паролей **не подтверждена**. Prod SOPS11keys: managedPG/Valkey,
 правильный bot/DNS/registry/relay, новые IMGPROXY_KEY/SALT/ADMIN_TOTP_KEY. Round-trip/Compose7services/
-registry login успешны. PG/Valkey доступны с prod, пока0tables/0keys, writes/migrations/appdeploy не было.
+registry login успешны. PG/Valkey доступны с prod; первый preflight/migrations/seed/appdeploy прошли.
+Первый prod выполнил migrations + seed до запуска писателей: plans1/settings1/FAQ8/categories19.
+Products0 на момент проверки; новые пользователи уже могут приходить через работающего бота.
+Menu button: https://app.korzina-market.ru/?v=144425d6749f. GetMe/preflight PG TLS/Valkey успешны.
 Первый prod выполняет migrations + seed базового тарифа/settings/FAQ/categories до запуска писателей;
 последующие релизы/откаты не seed. Stage users/payments/catalog автоматически не копируются.
 Prod S3/каталог/мониторинг отдельно открыты; credentials ЮKassa в prod не заданы.
@@ -127,4 +137,4 @@ public до подтверждения адресов/routing/TLS. Текущи�
 
 Ранбук и точные GitHub settings: [MANAGED.md](../../../infra/deploy/MANAGED.md).
 Этап8 качества WB не начат, этап9 пилота отложен. Приёмку владельцем, новую сеть, бэкапы,
-prod запуск/S3/мониторинг/каталог и остальные живые платежные сценарии не отмечать выполненными.
+приёмку prod владельцем, S3/мониторинг/каталог и остальные живые платежные сценарии не отмечать выполненными.

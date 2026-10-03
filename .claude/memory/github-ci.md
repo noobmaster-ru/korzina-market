@@ -2,7 +2,8 @@
 > `main` → prod автоматически после успешных проверок и четырёх образов; ручной Deploy —
 > повтор/откат. STAGE_DEPLOY_*/PROD_DEPLOY_* и два registry опубликованы в dev.
 > Перенос managed stage и Deploy 37134320534 (`61ed865`) успешны, новый stage HTTPS проверен.
-> Prod приложение ещё не выпущено; main сольёт владелец. [Текущая заметка](infra-managed-cicd.md)
+> Владелец слил PR #9 в main144425d; prod CI/Deploy37135907901 successful, бот и7app-сервисов
+> healthy, trusted prod app/root/admin/offer/privacy200. [Текущая заметка](infra-managed-cicd.md)
 > и [ранбук](../../../infra/deploy/MANAGED.md). Ниже — исторический срез 28.09.2026,
 > прежняя схема main → stage и общие secrets больше не действуют в dev.
 
