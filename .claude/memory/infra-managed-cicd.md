@@ -237,3 +237,15 @@ Valkey9.1.0 и getMe korzina_market_test_bot. Все семь app-сервисо
 propagation_timeout 20m. Caddy adapt/validate успешен, candidate применён runtime reload
 (после публикации новый образ заменит временную конфигурацию). Успех app HTTPS и выкатка
 этой TLS-правки пока не подтверждены. Старый app.staging.seller-watcher.ru/api/health 200.
+
+Живые HTTP через сохранённый старый stage hostname после переноса: bootstrap с новым bot
+HMAC 200 (со старым 401), 15 tiles/13 roots, WB flag true; текстовый поиск 30 товаров,
+детали товара/AVIF/WebP 200; fixture inactive → suppliers 402, триал не стартовал.
+Артикул 103366108 ready/30 кандидатов за 3155 мс, общая корзина ready/30 позиций за
+14845 мс. Временные auth/search-сессии удалены, профиль/доступы реальных пользователей
+не менялись. Использовалась существующая тестовая identity «Проверка».
+
+6m delay прошла staging ACME validation, но production HTTPS ещё не готов. TXT по DNS
+оказался TTL600, поэтому delay увеличена до 12m, новым TXT задан dns_ttl 5m. Candidate
+снова прошёл adapt/validate и runtime reload. Доверенный app HTTPS ещё не подтверждён;
+не считать завершённым по тестовому сертификату. CI bcab352 прошёл все проверки/образы.

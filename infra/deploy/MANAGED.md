@@ -478,3 +478,10 @@ CI [37130381880](https://github.com/noobmaster-ru/tema/actions/runs/37130381880)
 вторичный DNS валидатор увидел NXDOMAIN/старый TXT. propagation_delay 6m добавлена по
 подтверждённому сбою, timeout 20m сохранён; Caddy candidate прошёл adapt/validate и reload.
 Готовность нового Mini App и приёмка владельцем фиксируются после живой проверки.
+
+Живой прогон по старому stage hostname: новый HMAC bootstrap 200 / старый 401, текстовый
+поиск/товар/AVIF/WebP 200, inactive fixture → suppliers 402. Артикул WB ready за 3.2с,
+корзина ready (30 позиций) за 14.8с, временные сессии удалены. New app HTTPS пока не готов.
+После staging ACME validation выявлен TXT TTL600; текущая конфигурация delay 12m,
+dns_ttl 5m, timeout 20m, adapt/validate/reload подтверждены. Смысл параметров —
+[официальная документация Caddy](https://caddyserver.com/docs/caddyfile/directives/tls#issuers).

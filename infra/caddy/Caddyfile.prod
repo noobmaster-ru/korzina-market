@@ -18,9 +18,10 @@
 	cert_issuer acme {
 		dns timeweb {env.TIMEWEB_DNS_TOKEN}
 		# 03.10.2026: app.staging.korzina-market.ru повторно получил NXDOMAIN/старый TXT
-		# у вторичных валидаторов. Держим запись до первой проверки дольше задержки NS.
+		# у вторичных валидаторов. Пауза покрывает прежний TXT TTL 600 с и задержку NS.
 		# https://caddyserver.com/docs/caddyfile/directives/tls#issuers
-		propagation_delay 6m
+		propagation_delay 12m
+		dns_ttl 5m
 		propagation_timeout 20m
 	}
 	# Admin API только внутри контейнера: его читает HEALTHCHECK образа. Наружу не открываем

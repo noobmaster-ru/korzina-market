@@ -46,7 +46,8 @@
 - [x] Prod host подготовлен: Docker29.8.2/Compose5.6.0/SOPS3.13.3/age1.2.1, deploy в docker, swap/UFW/SSH hardening, CI-ключ сохранён. Созданы отдельный prod age и базовый prod SOPS, проверены round-trip/Compose/registry login. 21 infra тест успешен. Через SSH forwarding prod подтверждены PG18.6/TLS/CREATE и Valkey9.1.0 без writes; application-container preflight и выкатка не запускались.
 - [x] Full public/pgboss stage и 27 Redis-ключей с абсолютными TTL перенесены; row counts/содержимое 45 таблиц/sequences совпали. CI и первый Deploy dev успешны, новый stage-бот и app-сервисы healthy на managed-БД. Старые БД/тома сохранены.
 - [ ] Новый Mini App HTTPS/живая проверка каталога/доступов/WB и приёмка владельцем: landing/admin HTTPS 200, app сертификат ожидает после DNS propagation fix.
-- [ ] Публикация dev/workflow, проверка deploy из Actions; prod S3/мониторинг/каталог и копия age в менеджере паролей. Prod автоматически после merge main и успешного CI; host/SSH/базовый SOPS подготовлены.
+- [x] Dev/workflow опубликованы, первый stage Deploy из Actions успешен, CI SSH/registry settings работают.
+- [ ] Prod первый выпуск, S3/мониторинг/каталог и копия age в менеджере паролей. Prod автоматически после merge main и успешного CI; host/SSH/базовый SOPS подготовлены.
 - [ ] Новые изолированные сети Корзины stage/prod и проверенные private IP/TLS: оба VPS сейчас в Notification Bot Net, все managed-БД в Intelligent Amalthea; по иконкам похоже BGP/OVN, перенос managed-БД уточняется у Timeweb — владелец написал в поддержку. GitHub variables/KNOWN_HOSTS и наличие новых secrets проверены. Бакеты приватные по сообщению заказчика, ACL повторно не проверены.
 - [ ] Provider backups/PITR/восстановление отложены заказчиком 03.10.2026. Managed-мониторинг открыт; ЮKassa и замена Telegram-прокси отложены заказчиком.
 
