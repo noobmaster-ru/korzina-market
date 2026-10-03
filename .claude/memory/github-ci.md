@@ -1,7 +1,10 @@
-> Обновление 03.10.2026: новый поток `dev` → stage автоматически, `main` → prod только
-> GitHub UI. STAGE_DEPLOY_*/PROD_DEPLOY_* заменяют общие DEPLOY_*; [текущая заметка](infra-managed-cicd.md)
-> и [ранбук](../../../infra/deploy/MANAGED.md). Пока только подготовлено локально, старый опубликованный
-> workflow ещё действует. Исторические Free/settings/ветки ниже сверять с GitHub API.
+> Обновление 03.10.2026: `dev` → stage автоматически при STAGE_DEPLOY_ENABLED=true,
+> `main` → prod автоматически после успешных проверок и четырёх образов; ручной Deploy —
+> повтор/откат. STAGE_DEPLOY_*/PROD_DEPLOY_* и два registry опубликованы в dev.
+> Перенос managed stage и Deploy 37134320534 (`61ed865`) успешны, новый stage HTTPS проверен.
+> Prod приложение ещё не выпущено; main сольёт владелец. [Текущая заметка](infra-managed-cicd.md)
+> и [ранбук](../../../infra/deploy/MANAGED.md). Ниже — исторический срез 28.09.2026,
+> прежняя схема main → stage и общие secrets больше не действуют в dev.
 
 ---
 name: github-ci

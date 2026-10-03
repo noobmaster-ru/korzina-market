@@ -2,48 +2,43 @@
 
 Эта заметка дополняет архив 01.10.2026. Старые статусы сверять с Git, CI, кодом и последними указаниями заказчика.
 
-## Managed-БД и CI/CD dev/main — 03.10.2026
+## Переезд stage и подготовка prod — 03.10.2026
 
-Решение и актуальные ограничения — [infra-managed-cicd.md](infra-managed-cicd.md).
-После установки ключа владельцем проверен вход на prod 195.58.34.191 как deploy через
-~/.ssh/korzina_ci_prod без пароля, права .ssh/authorized_keys и совпадение host key с GitHub
-variable. Все шесть новых SSH/registry secrets присутствуют. По «давай попробуем» выполнена
-подготовка prod: Docker29.8.2/Compose5.6.0/SOPS3.13.3/age1.2.1, swap/UFW/SSH hardening,
-deploy в docker, отдельный age и базовый prod SOPS (11 keys), расшифровка/Compose/registry login
-проверены. CI-ключ сохранён исправленным bootstrap; 21 infra тест успешен. Через SSH forwarding
-prod подтверждены PG18.6/TLS/CREATE и Valkey9.1.0; данные пусты и не изменялись. App/DB
-контейнеров нет. S3/мониторинг/ЮKassa prod ещё не настроены, копия age в менеджере паролей
-не подтверждена. Выкатка prod не запускалась. Владелец написал в поддержку о сетях, ответ ожидается.
-Подготовлены серверные конфиги без БД-контейнеров, dev → stage автоматически, main → prod
-только GitHub UI, stage SOPS с новыми секретами/ботом, CA/TLS/preflight. **Не опубликовано,
-не выкачено, данные не перенесены.** Ветка dev ещё не опубликована. Prod PG/Redis и stage Redis
-подключаются; stage PG после повторного применения прав поддержкой также подключается
-локально/с VPS (TLS, CREATE на БД/public; таблиц 0). Пароли с ## заключены в кавычки в локальном
-.env; отдельные POSTGRESQL_*/REDIS_* поддерживаются. Новый бот подтверждён администратором канала.
-ЮKassa и переход на другой Telegram-прокси остаются отложенными. Полный ранбук —
-[MANAGED.md](../../../infra/deploy/MANAGED.md).
-Дополнение: заказчик перевёл все бакеты в приватные (повторной API-проверки ACL не было),
-отложил постоянные бэкапы и оставил два registry. Нужны новые изолированные stage/prod сети,
-их создание/перенос ещё не выполнялись. В коде CI переключение двух registry и
-STAGE_DEPLOY_ENABLED=false для первого bootstrap подготовлены. Credentials двух registry
-даны в локальном .env с REGISTRY_TOKEN; авторизация HTTP 200 в обоих подтверждена без push,
-stage SOPS обновлён и проверен. Пошаговая инструкция владельцу — в MANAGED.md.
-Новые скриншоты уточнили текущую сеть: оба VPS в Notification Bot Net, все четыре managed-БД
-в Intelligent Amalthea. По иконкам Timeweb похоже BGP/OVN соответственно; тип/переход managed
-OVN → BGP сначала уточнить у поддержки. GitHub variables (включая KNOWN_HOSTS) проверены,
-новых шести SSH/registry secrets пока нет. Сети/переносы остаются неподтверждёнными.
+Подробные результаты/ловушки — [infra-managed-cicd.md](infra-managed-cicd.md), ранбук —
+[MANAGED.md](../../../infra/deploy/MANAGED.md). Этот блок заменяет первоначальный срез подготовки.
 
-## Переезд на korzina-market.ru и новый тестовый бот — 03.10.2026
-
-- Заказчик купил `korzina-market.ru`, настроил DNS и сообщил IP prod-сервера **195.58.34.191**. Staging остаётся на **5.42.107.126**. Проверка A-записей: `korzina-market.ru`, `app.korzina-market.ru`, `admin.korzina-market.ru` → 195.58.34.191; `staging.korzina-market.ru`, `app.staging.korzina-market.ru`, `admin.staging.korzina-market.ru` → 5.42.107.126. При первом запросе у всех шести TTL 300; старого 62.113.37.177 в ответе корня нет. NS — четыре сервера Timeweb. Факт готовности prod-приложения не подтверждён: новый `/api/health` не проходит TLS, вход на prod и развёртывание здесь не выполнялись.
-- `tg-relay.korzina-market.ru` → **201.51.26.53**, TTL 300, подтверждено отдельно через Google DNS и Cloudflare DoH. Локальный DNS продолжал отдавать NXDOMAIN из кэша; это не отсутствие записи у провайдера. Запросы UDP к указанным NS тоже шли через рекурсивный ответ без AA, поэтому их нельзя считать независимой авторитетной проверкой. С явным `--resolve` на 201.51.26.53 HTTPS `/healthz` нового имени возвращает TLS alert: DNS подготовлен, новый HTTPS-хост не подтверждён.
-- В локальном игнорируемом `.env` заказчик заменил `TIMEWEB_DNS_TOKEN` на **KORZINA_TIMEWEB_DNS_TOKEN**, обновил значение; добавил **STAGE_APP_DOMAIN=staging.korzina-market.ru** и **PROD_APP_DOMAIN=korzina-market.ru**; заменил `BOT_TOKEN` на **BOT_TOKEN_STAGE** с новым токеном. Все четыре новых значения присутствуют и непустые; старых ключей BOT_TOKEN/TIMEWEB_DNS_TOKEN в локальном файле нет. Секреты не выводились, не копировались в память/трековые файлы. Новый DNS-токен успешно читает зону (`GET /api/v1/domains/korzina-market.ru/dns-records` — HTTP 200); запись TXT/выпуск сертификата ещё не проверены.
-- Новый тестовый бот — **[@korzina_market_test_bot](https://t.me/korzina_market_test_bot)**: прямой read-only `getMe` через BOT_TOKEN_STAGE — ok=true, username совпадает. Заказчик сообщил, что настроил Main Mini App на **https://app.staging.korzina-market.ru/**; URL в BotFather вручную не проверялся. Этот адрес, новый лендинг и админка сейчас возвращают TLS alert, старый `app.staging.seller-watcher.ru/api/health` — HTTP 200.
-- Новый бот пока не получает текущий закрытый staging-канал: `getChat(-1003772043383)` его токеном — HTTP 400 `Bad Request: chat not found`; проверка участника старым staging-ботом также 400. Нельзя считать права нового бота подтверждёнными. Перед переносом добавить его администратором канала с `can_invite_users`, `can_restrict_members` и `can_change_info`; повторно проверить доступ/права. Старую конфигурацию канала и действующих пользователей не менять автоматически.
-- Новые имена локальных переменных **пока не подключены**: runtime всё ещё ожидает BOT_TOKEN, TIMEWEB_DNS_TOKEN и APP_DOMAIN, tracked staging/prod.env содержат seller-watcher. При реализации переноса маппить BOT_TOKEN_STAGE → staging BOT_TOKEN, KORZINA_TIMEWEB_DNS_TOKEN → runtime TIMEWEB_DNS_TOKEN, STAGE_APP_DOMAIN/PROD_APP_DOMAIN → APP_DOMAIN соответствующего окружения. Не требовать от заказчика возврата старых имён в `.env`; не переносить stage-токен в prod. Нужны обновление SOPS/конфигов, HTTPS новых хостов и совместное переключение api/bot/worker, сохраняя старые адреса на переходный период. В этом заходе код, SOPS, DNS и серверные настройки не менялись, деплой/коммит/пуш не выполнялись; записаны результаты проверки.
-- **ЮKassa перенастроить позже — прямое указание заказчика.** Не менять сейчас URL HTTP-уведомлений, магазин/ключи и не создавать контрольные оплаты. Когда работа возобновится, учесть новый staging URL `/api/webhooks/yookassa`, существующие платежи/старые ссылки и ранее отложенные живые проверки этапа 5.
-- **Перейти на другой Telegram-прокси — отдельная предстоящая задача.** Заказчик сообщил о добавлении ретранслятора, но потребовал сохранить необходимость смены прокси в памяти. Новый endpoint/сервер/доступ пока не заданы. Текущие конфиги используют `https://tg-relay.seller-watcher.ru`; до проверки замены не переключать TG_API_ROOTS/ALERT_TG_API_URL на неподтверждённый хост. При смене учесть allowlist IP stage/prod, секрет, HTTPS, отключённые логи и проверку Bot API с обоих серверов.
-- Git: ветка korzina-ui-fixes, последний опубликованный релиз main `82dfde1`, CI/deploy успешны. IP prod теперь известен; старые заметки «прод-сервер ожидается» описывают прошлое. Развёртывание нового prod, перенос managed-БД/Redis и переход доменов ещё не подтверждены.
+- Stage уже работает на managed PG18.6/Valkey9.1.0 и **@korzina_market_test_bot**.
+  Весь public/pgboss и 27 Redis-ключей с абсолютными TTL перенесены с остановкой писателей;
+  45 таблиц/строки/содержимое/sequences сверены. 7973 товара,132 поставщика,5 пользователей,
+  история оплат/согласий сохранены. Зашифрованные копии в migration-20261003 на stage;
+  прежние PG/Valkey контейнеры/тома сохранены, приложение их уже не использует.
+- Dev опубликован, latest проверенный релиз **61ed865**. CI37133648482 и Deploy37134320534
+  успешны,7app-сервисов healthy. STAGE_DEPLOY_ENABLED=true установлен в GitHub.
+  Dev → stage автоматически; main → prod автоматически после успешного CI/образов — последнее
+  решение владельца. Ручной Deploy остаётся для повтора/отката. Main82dfde1 сольёт владелец сам.
+- Новый **https://app.staging.korzina-market.ru/** и landing/admin имеют trusted HTTPS200.
+  Caddy delay12m/TXT TTL5m устранили подтверждённые secondary ACME NXDOMAIN/staleTXT.
+  Живой bootstrap новым HMAC200/старым401, поиск/товар/AVIF/WebP200, inactive→suppliers402;
+  артикул ready30кандидатов, корзина ready30позиций. Диагностические sessions удалены.
+  Menu button ведёт на новый app-домен. Приёмка владельцем внутри Telegram ещё открыта.
+- Prod **195.58.34.191** подготовлен: Docker/Compose/SOPS/age,swap/UFW/SSH,отдельный CI-ключ;
+  базовый prod SOPS round-trip/Compose/registry проверены. Managed PG/Valkey доступны, остаются
+  пустыми до первого выпуска. Actual prod token username **@korzina_market_bot** (не maket);
+  admin/invite/restrict права канала подтверждены. Relay после allowlist правки владельца
+  отвечает getMe200 с prod. Сам prod app/Actions-deploy ещё не запускался.
+- Первый prod делает migrations/seed базового тарифа/settings/FAQ/categories; stage пользователи,
+  оплаты и каталог автоматически не копируются. Prod S3/мониторинг/каталог и резервная копия
+  age владельцем ещё открыты. Новые photo-бакеты не подключались; stage фото на прежнем S3.
+- Шесть GitHub SSH/registry secrets и variables проверены; stage фактический Actions SSH/pull
+  успешен. Два registry сохранены. Пароли с## в кавычках, отдельные POSTGRESQL_*/REDIS_* поля
+  нормализуются/URI-кодируются; stage PG42501 устранена поддержкой.22infra/6API guard-тестов прошли.
+- Оба VPS в Notification Bot Net, четыре managedDB в Intelligent Amalthea; новые отдельные
+  сети/privateIP ждут ответа поддержки. Бакеты приватные по сообщению владельца, ACL не перепроверены.
+  Provider backups/PITR/расписание дампов/restore test отложены. Одноразовая копия переноса их не заменяет.
+- **ЮKassa и смена Telegram-прокси отложены владельцем.** Рабочий endpoint пока
+  tg-relay.seller-watcher.ru(201.51.26.53), stage/prod IP allowlist. Новое relay-имя имеет DNS,
+  HTTPS/runtime не подтверждены; не переключать автоматически. Чек прихода/письмо и другие
+  сценарии этапа5 открыты. Этап8 качества WB не начат, этап9 пилота отложен.
 
 ## Правки перед этапом 8, 03.10.2026: «Корзина», меню и очистка WB
 
