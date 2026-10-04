@@ -80,7 +80,7 @@ describe('маршрут с requiresAccess', () => {
         price_rub: 49900,
         price_xtr: 299,
         period_days: 30,
-        trial_days: 30,
+        trial_days: 0,
       },
       methods: ['yookassa'],
       email_form_required: true,

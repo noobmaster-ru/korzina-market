@@ -56,6 +56,9 @@ export function formatCharge(charge: {
 export function subscriptionView(
   billing: BillingStatusDto,
   onCancel: () => void,
+  onEnable: () => void,
+  onSubscribe: () => void,
+  disabled = false,
 ): SettingsSubscription {
   const T = SETTINGS_TEXTS;
   const { plan } = billing;
@@ -72,6 +75,7 @@ export function subscriptionView(
         { icon: 'renew', label: T.rows.nextCharge, value: T.values.notScheduled },
       ],
       plaque: T.plaque,
+      action: { label: T.subscribe, onClick: onSubscribe, disabled },
     };
   }
   const until = formatDate(billing.access_until);
@@ -108,6 +112,11 @@ export function subscriptionView(
         { icon: 'renew', label: T.rows.nextCharge, value: T.values.notScheduled },
       ],
       plaque: T.plaqueCanceled(until),
+      action: {
+        label: billing.can_enable_autorenew ? T.enable : T.subscribe,
+        onClick: billing.can_enable_autorenew ? onEnable : onSubscribe,
+        disabled,
+      },
     };
   }
   // Оплачено или идут повторы списания: цена — зафиксированная у подписки (сумма следующего
@@ -132,7 +141,7 @@ export function subscriptionView(
       { icon: 'renew', label: T.rows.autoRenew, value: T.values.on },
       { icon: 'renew', label: T.rows.nextCharge, value: nextCharge },
     ],
-    action: { label: T.cancel, onClick: onCancel },
+    action: { label: T.cancel, onClick: onCancel, disabled },
   };
 }
 

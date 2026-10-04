@@ -98,7 +98,7 @@ const MAIN_KEYBOARD = 'Клавиатура: «Открыть приложени
 export const BOT_TEXTS = {
   b1: {
     group: 'messages',
-    title: `B1 — первый /start, начался бесплатный месяц (заглушка до текста заказчика). ${MAIN_KEYBOARD}`,
+    title: `B1 — приветствие (исторический шаблон, доступ только после оплаты) (заглушка до текста заказчика). ${MAIN_KEYBOARD}`,
     format: 'html',
     maxLength: 1024,
     placeholders: ['TRIAL_END', 'OFFER_URL', 'PRIVACY_URL', 'SUPPORT'],
@@ -106,7 +106,7 @@ export const BOT_TEXTS = {
     default: [
       '<b>Добро пожаловать в Корзину!</b>',
       '',
-      '🎁 Первый месяц — бесплатно: полный доступ к каталогу поставщиков открыт до <b>{TRIAL_END}</b>.',
+      'Для полного доступа к каталогу поставщиков оформите платную подписку в приложении.',
       '',
       'Находите товары в приложении и пишите поставщикам напрямую в Telegram.',
       '',
@@ -183,7 +183,7 @@ export const BOT_TEXTS = {
   },
   b3: {
     group: 'messages',
-    title: `B3 — FAQ через ≈11 минут после начала бесплатного месяца, один раз (9292–9293). ${MAIN_KEYBOARD}`,
+    title: `B3 — FAQ после /start, один раз (9292–9293). ${MAIN_KEYBOARD}`,
     format: 'html',
     maxLength: 1024,
     placeholders: [],
@@ -461,7 +461,7 @@ export const BOT_TEXTS = {
     multiline: true,
     maxLength: 120,
     placeholders: [],
-    default: 'Корзина — каталог поставщиков в Telegram. Первый месяц бесплатно.',
+    default: 'Корзина — каталог поставщиков в Telegram.',
   },
   'profile.menu_button': {
     group: 'profile',

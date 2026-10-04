@@ -615,19 +615,20 @@ describe('админка: схемы', () => {
     });
   });
 
-  it('тариф: правятся только цена картой и триал; цена Stars, период, название и подпись — только чтение', () => {
+  it('тариф: правится цена картой, триал только 0; цена Stars, период, название и подпись — только чтение', () => {
     expect(
       adminPlanUpdateSchema.parse({
         price_rub: 49_900,
         price_xtr: 299,
-        trial_days: 30,
+        trial_days: 0,
         period_days: 7,
         title: 'Другое',
         period_label: '/нед',
       }),
-    ).toEqual({ price_rub: 49_900, trial_days: 30 });
+    ).toEqual({ price_rub: 49_900, trial_days: 0 });
     expect(adminPlanUpdateSchema.parse({ price_xtr: 0 })).toEqual({});
     expect(adminPlanUpdateSchema.safeParse({ trial_days: -1 }).success).toBe(false);
+    expect(adminPlanUpdateSchema.safeParse({ trial_days: 30 }).success).toBe(false);
   });
 
   it('загрузки: операции Uppy, ключи только под uploads/', () => {

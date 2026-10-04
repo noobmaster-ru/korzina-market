@@ -1,6 +1,6 @@
 import { type Kysely, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMigrator, migrateToLatest } from '../src/migrate.ts';
+import { createMigrator } from '../src/migrate.ts';
 import { up } from '../src/migrations/20261003120000_brand_korzina.ts';
 import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
@@ -20,7 +20,9 @@ describe('переименование существующей БД в Корз
       testDb.db,
     );
     history = await testDb.db.selectFrom('legal_documents').selectAll().orderBy('id').execute();
-    await migrateToLatest(testDb.db);
+    expect(
+      (await createMigrator(testDb.db).migrateTo('20261003120000_brand_korzina')).error,
+    ).toBeUndefined();
   });
   afterAll(async () => {
     await testDb?.destroy();

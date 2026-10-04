@@ -134,10 +134,6 @@ export function landingHtml(data: LandingData): string {
       ? ''
       : `<a class="button" href="https://t.me/${escapeHtml(data.botUsername)}">Открыть в Telegram</a>`;
   const price = rubles(data.priceRub);
-  const trial =
-    data.trialDays > 0
-      ? `<p>Первые ${data.trialDays}${NBSP}дней — бесплатно, карта не нужна: доступ открывается при первом запуске бота.</p>\n`
-      : '';
   const support =
     data.supportUsername === null
       ? ''
@@ -151,7 +147,7 @@ export function landingHtml(data: LandingData): string {
 <section class="card">
 <h2>${escapeHtml(data.planTitle)}</h2>
 <p class="price">${price} <small>${escapeHtml(data.periodLabel)}</small></p>
-${trial}<p>Затем — ${price} за ${data.periodDays}${NBSP}дней при оплате картой через ЮKassa.</p>
+<p>Полный доступ к каталогу открывается после оплаты подписки.</p><p>${price} за ${data.periodDays}${NBSP}дней при оплате картой через ЮKassa.</p>
 <p>Подписка продлевается автоматически. Отключить автопродление можно в любой момент в «Настройках» мини-приложения — доступ сохранится до конца оплаченного периода. Подробно — в <a href="/offer">публичной оферте</a> и <a href="/offer#autopay">условиях автоплатежей</a>.</p>
 </section>
 <section>

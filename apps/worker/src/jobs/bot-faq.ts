@@ -4,7 +4,7 @@ import { type BotFaqOutcome, runBotFaq } from '../bot/faq.ts';
 import type { JobDeps } from '../jobs.ts';
 
 /**
- * `bot.faq` (PLAN §7.2 B3, §10; этап 4.6): через `app_settings.faq_delay_s` после старта триала
+ * `bot.faq` (PLAN §7.2 B3, §10; этап 4.6): через `app_settings.faq_delay_s` после /start
  * ставит B3 в outbox, один раз на пользователя. Логика — src/bot/faq.ts.
  */
 

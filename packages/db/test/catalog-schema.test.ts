@@ -698,7 +698,7 @@ describe('строки по умолчанию: тариф и настройки
       period_label: '/мес',
       price_rub: 49900,
       price_xtr: 299,
-      trial_days: 30,
+      trial_days: 0,
       period_days: 30,
       is_active: true,
     });

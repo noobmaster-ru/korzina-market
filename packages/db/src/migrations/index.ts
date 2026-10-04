@@ -21,6 +21,7 @@ import * as m20260930100000 from './20260930100000_catalog_import_refs.ts';
 import * as m20261001100000 from './20261001100000_supplier_top.ts';
 import * as m20261001110000 from './20261001110000_card_only.ts';
 import * as m20261003120000 from './20261003120000_brand_korzina.ts';
+import * as m20261004120000 from './20261004120000_paid_access_and_autorenew.ts';
 
 /**
  * Явный реестр миграций. Прод-бандл Vite не видит папку на диске, поэтому и kysely-ctl,
@@ -55,4 +56,5 @@ export const migrations: Readonly<Record<string, Migration>> = {
   '20261001100000_supplier_top': m20261001100000,
   '20261001110000_card_only': m20261001110000,
   '20261003120000_brand_korzina': m20261003120000,
+  '20261004120000_paid_access_and_autorenew': m20261004120000,
 };

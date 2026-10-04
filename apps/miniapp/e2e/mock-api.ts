@@ -305,7 +305,7 @@ export function bootstrap(
         price_rub: 49_900,
         price_xtr: 299,
         period_days: 30,
-        trial_days: 30,
+        trial_days: 0,
       },
       methods: ['yookassa', 'stars'],
       email_form_required: emailFormRequired,
@@ -323,9 +323,18 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
   let paidAccess = access;
   // «Настройки» (этап 5.6): статус подписки по доступу; «Отменить подписку» выключает продление.
   let autoRenew = true;
+  const billingUntil = new Date(Date.now() + 29 * 86_400_000 + 3_600_000).toISOString();
   const billingStatus = (): BillingStatusDto => {
     const { plan } = bootstrap(options).payments;
-    const none = { next_charge_at: null, next_charge_amount: null, provider: null, card: null };
+    const none = {
+      subscription_id: null,
+      can_enable_autorenew: false,
+      renewal_terms: null,
+      next_charge_at: null,
+      next_charge_amount: null,
+      provider: null,
+      card: null,
+    };
     if (access === 'inactive') {
       return {
         plan,
@@ -336,7 +345,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
         ...none,
       };
     }
-    const until = new Date(Date.now() + 29 * 86_400_000 + 3_600_000).toISOString();
+    const until = billingUntil;
     if (access === 'trial') {
       return {
         plan,
@@ -355,6 +364,17 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       auto_renew: autoRenew,
       next_charge_at: autoRenew ? until : null,
       next_charge_amount: autoRenew ? { amount: plan.price_rub, currency: 'RUB' } : null,
+      subscription_id: '0190aaaa-0000-7000-8000-000000000001',
+      can_enable_autorenew: !autoRenew,
+      renewal_terms: autoRenew
+        ? null
+        : {
+            amount: plan.price_rub,
+            period_days: 30,
+            next_charge_at: until,
+            document_id: '0190aaaa-0000-7000-8000-000000000002',
+            revocation_id: null,
+          },
       provider: 'yookassa',
       card: { last4: '4477', type: 'MasterCard' },
     };
@@ -410,7 +430,7 @@ export async function mockApi(page: Page, options: MockOptions = {}): Promise<st
       case '/api/v1/billing':
         return json(billingStatus());
       case '/api/v1/billing/autorenew':
-        autoRenew = false;
+        autoRenew = (request.postDataJSON() as { enabled: boolean }).enabled;
         return json(billingStatus());
       // Оплата (§6.2 «Шторка оплаты», этап 5.5).
       case '/api/v1/billing/checkout-data':

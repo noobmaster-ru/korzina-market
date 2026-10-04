@@ -4,21 +4,11 @@
 // счёт-подписка Telegram (`invoice.openUrl`).
 import { z } from 'zod';
 import { accessStateSchema, isoDateTimeSchema } from './common.ts';
-import { sessionErrorResponses } from './errors.ts';
+import { errorResponseSchema, sessionErrorResponses } from './errors.ts';
 import { paywallSchema, planSchema } from './paywall.ts';
 import { defineRoute } from './route.ts';
 
-/**
- * Подписи у галочек формы (§8.3 п. 1): sha256 подписи пишется в `consents.text_sha256` — видно,
- * с каким текстом человек согласился. Галочки без предзаполнения: акцепт оферты и согласие на
- * автоплатёж — одно явное действие, согласие на обработку ПД — отдельное (ст. 9 152-ФЗ).
- * Ссылки на документы шторка ставит рядом. Наши заглушки до текстов заказчика [уточнить у юриста].
- */
-export const CHECKOUT_CONSENT_TEXTS = {
-  offer_autopay:
-    'Принимаю условия публичной оферты и соглашаюсь на ежемесячное автоматическое списание оплаты подписки по условиям автоплатежей',
-  pd_processing: 'Даю согласие на обработку персональных данных',
-} as const;
+export { AUTORENEW_CONSENT_TEXT, CHECKOUT_CONSENT_TEXTS } from './consent-texts.ts';
 
 /** Длина адреса по RFC 5321. */
 const EMAIL_MAX_LENGTH = 254;
@@ -116,6 +106,16 @@ export const starsInvoiceRoute = defineRoute({
  * функция, что статус в боте (B2) — `billingStatus` (@tema/domain): те же даты, `days_left` через
  * floor. Даты — по концу оплаченного периода, без запаса на продление.
  */
+export const autorenewTermsSchema = z.object({
+  amount: z.int().positive(),
+  period_days: z.int().positive(),
+  next_charge_at: isoDateTimeSchema,
+  document_id: z.uuid(),
+  /** Снимок последнего отказа: старое подтверждение не отменяет более новый отказ. */
+  revocation_id: z.uuid().nullable(),
+});
+export type AutorenewTerms = z.infer<typeof autorenewTermsSchema>;
+
 export const billingStatusSchema = z.object({
   /** Действующий тариф: «Подписка Корзина», «/мес», цены. */
   plan: planSchema,
@@ -133,7 +133,13 @@ export const billingStatusSchema = z.object({
     .object({ amount: z.int().positive(), currency: z.enum(['RUB', 'XTR']) })
     .nullable(),
   provider: z.enum(['yookassa', 'stars']).nullable(),
-  /** Маска карты ЮKassa — отдаём, но на экранах её нет (§6.2). */
+  /** Подписка, которой управляет экран: включение относится только к ней. */
+  subscription_id: z.uuid().nullable(),
+  /** Оплаченный период ещё действует и сохранённая карта подходит для возобновления. */
+  can_enable_autorenew: z.boolean(),
+  /** Зафиксированные условия подписки, а не текущая цена тарифа. */
+  renewal_terms: autorenewTermsSchema.nullable(),
+  /** Маска карты ЮKassa — в подтверждении возобновления (§19 п. 65). */
   card: z.object({ last4: z.string().nullable(), type: z.string().nullable() }).nullable(),
 });
 export type BillingStatusDto = z.infer<typeof billingStatusSchema>;
@@ -149,7 +155,8 @@ export const billingRoute = defineRoute({
 
 /**
  * `POST /v1/billing/autorenew` — «Отменить подписку» [9305]: отказ от автосписаний по 376-ФЗ
- * [закон]. Только `enabled: false`: повторное включение — новой оплатой (§8.3). ЮKassa —
+ * [закон]. Включение — только с новым явным согласием и действующей оплаченной подпиской
+ * (PLAN §19 п. 65), без создания платежа. ЮKassa при выключении —
  * автопродление выключено, способ оплаты `revoked_by_user`, запись в `consent_revocations`;
  * Stars — автопродление выключено у нас и отменено у Telegram (`editUserStarSubscription`,
  * задача `stars.cancel`, этап 5.4). Доступ до конца оплаченного периода не меняется.
@@ -160,7 +167,15 @@ export const autorenewRoute = defineRoute({
   auth: 'session',
   requiresAccess: false,
   schema: {
-    body: z.object({ enabled: z.literal(false) }),
-    response: { 200: billingStatusSchema, ...sessionErrorResponses },
+    body: z.discriminatedUnion('enabled', [
+      z.object({ enabled: z.literal(false) }),
+      z.object({
+        enabled: z.literal(true),
+        subscription_id: z.uuid(),
+        accept_autopay: z.literal(true),
+        expected_terms: autorenewTermsSchema,
+      }),
+    ]),
+    response: { 200: billingStatusSchema, 409: errorResponseSchema, ...sessionErrorResponses },
   },
 });

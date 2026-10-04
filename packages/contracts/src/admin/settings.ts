@@ -85,7 +85,7 @@ export type AdminPlan = z.infer<typeof adminPlanSchema>;
 export const adminPlanUpdateSchema = z
   .object({
     price_rub: kopecksSchema.min(1),
-    trial_days: z.int().min(0).max(365),
+    trial_days: z.literal(0),
     is_active: z.boolean(),
   })
   .partial();
