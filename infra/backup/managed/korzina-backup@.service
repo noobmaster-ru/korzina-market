@@ -1,0 +1,18 @@
+[Unit]
+Description=Корзина: зашифрованный дамп managed PostgreSQL (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=SOPS_AGE_KEY_FILE=/etc/tema/age.key
+ExecStart=/usr/bin/flock -n /run/lock/korzina-backup-%i.lock /usr/bin/python3 /usr/local/lib/korzina-backup/backup.py --config /etc/korzina-backup/%i.sops.json
+UMask=0077
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/node_exporter/textfile /run/lock

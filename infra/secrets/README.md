@@ -8,6 +8,13 @@
 
 Секреты хранятся в git только в зашифрованном виде: sops + age (PLAN §13.3, CLAUDE.md, правило 5).
 
+С 04.10.2026 active app SOPS не содержит старых WAL-G credentials. Managed-дампы используют
+отдельные `staging.backup.json`/`prod.backup.json`, зашифрованные ключами соответствующего
+VPS; их age recipients для содержимого дампов — отдельные off-host ключи владельца.
+`legacy-staging-backup.json` хранит ключ/metadata исторического WAL-G под off-host ключом
+stage, вне S3 и старого аккаунта. Ранбук и пути: [managed backup](../backup/managed/README.md).
+Таблицы WAL-G ниже относятся к архивной контейнерной схеме.
+
 | Файл | Окружение | Кто может расшифровать |
 |---|---|---|
 | `staging.env` | staging (текущая машина 8 ГБ) | ключ age staging: `/etc/tema/age.key` на её VPS + менеджер паролей |

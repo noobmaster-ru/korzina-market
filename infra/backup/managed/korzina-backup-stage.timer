@@ -1,0 +1,11 @@
+[Unit]
+Description=Корзина: ежедневный дамп stage в новый S3
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Europe/Moscow
+RandomizedDelaySec=10min
+Persistent=true
+Unit=korzina-backup@stage.service
+
+[Install]
+WantedBy=timers.target

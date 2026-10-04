@@ -1,0 +1,18 @@
+{
+  "environment": "stage",
+  "bucket": "stage-korzina-pg-dumps",
+  "endpoint": "https://s3.twcstorage.ru",
+  "region": "ru-1",
+  "access_key": "REPLACE_WITH_NEW_ACCOUNT_KEY",
+  "secret_key": "REPLACE_WITH_NEW_ACCOUNT_SECRET",
+  "recipients": ["REPLACE_WITH_AGE_PUBLIC_KEY"],
+  "postgres": {
+    "host": "REPLACE_WITH_TIMEWEB_DNS_HOSTNAME",
+    "port": "5432",
+    "user": "REPLACE_WITH_DATABASE_USER",
+    "password": "REPLACE_WITH_DATABASE_PASSWORD",
+    "database": "REPLACE_WITH_DATABASE_NAME",
+    "sslmode": "verify-full",
+    "sslrootcert": "/etc/korzina-backup/postgres-ca.crt"
+  }
+}
