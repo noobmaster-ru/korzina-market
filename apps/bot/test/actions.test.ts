@@ -90,35 +90,34 @@ afterAll(async () => {
 });
 
 describe('start', () => {
-  it('первый /start: триал и B1 с учётом, без B2; повторный — B2 (§7.2, §18 п. 9)', async () => {
+  it('первый и повторный /start: без триала, B4; нет бесплатного приглашения', async () => {
     nextId += 1;
     now = NOW;
     await actions.start(profile(nextId));
     const userId = await userIdOf(nextId);
+    now = new Date(NOW.getTime() + 60_000);
+    await actions.start(profile(nextId));
     expect(
       await testDb.db
         .selectFrom('users')
-        .select(['trial_started_at', 'access_state'])
+        .select(['trial_started_at', 'trial_ends_at', 'access_state'])
         .where('id', '=', userId)
         .executeTakeFirstOrThrow(),
-    ).toEqual({ trial_started_at: NOW, access_state: 'trial' });
+    ).toEqual({
+      trial_started_at: null,
+      trial_ends_at: null,
+      access_state: 'inactive',
+    });
     expect(await outboxOf(userId)).toEqual([
-      { kind: 'b1', priority: 'reply', notification: { kind: 'b1', ref: 'trial' } },
+      { kind: 'b4', priority: 'reply', notification: undefined },
+      { kind: 'b4', priority: 'reply', notification: undefined },
     ]);
-
-    now = new Date(NOW.getTime() + 60_000);
-    await actions.start(profile(nextId));
-    expect(await outboxOf(userId)).toEqual([
-      { kind: 'b1', priority: 'reply', notification: { kind: 'b1', ref: 'trial' } },
-      { kind: 'b2', priority: 'reply', notification: undefined },
-    ]);
-    // Триал не начался заново.
-    const user = await testDb.db
-      .selectFrom('users')
-      .select('trial_started_at')
-      .where('id', '=', userId)
-      .executeTakeFirstOrThrow();
-    expect(user.trial_started_at).toEqual(NOW);
+    expect(
+      (await fake.jobs(JOB_QUEUES.channelInvite)).filter((job) => job.data.user_id === userId),
+    ).toEqual([]);
+    expect((await fake.jobs(JOB_QUEUES.botFaq)).some((job) => job.data.user_id === userId)).toBe(
+      true,
+    );
   });
 
   it('триал кончился — /start отвечает B4 без учёта: учёт у B4 по окончании доступа (§8.1)', async () => {
@@ -135,12 +134,12 @@ describe('start', () => {
     });
   });
 
-  it('триал выключен в админке (trial_days = 0) — первый /start отвечает B4', async () => {
+  it('старый trial_days > 0 не выдаёт бесплатный период', async () => {
     nextId += 1;
     now = NOW;
     await testDb.db
       .updateTable('plans')
-      .set({ trial_days: 0 })
+      .set({ trial_days: 30 })
       .where('is_active', '=', true)
       .execute();
     try {
@@ -148,7 +147,7 @@ describe('start', () => {
     } finally {
       await testDb.db
         .updateTable('plans')
-        .set({ trial_days: 30 })
+        .set({ trial_days: 0 })
         .where('is_active', '=', true)
         .execute();
     }

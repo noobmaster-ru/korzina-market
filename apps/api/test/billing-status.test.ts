@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import {
+  AUTORENEW_CONSENT_TEXT,
+  type AutorenewTerms,
   bearerAuthorization,
   billingStatusSchema,
   bootstrapResponseSchema,
@@ -124,7 +127,7 @@ describe('GET /api/v1/billing', () => {
         price_rub: 49_900,
         price_xtr: 299,
         period_days: 30,
-        trial_days: 30,
+        trial_days: 0,
       },
       status: 'inactive',
       access_until: null,
@@ -134,6 +137,9 @@ describe('GET /api/v1/billing', () => {
       next_charge_amount: null,
       provider: null,
       card: null,
+      subscription_id: null,
+      can_enable_autorenew: false,
+      renewal_terms: null,
     });
   });
 
@@ -261,4 +267,209 @@ describe('POST /api/v1/billing/autorenew — «Отменить подписку
     });
     expect(enable.statusCode).toBe(400);
   });
+});
+
+async function renewalBody(token: string) {
+  const snapshot = await billing(token);
+  expect(snapshot.can_enable_autorenew).toBe(true);
+  expect(snapshot.renewal_terms).not.toBeNull();
+  return {
+    enabled: true,
+    subscription_id: snapshot.subscription_id,
+    accept_autopay: true,
+    expected_terms: snapshot.renewal_terms,
+  };
+}
+function enable(token: string, body: object) {
+  return ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/billing/autorenew',
+    headers: { authorization: bearerAuthorization(token), 'user-agent': 'Telegram iOS' },
+    payload: body,
+  });
+}
+
+describe('возобновление автопродления: новое согласие, без платежа сейчас', () => {
+  it('фиксированная цена; параллельные включения идемпотентны; отказ остаётся в истории, период не меняется', async () => {
+    const { token, userId } = await signIn();
+    const { subscriptionId, methodId, end } = await subscribe(userId, 'yookassa');
+    await ctx.db
+      .updateTable('subscriptions')
+      .set({ price_amount: 59_900 })
+      .where('id', '=', subscriptionId)
+      .execute();
+    await cancel(token);
+    const body = await renewalBody(token);
+    expect(body.expected_terms).toMatchObject({
+      amount: 59_900,
+      period_days: 30,
+      next_charge_at: end.toISOString(),
+    });
+    const results = await Promise.all([enable(token, body), enable(token, body)]);
+    for (const response of results) {
+      expect(response.statusCode, response.body).toBe(200);
+      expect(billingStatusSchema.parse(response.json())).toMatchObject({
+        status: 'paid',
+        auto_renew: true,
+        access_until: end.toISOString(),
+        next_charge_at: end.toISOString(),
+        next_charge_amount: { amount: 59_900, currency: 'RUB' },
+        can_enable_autorenew: false,
+        renewal_terms: null,
+      });
+    }
+    const consents = await ctx.db
+      .selectFrom('consents')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .execute();
+    expect(consents).toHaveLength(1);
+    expect(consents[0]).toMatchObject({
+      type: 'autopay',
+      document_id: body.expected_terms?.document_id,
+      text_sha256: createHash('sha256').update(AUTORENEW_CONSENT_TEXT).digest('hex'),
+      channel: 'miniapp',
+      ua: 'Telegram iOS',
+      launch_data_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      ip: expect.any(String),
+    });
+    expect(
+      await ctx.db
+        .selectFrom('payment_methods')
+        .select(['status', 'revoked_at', 'consent_id'])
+        .where('id', '=', methodId ?? '')
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'active', revoked_at: null, consent_id: consents[0]?.id });
+    expect(
+      await ctx.db
+        .selectFrom('consent_revocations')
+        .select('id')
+        .where('user_id', '=', userId)
+        .execute(),
+    ).toHaveLength(1);
+    expect(
+      await ctx.db.selectFrom('payments').select('id').where('user_id', '=', userId).execute(),
+    ).toEqual([]);
+    expect(queued).toEqual([]);
+    // Новый отказ запрещает списания снова, не изменяя конец оплаченного доступа.
+    expect(billingStatusSchema.parse((await cancel(token)).json())).toMatchObject({
+      auto_renew: false,
+      access_until: end.toISOString(),
+    });
+    expect(
+      await ctx.db
+        .selectFrom('consent_revocations')
+        .select('id')
+        .where('user_id', '=', userId)
+        .execute(),
+    ).toHaveLength(2);
+    expect((await enable(token, body)).statusCode).toBe(409); // Старое подтверждение не снимает новый отказ.
+    expect((await enable(token, await renewalBody(token))).statusCode).toBe(200);
+    expect(
+      await ctx.db.selectFrom('consents').select('id').where('user_id', '=', userId).execute(),
+    ).toHaveLength(2);
+  });
+
+  it('галочка, подписка и показанные условия обязательны; устаревшие сумма/дата/редакция — 409 без согласия', async () => {
+    const { token, userId } = await signIn();
+    await subscribe(userId, 'yookassa');
+    await cancel(token);
+    const body = await renewalBody(token);
+    for (const payload of [
+      { enabled: true },
+      { ...body, accept_autopay: false },
+      { ...body, expected_terms: undefined },
+    ]) {
+      expect((await enable(token, payload)).statusCode).toBe(400);
+    }
+    for (const changed of [
+      { amount: 1 },
+      { next_charge_at: new Date(0).toISOString() },
+      { period_days: 7 },
+      { document_id: '0190aaaa-0000-7000-8000-000000000009' },
+    ]) {
+      expect(
+        (await enable(token, { ...body, expected_terms: { ...body.expected_terms, ...changed } }))
+          .statusCode,
+      ).toBe(409);
+    }
+    expect(
+      await ctx.db.selectFrom('consents').select('id').where('user_id', '=', userId).execute(),
+    ).toEqual([]);
+    expect((await billing(token)).auto_renew).toBe(false);
+  });
+
+  it.each([
+    'expired',
+    'period_ended',
+    'invalid',
+    'foreign',
+    'stars',
+    'no_card',
+    'card_expires',
+    'unpaid',
+  ] as const)(
+    '%s: нельзя вернуть автосписания, новая оплата доступна обычным путём',
+    async (reason) => {
+      const { token, userId } = await signIn();
+      const { subscriptionId, methodId } = await subscribe(
+        userId,
+        reason === 'stars' ? 'stars' : 'yookassa',
+      );
+      await cancel(token);
+      const before = await billing(token);
+      const expectedTerms: AutorenewTerms = before.renewal_terms ?? {
+        amount: 49_900,
+        period_days: 30,
+        next_charge_at: new Date(Date.now() + DAY).toISOString(),
+        document_id: '0190aaaa-0000-7000-8000-000000000009',
+        revocation_id: null,
+      };
+      let actorToken = token;
+      if (reason === 'expired')
+        await ctx.db
+          .updateTable('subscriptions')
+          .set({ status: 'expired', expired_at: new Date() })
+          .where('id', '=', subscriptionId)
+          .execute();
+      if (reason === 'period_ended')
+        await ctx.db
+          .updateTable('subscriptions')
+          .set({ current_period_end: new Date(Date.now() - 1000) })
+          .where('id', '=', subscriptionId)
+          .execute();
+      if (reason === 'invalid')
+        await ctx.db
+          .updateTable('payment_methods')
+          .set({ status: 'invalid', revoked_at: null })
+          .where('id', '=', methodId ?? '')
+          .execute();
+      if (reason === 'no_card')
+        await ctx.db
+          .updateTable('subscriptions')
+          .set({ payment_method_id: null })
+          .where('id', '=', subscriptionId)
+          .execute();
+      if (reason === 'card_expires')
+        await ctx.db
+          .updateTable('payment_methods')
+          .set({ expiry_year: 2020, expiry_month: 1 })
+          .where('id', '=', methodId ?? '')
+          .execute();
+      if (reason === 'unpaid')
+        await ctx.db.deleteFrom('subscriptions').where('id', '=', subscriptionId).execute();
+      if (reason === 'foreign') actorToken = (await signIn()).token;
+      const response = await enable(actorToken, {
+        enabled: true,
+        subscription_id: subscriptionId,
+        accept_autopay: true,
+        expected_terms: expectedTerms,
+      });
+      expect(response.statusCode, response.body).toBe(409);
+      expect((await billing(actorToken)).can_enable_autorenew).toBe(false);
+      expect(
+        await ctx.db.selectFrom('consents').select('id').where('user_id', '=', userId).execute(),
+      ).toEqual([]);
+    },
+  );
 });

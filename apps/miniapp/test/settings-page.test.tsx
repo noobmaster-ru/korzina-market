@@ -1,6 +1,7 @@
-import type { BillingStatusDto } from '@tema/contracts';
+import { AUTORENEW_CONSENT_TEXT, type BillingStatusDto } from '@tema/contracts';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { billingQueryKey } from '../src/api/billing.ts';
 import { ApiError, type RequestOptions } from '../src/api/client.ts';
 import { formatDate, formatDays } from '../src/profile/billing-view.ts';
 import { SETTINGS_TEXTS } from '../src/texts.ts';
@@ -20,9 +21,11 @@ const PLAN = {
   price_rub: 49_900,
   price_xtr: 299,
   period_days: 30,
-  trial_days: 30,
+  trial_days: 0,
 };
 /** 26.10.2026 02:29 UTC = 05:29 МСК — «26 октября 2026». */
+const SUB_ID = '0190aaaa-0000-7000-8000-000000000001';
+const DOC_ID = '0190aaaa-0000-7000-8000-000000000002';
 const UNTIL = '2026-10-26T02:29:00.000Z';
 
 function status(values: Partial<BillingStatusDto> = {}): BillingStatusDto {
@@ -34,6 +37,9 @@ function status(values: Partial<BillingStatusDto> = {}): BillingStatusDto {
     auto_renew: true,
     next_charge_at: UNTIL,
     next_charge_amount: { amount: 49_900, currency: 'RUB' },
+    subscription_id: SUB_ID,
+    can_enable_autorenew: false,
+    renewal_terms: null,
     provider: 'yookassa',
     card: { last4: '4477', type: 'MasterCard' },
     ...values,
@@ -41,16 +47,38 @@ function status(values: Partial<BillingStatusDto> = {}): BillingStatusDto {
 }
 
 /** Ответы API «Настроек»: статус и отмена автопродления; тела POST — в `posts`. */
-function billingApi(initial: BillingStatusDto, options: { cancel?: () => BillingStatusDto } = {}) {
+function billingApi(
+  initial: BillingStatusDto,
+  options: { cancel?: () => BillingStatusDto; enable?: () => BillingStatusDto } = {},
+) {
   const posts: unknown[] = [];
   let current = initial;
   const handler = (path: string, request: RequestOptions) => {
     if (path === '/api/v1/billing') return current;
     if (path === '/api/v1/billing/autorenew' && request.method === 'POST') {
       posts.push(request.body);
+      if ((request.body as { enabled: boolean }).enabled) {
+        current = options.enable?.() ?? {
+          ...current,
+          auto_renew: true,
+          can_enable_autorenew: false,
+          renewal_terms: null,
+          next_charge_at: UNTIL,
+          next_charge_amount: { amount: 59_900, currency: 'RUB' },
+        };
+        return current;
+      }
       current = options.cancel?.() ?? {
         ...current,
         auto_renew: false,
+        can_enable_autorenew: true,
+        renewal_terms: {
+          amount: 59_900,
+          period_days: 30,
+          next_charge_at: UNTIL,
+          document_id: DOC_ID,
+          revocation_id: null,
+        },
         next_charge_at: null,
         next_charge_amount: null,
       };
@@ -83,6 +111,10 @@ const button = (name: string) =>
     (element) => element.textContent?.trim() === name,
   ) ?? null;
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const renewButton = () =>
+  [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (element) => element.textContent?.trim() === T.enable,
+  );
 
 describe('форматы', () => {
   it('дата — «26 октября 2026» по Москве, без «г.»; дни — по правилам числа', () => {
@@ -121,7 +153,7 @@ describe('состояния (§8.1)', () => {
     expect(pane(app)?.textContent).toContain(T.note);
   });
 
-  it('нет доступа [9327]: заголовок-состояние, абзац, плашка, кнопки оплаты нет', async () => {
+  it('нет доступа [9327]: заголовок-состояние, абзац, плашка и кнопка оплаты', async () => {
     const app = await renderApp('/profile/settings', {
       boot: boot({ access: 'inactive' }),
       api: billingApi(
@@ -298,5 +330,130 @@ describe('«Отменить подписку» (376-ФЗ; шторки 9441, 94
     );
     await vi.waitFor(() => expect(app.router.state.location.searchStr).toBe(''));
     expect(rows(app)[2]).toBe('Автопродление — Включено');
+  });
+});
+
+const renewalTerms = {
+  amount: 59_900,
+  period_days: 30,
+  next_charge_at: UNTIL,
+  document_id: DOC_ID,
+  revocation_id: null,
+};
+const renewable = () =>
+  status({
+    auto_renew: false,
+    next_charge_at: null,
+    next_charge_amount: null,
+    can_enable_autorenew: true,
+    renewal_terms: renewalTerms,
+  });
+
+describe('включение автопродления', () => {
+  it('сумма подписки, новое непредзаполненное согласие, без изменения оплаченного периода; можно отключить снова', async () => {
+    const api = billingApi(renewable());
+    const app = await renderApp('/profile/settings', {
+      boot: boot({ access: 'paid' }),
+      api: api.handler,
+    });
+    await app.click(await enabled(T.enable));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(T.renew.title));
+    expect(plain(dialog()?.textContent)).toContain('599 ₽ каждые 30 дней');
+    expect(dialog()?.textContent).toContain('Сейчас оплата не требуется');
+    expect(dialog()?.querySelector('a')?.getAttribute('href')).toMatch(/\/offer#autopay$/);
+    let checkbox = dialog()?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox?.checked).toBe(false);
+    expect(renewButton()?.disabled).toBe(true);
+    expect(api.posts).toEqual([]);
+    await app.click(checkbox ?? null);
+    await app.click(await enabled(T.renew.keep));
+    await vi.waitFor(() => expect(app.router.state.location.searchStr).toBe(''));
+    expect(api.posts).toEqual([]);
+    // Повторное открытие не наследует уже поставленную галочку.
+    await app.click(await enabled(T.enable));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(AUTORENEW_CONSENT_TEXT));
+    checkbox = dialog()?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox?.checked).toBe(false);
+    await app.click(checkbox ?? null);
+    await app.click(renewButton() ?? null);
+    await vi.waitFor(() =>
+      expect(api.posts).toEqual([
+        {
+          enabled: true,
+          subscription_id: SUB_ID,
+          accept_autopay: true,
+          expected_terms: renewalTerms,
+        },
+      ]),
+    );
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(T.renew.done));
+    expect(rows(app)[0]).toBe('Доступ активен до — 26 октября 2026');
+    expect(rows(app)[2]).toBe('Автопродление — Включено');
+    expect(rows(app)[3]).toBe('Следующее списание — 26 октября 2026, 599 ₽');
+    await app.click(await enabled(T.done.ok));
+    await app.click(await enabled(T.cancel));
+    await app.click(await enabled(T.confirm.confirm));
+    await vi.waitFor(() => expect(api.posts.at(-1)).toEqual({ enabled: false }));
+    await vi.waitFor(() => expect(rows(app)[2]).toBe('Автопродление — Выключено'));
+    expect(rows(app)[0]).toBe('Доступ активен до — 26 октября 2026');
+  });
+
+  it('фоновое обновление не меняет подтверждаемые сумму и редакцию', async () => {
+    const api = billingApi(renewable());
+    const app = await renderApp('/profile/settings', {
+      boot: boot({ access: 'paid' }),
+      api: api.handler,
+    });
+    await app.click(await enabled(T.enable));
+    await vi.waitFor(() => expect(dialog()?.querySelector('input')).not.toBeNull());
+    await app.click(dialog()?.querySelector('input') ?? null);
+    await act(async () => {
+      app.queryClient.setQueryData(billingQueryKey, {
+        ...renewable(),
+        renewal_terms: { ...renewalTerms, amount: 79_900 },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(plain(dialog()?.textContent)).toContain('599 ₽ каждые 30 дней');
+    expect(plain(dialog()?.textContent)).not.toContain('799 ₽');
+    await app.click(renewButton() ?? null);
+    await vi.waitFor(() =>
+      expect(api.posts).toEqual([
+        {
+          enabled: true,
+          subscription_id: SUB_ID,
+          accept_autopay: true,
+          expected_terms: renewalTerms,
+        },
+      ]),
+    );
+  });
+
+  it('ошибка включения — статус не меняется, показано сообщение; нет кнопки включения для неподходящей карты', async () => {
+    const api = billingApi(renewable(), {
+      enable: () => {
+        throw new ApiError(409, 'conflict', 'Изменились условия');
+      },
+    });
+    const app = await renderApp('/profile/settings', {
+      boot: boot({ access: 'paid' }),
+      api: api.handler,
+    });
+    await app.click(await enabled(T.enable));
+    await vi.waitFor(() => expect(dialog()?.querySelector('input')).not.toBeNull());
+    await app.click(dialog()?.querySelector('input') ?? null);
+    await app.click(renewButton() ?? null);
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="status"]')?.textContent).toContain(T.enableFailed),
+    );
+    expect(rows(app)[2]).toBe('Автопродление — Выключено');
+    unmountAll();
+    const fallback = await renderApp('/profile/settings', {
+      boot: boot({ access: 'paid' }),
+      api: billingApi(status({ auto_renew: false, next_charge_at: null })).handler,
+    });
+    await vi.waitFor(() => expect(rows(fallback)).toHaveLength(4));
+    expect(button(T.enable)).toBeNull();
+    expect(button(T.subscribe)).not.toBeNull();
   });
 });

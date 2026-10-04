@@ -230,7 +230,10 @@ export {
   tmaAuthorization,
 } from './auth.ts';
 export {
+  AUTORENEW_CONSENT_TEXT,
+  type AutorenewTerms,
   autorenewRoute,
+  autorenewTermsSchema,
   type BillingStatusDto,
   billingRoute,
   billingStatusSchema,

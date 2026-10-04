@@ -7,7 +7,7 @@ import { LANDING_CSS } from '../src/landing/pages.ts';
 import { createTestContext, type TestContext } from './helpers.ts';
 
 // Лендинг `<APP_DOMAIN>` (PLAN §3 «Лендинг»; этап 5.7): главная с тарифом из `plans` и страницы
-// документов — действующие редакции `legal_documents` (2026-10-03.korzina).
+// документов — действующие редакции `legal_documents` (2026-10-04.paid-access).
 
 let ctx: TestContext;
 let username: string | null = 'tema_test_bot';
@@ -39,7 +39,8 @@ describe('главная', () => {
     const html = response.body;
     expect(html).toContain('<h2>Подписка Корзина</h2>');
     expect(html).toMatch(/499\s₽ <small>\/мес<\/small>/);
-    expect(html).toMatch(/Первые 30\sдней — бесплатно/);
+    expect(html).not.toMatch(/Первые \d+\sдней — бесплатно/);
+    expect(html).toContain('после оплаты подписки');
     expect(html).toMatch(/за 30\sдней при оплате картой через ЮKassa/);
     expect(html).not.toMatch(/⭐|Stars|звёзд/);
     expect(html).toContain('href="https://t.me/noobmaster_rus">@noobmaster_rus</a>');
@@ -90,7 +91,7 @@ describe('документы', () => {
     const html = response.body;
     expect(html).toContain('<article id="offer">\n<h1>Публичная оферта</h1>');
     expect(html).toContain('<article id="autopay">\n<h1>Условия автоплатежей</h1>');
-    expect(html).toContain('(2026-10-03.korzina)');
+    expect(html).toContain('(2026-10-04.paid-access)');
     expect(html).not.toMatch(/⭐|Stars|звёзд/);
     expect(html).toContain('<h2>5. Автоматическое продление</h2>');
     expect(html).toContain('<ul><li>через платёжный сервис ЮKassa');

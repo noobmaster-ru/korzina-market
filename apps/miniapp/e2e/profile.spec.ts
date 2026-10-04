@@ -104,7 +104,7 @@ test('фото профиля (§5.4) — грузится с нашего origi
   expect(loaded).toBe('/img/avatar@3x');
 });
 
-test('«Настройки» [9305, 9440]: «Отменить подписку» — «Уверены, что хотите уйти?» [9441], итог [9443], экран после отмены [9444]', async ({
+test('«Настройки» [9305, 9440]: «Выключить автопродление» — «Уверены, что хотите уйти?» [9441], итог [9443], экран после отмены [9444]', async ({
   page,
 }) => {
   const calls = await mockApi(page, { access: 'paid' });
@@ -117,7 +117,7 @@ test('«Настройки» [9305, 9440]: «Отменить подписку»
   await expect(pane.getByText('Включено', { exact: true })).toBeVisible();
 
   // «ОСТАВИТЬ ДОСТУП» закрывает шторку без запроса.
-  await pane.getByRole('button', { name: 'Отменить подписку' }).click();
+  await pane.getByRole('button', { name: 'Выключить автопродление' }).click();
   await expect(page).toHaveURL(/\/profile\/settings\?sheet=cancel$/);
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('Уверены, что хотите уйти?')).toBeVisible();
@@ -127,7 +127,7 @@ test('«Настройки» [9305, 9440]: «Отменить подписку»
   expect(calls).not.toContain('POST /api/v1/billing/autorenew');
 
   // «Всё равно отменить» — отказ от автосписаний и итог поверх экрана в новом состоянии.
-  await pane.getByRole('button', { name: 'Отменить подписку' }).click();
+  await pane.getByRole('button', { name: 'Выключить автопродление' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Всё равно отменить' }).click();
   await expect(page).toHaveURL(/\/profile\/settings\?sheet=cancelled$/);
   const done = page.getByRole('dialog');
@@ -145,11 +145,44 @@ test('«Настройки» [9305, 9440]: «Отменить подписку»
   await expect(
     pane.getByText(/^Доступ сохранится до .+\. Новых списаний не будет\.$/),
   ).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Отменить подписку' })).toBeHidden();
+  await expect(pane.getByRole('button', { name: 'Выключить автопродление' })).toBeHidden();
   expect(calls).toContain('POST /api/v1/billing/autorenew');
+  const paidUntil = await pane
+    .getByText(/Доступ активен до/)
+    .locator('..')
+    .textContent();
+  await pane.getByRole('button', { name: 'Включить автопродление' }).click();
+  const renew = page.getByRole('dialog');
+  const checkbox = renew.getByRole('checkbox');
+  await expect(checkbox).not.toBeChecked();
+  await expect(renew.getByRole('button', { name: 'Включить автопродление' })).toBeDisabled();
+  await expect(renew.getByText(/Сейчас оплата не требуется/)).toBeVisible();
+  await expect(renew.getByRole('link', { name: 'Условия автоплатежей' })).toHaveAttribute(
+    'href',
+    /\/offer#autopay$/,
+  );
+  await renew.locator('label > span[aria-hidden]').click();
+  await page.screenshot({
+    path: test.info().outputPath('autorenew-confirm.png'),
+    animations: 'disabled',
+  });
+  await expect(checkbox).toBeChecked();
+  await renew.getByRole('button', { name: 'Включить автопродление' }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: 'Автопродление включено' }),
+  ).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Готово' }).click();
+  await expect(pane.getByText('Включено', { exact: true })).toBeVisible();
+  expect(
+    await pane
+      .getByText(/Доступ активен до/)
+      .locator('..')
+      .textContent(),
+  ).toBe(paidUntil);
+  await expect(pane.getByRole('button', { name: 'Выключить автопродление' })).toBeVisible();
 });
 
-test('«Настройки» без доступа [9327]: «Нет активного доступа», кнопок оплаты и отмены нет', async ({
+test('«Настройки» без доступа [9327]: «Нет активного доступа», кнопка оплаты есть, выключать нечего', async ({
   page,
 }) => {
   await mockApi(page, { access: 'inactive' });
@@ -158,6 +191,6 @@ test('«Настройки» без доступа [9327]: «Нет активн
   await expect(pane.getByText('Неактивен', { exact: true })).toBeVisible();
   await expect(pane.getByRole('heading', { name: 'Нет активного доступа' })).toBeVisible();
   await expect(pane.getByText('Нет активного периода')).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Отменить подписку' })).toBeHidden();
-  await expect(pane.getByRole('button', { name: 'Оформить подписку' })).toBeHidden();
+  await expect(pane.getByRole('button', { name: 'Выключить автопродление' })).toBeHidden();
+  await expect(pane.getByRole('button', { name: 'Оформить подписку' })).toBeVisible();
 });

@@ -1,40 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Toast } from '@tema/ui';
+import type { AutorenewTerms } from '@tema/contracts';
+import { AUTORENEW_CONSENT_TEXT } from '@tema/contracts/consent-texts';
+import { Checkbox, Toast } from '@tema/ui';
 import { SettingsScreen } from '@tema/ui/screens';
 import { Suspense, useState } from 'react';
-import { billingQuery, billingQueryKey, cancelAutorenew } from '../../api/billing.ts';
+import {
+  billingQuery,
+  billingQueryKey,
+  cancelAutorenew,
+  enableAutorenew,
+} from '../../api/billing.ts';
 import { useBootstrap } from '../../api/bootstrap.ts';
 import { useApi } from '../../api/catalog.ts';
-import { formatDate, loadingView, subscriptionView } from '../../profile/billing-view.ts';
+import {
+  formatCharge,
+  formatDate,
+  loadingView,
+  subscriptionView,
+} from '../../profile/billing-view.ts';
+import { legalUrl } from '../../shell/legal-links.ts';
 import { useScreen } from '../../shell/screen-context.tsx';
 import { useShell } from '../../shell/shell-context.ts';
 import { BACK_LABEL, SETTINGS_TEXTS } from '../../texts.ts';
 import { errorText } from '../../ui/error-text.ts';
 import { ConfirmSheet, SuccessSheet } from '../../ui/sheets.tsx';
 
-// «Настройки» (PLAN §2.2, §8.1, §6.2 `/v1/billing`; этапы 5.6, 6.2) [9305, 9327, 9440–9444]:
-// статус подписки — та же функция, что у B2 в боте, — и «Отменить подписку»: отказ от
-// автосписаний по 376-ФЗ. Перед отменой — шторка «⚠️ Уверены, что хотите уйти?» [9441]:
-// зелёная кнопка закрывает её, «Всё равно отменить» отключает автопродление, и приходит итог
-// «Автопродление отключено» [9443] поверх экрана в новом состоянии [9444]. Шаг удержания со своей
-// ценой [9442] не делаем (решение заказчика 30.09.2026). Шторки — `?sheet=cancel` и
-// `?sheet=cancelled`, открываются и закрываются заменой записи. Провайдера сервер учитывает сам:
-// ЮKassa — запрет в нашей БД, Stars — ещё и отмена у Telegram. Кнопки оплаты на экране нет
-// [9327]: оплата — из SubscribeCard и по 402 [решение 11].
+// Настройки подписки (PLAN §19 п. 65): отказ сохраняет оплаченный период;
+// включение требует нового явного согласия, не создаёт платёж сейчас.
+// Сумма, период и дата берутся из подписки и проверяются API перед сохранением согласия.
 
 export function SettingsPage() {
   const screen = useScreen('/profile/settings');
-  const { back } = useShell();
+  const { back, openPaywall } = useShell();
   const api = useApi();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const plan = useBootstrap().data?.payments.plan;
   const billing = useQuery(billingQuery(api));
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const [accepted, setAccepted] = useState(false);
+  const [renewalOffer, setRenewalOffer] = useState<{
+    subscriptionId: string;
+    terms: AutorenewTerms;
+    last4: string;
+  }>();
 
   const sheet = screen.active ? screen.search.sheet : undefined;
-  const setSheet = (next: 'cancel' | 'cancelled' | undefined) => {
+  const setSheet = (next: 'cancel' | 'cancelled' | 'renew' | 'renewed' | undefined) => {
     void navigate({
       to: '/profile/settings',
       search: (prev) => ({ ...prev, sheet: next }),
@@ -50,17 +63,54 @@ export function SettingsPage() {
     },
     onError: () => {
       setSheet(undefined);
-      setFailed(true);
+      setFailed(SETTINGS_TEXTS.cancelFailed);
     },
   });
 
   const data = billing.data;
+  // Фоновый refetch не меняет условия уже открытого подтверждения.
+  const terms = renewalOffer?.terms;
+  const enable = useMutation({
+    mutationFn: () => {
+      if (!accepted || renewalOffer == null || terms == null) {
+        throw new Error('Необходимо подтвердить условия автопродления');
+      }
+      return enableAutorenew(api, renewalOffer.subscriptionId, terms);
+    },
+    onSuccess: (status) => {
+      queryClient.setQueryData(billingQueryKey, status);
+      setSheet('renewed');
+      setAccepted(false);
+    },
+    onError: () => {
+      setSheet(undefined);
+      setAccepted(false);
+      setFailed(SETTINGS_TEXTS.enableFailed);
+      void queryClient.invalidateQueries({ queryKey: billingQueryKey });
+    },
+  });
   const subscription =
     data !== undefined
-      ? subscriptionView(data, () => {
-          setFailed(false);
-          setSheet('cancel');
-        })
+      ? subscriptionView(
+          data,
+          () => {
+            setFailed(undefined);
+            setSheet('cancel');
+          },
+          () => {
+            setFailed(undefined);
+            setAccepted(false);
+            if (data.subscription_id == null || data.renewal_terms == null) return;
+            setRenewalOffer({
+              subscriptionId: data.subscription_id,
+              terms: data.renewal_terms,
+              last4: data.card?.last4 ?? '',
+            });
+            setSheet('renew');
+          },
+          openPaywall,
+          cancel.isPending || enable.isPending,
+        )
       : billing.isPending
         ? loadingView(plan?.title ?? '')
         : undefined;
@@ -91,6 +141,65 @@ export function SettingsPage() {
           onKeep={() => setSheet(undefined)}
           onConfirm={() => cancel.mutate()}
         />
+        <ConfirmSheet
+          open={sheet === 'renew' && data?.can_enable_autorenew === true && terms != null}
+          onOpenChange={(open) => {
+            if (!open && !enable.isPending) {
+              setSheet(undefined);
+              setAccepted(false);
+            }
+          }}
+          title={SETTINGS_TEXTS.renew.title}
+          description={
+            terms == null
+              ? ''
+              : SETTINGS_TEXTS.renew.description(
+                  formatCharge({ amount: terms.amount, currency: 'RUB' }),
+                  formatDate(terms.next_charge_at),
+                  terms.period_days,
+                  renewalOffer?.last4 ?? '',
+                )
+          }
+          keepLabel={SETTINGS_TEXTS.renew.keep}
+          confirmLabel={SETTINGS_TEXTS.enable}
+          pending={enable.isPending}
+          confirmDisabled={!accepted}
+          primaryAction="confirm"
+          consent={
+            <Checkbox
+              checked={accepted}
+              disabled={enable.isPending}
+              onChange={(event) => setAccepted(event.target.checked)}
+            >
+              {AUTORENEW_CONSENT_TEXT}.{' '}
+              <a
+                className="underline"
+                href={`${legalUrl('offer')}#autopay`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {SETTINGS_TEXTS.renew.terms}
+              </a>
+            </Checkbox>
+          }
+          onKeep={() => {
+            setSheet(undefined);
+            setAccepted(false);
+          }}
+          onConfirm={() => enable.mutate()}
+        />
+        <SuccessSheet
+          open={sheet === 'renewed' && data?.auto_renew === true}
+          onOpenChange={(open) => {
+            if (!open) setSheet(undefined);
+          }}
+          title={SETTINGS_TEXTS.renew.done}
+          description={SETTINGS_TEXTS.renew.scheduled(
+            data?.next_charge_at == null ? '' : formatDate(data.next_charge_at),
+          )}
+          doneLabel={SETTINGS_TEXTS.done.ok}
+          onDone={() => setSheet(undefined)}
+        />
         <SuccessSheet
           // Итог — только когда отмена прошла: по ссылке `?sheet=cancelled` без неё шторки нет.
           open={sheet === 'cancelled' && data !== undefined && !data.auto_renew}
@@ -107,10 +216,10 @@ export function SettingsPage() {
       </Suspense>
       <Toast
         // Только у видимого экрана.
-        open={screen.active && failed}
-        onDismiss={() => setFailed(false)}
+        open={screen.active && failed !== undefined}
+        onDismiss={() => setFailed(undefined)}
       >
-        {SETTINGS_TEXTS.cancelFailed}
+        {failed}
       </Toast>
     </>
   );

@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import type {
+  AutorenewTerms,
   BillingStatusDto,
   CheckoutDataBody,
   CheckoutResponse,
@@ -28,6 +29,23 @@ export function cancelAutorenew(api: ApiClient): Promise<BillingStatusDto> {
   return api.request<BillingStatusDto>(AUTORENEW_PATH, {
     method: 'POST',
     body: { enabled: false },
+  });
+}
+
+/** Явное повторное согласие: включение не создаёт оплату (PLAN §19 п. 65). */
+export function enableAutorenew(
+  api: ApiClient,
+  subscriptionId: string,
+  terms: AutorenewTerms,
+): Promise<BillingStatusDto> {
+  return api.request<BillingStatusDto>(AUTORENEW_PATH, {
+    method: 'POST',
+    body: {
+      enabled: true,
+      subscription_id: subscriptionId,
+      accept_autopay: true,
+      expected_terms: terms,
+    },
   });
 }
 

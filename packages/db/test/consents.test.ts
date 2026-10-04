@@ -62,12 +62,12 @@ describe('legal_documents', () => {
     const documents = await loadCurrentDocuments(db);
     expect([...documents.keys()].sort()).toEqual([...LEGAL_DOCUMENT_TYPES].sort());
     for (const document of documents.values()) {
-      expect(document.version).toBe('2026-10-03.korzina');
+      expect(document.version).toBe('2026-10-04.paid-access');
     }
     const currentBodies = await db
       .selectFrom('legal_documents')
       .select('body')
-      .where('version', '=', '2026-10-03.korzina')
+      .where('version', '=', '2026-10-04.paid-access')
       .execute();
     expect(currentBodies).toHaveLength(4);
     for (const document of currentBodies) {
@@ -86,6 +86,7 @@ describe('legal_documents', () => {
       '2026-09-29.2',
       '2026-10-01.card-only',
       '2026-10-03.korzina',
+      '2026-10-04.paid-access',
     ]);
     for (const offer of offers) {
       expect(offer.sha256).toBe(createHash('sha256').update(offer.body, 'utf8').digest('hex'));

@@ -30,6 +30,7 @@ import { ApiError } from '../errors.ts';
 import { loadPaywall } from '../paywall.ts';
 import { type PayPage, payPageHtml } from './pages.ts';
 import { signPayLink, verifyPayLink } from './pay-link.ts';
+import { resumableSubscription, resumeAutorenew } from './resume-autorenew.ts';
 
 // Оплата картой в Mini App (PLAN §6.2, §8.3; этап 5.2):
 // - `POST /v1/billing/checkout-data` — email для чека и согласия (§8.3 п. 1, [закон]): email —
@@ -102,6 +103,9 @@ async function loadBilling(db: Database, userId: string, now: Date): Promise<Bil
           .where('subscriptions.id', '=', status.subscription.id)
           .executeTakeFirst()
       : undefined;
+  const resumable = await resumableSubscription(db, userId, now);
+  const autopay =
+    resumable === undefined ? undefined : (await loadCurrentDocuments(db)).get('autopay_terms');
   return {
     plan,
     status: status.state,
@@ -111,6 +115,18 @@ async function loadBilling(db: Database, userId: string, now: Date): Promise<Bil
     next_charge_at: status.nextChargeAt?.toISOString() ?? null,
     next_charge_amount: status.nextChargeAmount,
     provider: status.subscription?.provider ?? null,
+    subscription_id: status.subscription?.id ?? null,
+    can_enable_autorenew: resumable !== undefined && autopay !== undefined,
+    renewal_terms:
+      resumable === undefined || autopay === undefined
+        ? null
+        : {
+            amount: resumable.price_amount,
+            period_days: resumable.period_days,
+            next_charge_at: resumable.current_period_end.toISOString(),
+            document_id: autopay.id,
+            revocation_id: resumable.revocation_id,
+          },
     card: card === undefined ? null : { last4: card.card_last4, type: card.card_type },
   };
 }
@@ -129,6 +145,18 @@ export const billingRoutes: RouteModule = (app, ctx) => {
       const billing = ctx.billing;
       await ctx.db.transaction().execute(async (trx) => {
         const sources = await loadAccessSources(trx, user.id, { lock: true });
+        if (request.body.enabled) {
+          await resumeAutorenew(trx, {
+            userId: user.id,
+            subscriptionId: request.body.subscription_id,
+            expectedTerms: request.body.expected_terms,
+            now,
+            launchDataHash: user.launchDataHash,
+            ip: request.ip,
+            ua: request.headers['user-agent']?.slice(0, UA_MAX_LENGTH) ?? null,
+          });
+          return;
+        }
         const renewing = sources?.subscriptions.find(
           (subscription) => subscription.autoRenew && !subscriptionLapsed(subscription, now),
         );

@@ -142,19 +142,19 @@ describe('тариф', () => {
     expect(plan).toMatchObject({
       price_rub: 49_900,
       price_xtr: 299,
-      trial_days: 30,
+      trial_days: 0,
       is_active: true,
     });
 
     const updated = await call<AdminPlan>('PATCH', `plans/${plan.id}`, {
       price_rub: 59_900,
       price_xtr: 349,
-      trial_days: 14,
+      trial_days: 0,
     });
-    expect(updated).toMatchObject({ price_rub: 59_900, price_xtr: 299, trial_days: 14 });
+    expect(updated).toMatchObject({ price_rub: 59_900, price_xtr: 299, trial_days: 0 });
     expect((await auditOf(t.db, { entity: 'plans', entityId: plan.id })).at(-1)).toMatchObject({
       action: 'update',
-      diff: { price_rub: [49_900, 59_900], trial_days: [30, 14] },
+      diff: { price_rub: [49_900, 59_900] },
     });
     const user = await t.db
       .insertInto('users')

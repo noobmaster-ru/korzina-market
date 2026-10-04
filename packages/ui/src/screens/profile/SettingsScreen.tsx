@@ -109,9 +109,12 @@ function Card({ subscription, busy }: { subscription: SettingsSubscription; busy
       description={description === undefined ? undefined : <StateDesc>{description}</StateDesc>}
       footer={
         action !== undefined ? (
-          <SecondaryButton onClick={action.onClick} disabled={action.disabled}>
-            {action.label}
-          </SecondaryButton>
+          <div className="flex flex-col gap-12">
+            <SecondaryButton onClick={action.onClick} disabled={action.disabled}>
+              {action.label}
+            </SecondaryButton>
+            {plaque !== undefined && <InfoPlaque>{plaque}</InfoPlaque>}
+          </div>
         ) : plaque !== undefined ? (
           <InfoPlaque>{plaque}</InfoPlaque>
         ) : undefined

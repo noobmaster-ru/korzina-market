@@ -12,7 +12,6 @@ import {
 import { hasRenewingSubscription, resolveAccess } from '@tema/domain';
 import type { ExternalId } from '@tema/platform';
 import type { Logger } from './logger.ts';
-import { startTrialIfNew } from './trial.ts';
 import { type BotUserProfile, upsertBotUser } from './users.ts';
 
 // Что бот делает по апдейтам (PLAN §7.1, §7.2, §7.4; этапы 4.4, 4.5). Сообщения бот не
@@ -74,7 +73,7 @@ export interface StarsUpdate {
 export const PRE_CHECKOUT_TTL_MS = 10 * 60_000;
 
 export interface BotActions {
-  /** /start: B1 с началом триала, иначе статус (B2) или предложение оплатить (B4). */
+  /** /start: статус (B2) оплаченного доступа или предложение оплатить (B4). */
   start(profile: BotUserProfile): Promise<void>;
   /** «👤 Профиль» — B2, «🆘 Тех поддержка», /paysupport, /terms. */
   reply(profile: BotUserProfile, reply: BotReply): Promise<void>;
@@ -223,13 +222,37 @@ export function createBotActions(deps: BotActionsDeps): BotActions {
     async start(profile) {
       const now = deps.now();
       const user = await upsertBotUser(db, profile, { now, started: true });
-      const trial = await startTrialIfNew({ db, boss, now: () => now }, user.userId);
-      // B1 поставил старт триала в своей транзакции.
-      if (trial.started) return;
-      // Доступ — триал и подписки, тот же запрос, что у API и worker (§8.1).
-      const sources = await loadAccessSources(db, user.userId);
-      const access = sources === undefined ? undefined : resolveAccess(sources, now);
-      await enqueueReply(user.userId, access?.hasAccess === true ? 'b2' : 'b4');
+      // PLAN §19 п. 65: бесплатный доступ не выдаётся даже при старом trial_days > 0.
+      await db.transaction().execute(async (trx) => {
+        const sources = await loadAccessSources(trx, user.userId, { lock: true });
+        const access = sources === undefined ? undefined : resolveAccess(sources, now);
+        await enqueueOutbox(boss, trx, {
+          user_id: user.userId,
+          kind: access?.hasAccess === true ? 'b2' : 'b4',
+          priority: 'reply',
+        });
+        // FAQ сохраняется без привязки к бесплатному доступу, в одной транзакции с ответом.
+        const faq = await trx
+          .selectFrom('users')
+          .select('faq_sent_at')
+          .where('id', '=', user.userId)
+          .executeTakeFirstOrThrow();
+        if (faq.faq_sent_at === null) {
+          const settings = await trx
+            .selectFrom('app_settings')
+            .select('faq_delay_s')
+            .executeTakeFirstOrThrow();
+          await boss.send(
+            JOB_QUEUES.botFaq,
+            { user_id: user.userId },
+            {
+              db: kyselyJobExecutor(trx),
+              startAfter: settings.faq_delay_s,
+              singletonKey: `faq:${user.userId}`,
+            },
+          );
+        }
+      });
     },
 
     async reply(profile, reply) {

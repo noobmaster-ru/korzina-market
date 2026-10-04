@@ -135,7 +135,7 @@ beforeEach(async () => {
 });
 
 describe('виды сообщений', () => {
-  it('B1: конец триала, поддержка, ссылки на документы, клавиатура 1+2; учёт и повтор', async () => {
+  it('историческое B1: без обещания бесплатного доступа, поддержка, документы; учёт и повтор', async () => {
     const user = await createTestUser(testDb.db, { trialEndsAt: new Date('2026-10-29T09:30:00Z') });
     await queueNotification(user, 'b1', 'trial');
     const job = {
@@ -155,7 +155,8 @@ describe('виды сообщений', () => {
       reply_markup: MAIN_KEYBOARD,
     });
     const text = String(call?.payload.text);
-    expect(text).toContain('открыт до <b>29.10</b>');
+    expect(text).toContain('оформите платную подписку');
+    expect(text).not.toContain('бесплатно');
     expect(text).toContain('Поддержка — @noobmaster_rus');
     expect(text).toContain('<a href="https://tema.example.ru/offer">оферте</a>');
     expect(text).toContain('<a href="https://tema.example.ru/privacy">');

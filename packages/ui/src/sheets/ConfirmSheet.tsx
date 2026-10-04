@@ -25,6 +25,11 @@ export interface ConfirmSheetProps
   onConfirm?: () => void;
   /** Идёт запрос: кнопки недоступны, подтверждение — `aria-busy`. */
   pending?: boolean;
+  /** Явное согласие перед возобновлением автопродления (PLAN §19 п. 65). */
+  consent?: ReactNode;
+  confirmDisabled?: boolean;
+  /** При включении главная зелёная кнопка подтверждает действие, а не отменяет его. */
+  primaryAction?: 'keep' | 'confirm';
 }
 
 export function ConfirmSheet({
@@ -34,6 +39,9 @@ export function ConfirmSheet({
   onKeep,
   onConfirm,
   pending = false,
+  consent,
+  confirmDisabled = false,
+  primaryAction = 'keep',
   ...props
 }: ConfirmSheetProps) {
   return (
@@ -43,25 +51,27 @@ export function ConfirmSheet({
         {/* Абзац [9441]: cap 426,67 — через 24,33 после базовой линии заголовка (402,33); пять
             строк по 22, последняя базовая линия 525,33. `confirm-text` 15/700 `sheet-text`. */}
         <p className="mt-[24.33px] type-confirm-text text-sheet-text trim-cap">{description}</p>
+        {consent !== undefined && <div className="mt-16">{consent}</div>}
         {/* Зелёная 19–371 × 551,33–603,33 — через 26 после абзаца. Слой выше серой кнопки: её
             свечение лежит поверх верха серой (9441: #CDDFDE у верха, #E7EDF3 у низа). */}
         <PrimaryButton
           variant="success"
           className="relative z-[1] mt-26 w-full"
-          onClick={onKeep}
-          disabled={pending}
+          onClick={primaryAction === 'confirm' ? onConfirm : onKeep}
+          disabled={pending || (primaryAction === 'confirm' && confirmDisabled)}
+          aria-busy={primaryAction === 'confirm' && pending ? true : undefined}
         >
-          {keepLabel}
+          {primaryAction === 'confirm' ? confirmLabel : keepLabel}
         </PrimaryButton>
         {/* Серая 611,33–655,33 — через 8 после зелёной. */}
         <SecondaryButton
           variant="confirm"
           className="mt-8 w-full"
-          onClick={onConfirm}
-          disabled={pending}
-          aria-busy={pending || undefined}
+          onClick={primaryAction === 'confirm' ? onKeep : onConfirm}
+          disabled={pending || (primaryAction === 'keep' && confirmDisabled)}
+          aria-busy={primaryAction === 'keep' && pending ? true : undefined}
         >
-          {confirmLabel}
+          {primaryAction === 'confirm' ? keepLabel : confirmLabel}
         </SecondaryButton>
       </div>
     </BottomSheet>

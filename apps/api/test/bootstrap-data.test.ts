@@ -67,7 +67,7 @@ describe('bootstrap: новый пользователь на пустом ка�
         price_rub: 49900,
         price_xtr: 299,
         period_days: 30,
-        trial_days: 30,
+        trial_days: 0,
       },
       // Флаги оплаты по умолчанию выключены (миграция settings_and_admin, §20).
       methods: [],

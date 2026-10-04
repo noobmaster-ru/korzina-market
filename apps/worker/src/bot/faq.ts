@@ -2,8 +2,8 @@ import { type Database, enqueueOutbox, type PgBossSender } from '@tema/db';
 import { z } from 'zod';
 import type { Logger } from '../logger.ts';
 
-// bot.faq (PLAN §7.2 B3, §10; этап 4.6): FAQ бота через ≈11 минут после старта триала — ровно
-// один раз на пользователя (§18 п. 9). Задачу ставит бот вместе со стартом триала
+// bot.faq (PLAN §7.2 B3, §10; этап 4.6): FAQ бота через ≈11 минут после /start — ровно
+// один раз на пользователя (§18 п. 9). Задачу ставит бот после /start, без бесплатного доступа
 // (`startAfter` = `app_settings.faq_delay_s`, singleton `faq:<uid>`). Здесь B3 уходит в outbox
 // в одной транзакции с отметкой `users.faq_sent_at`: повтор задачи или вторая задача того же
 // пользователя FAQ не дублируют; строка `notifications_sent` (b3, faq) — второй рубеж.

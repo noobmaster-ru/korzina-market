@@ -184,7 +184,7 @@ export const SEED_PLAN = {
   period_label: '/мес',
   price_rub: 49_900,
   price_xtr: 299,
-  trial_days: 30,
+  trial_days: 0,
   period_days: 30,
 } as const;
 

@@ -5,7 +5,16 @@
  * контакты, сортировка, фильтр поставщиков, в «Настройках» — «Уверены, что хотите уйти?» перед
  * отменой подписки [9441] и её итог «Автопродление отключено» [9443].
  */
-export const SHEETS = ['payment', 'contacts', 'sort', 'filter', 'cancel', 'cancelled'] as const;
+export const SHEETS = [
+  'payment',
+  'contacts',
+  'sort',
+  'filter',
+  'cancel',
+  'cancelled',
+  'renew',
+  'renewed',
+] as const;
 export type Sheet = (typeof SHEETS)[number];
 
 export interface SheetSearch {

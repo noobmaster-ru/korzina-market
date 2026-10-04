@@ -127,7 +127,7 @@ function ServiceSettingsCard() {
           </Form.Item>
           <Form.Item
             name="faq_delay_s"
-            label="FAQ бота после старта триала, секунд"
+            label="Задержка FAQ бота, секунд"
             rules={[{ required: true }]}
           >
             <InputNumber min={0} max={86_400} precision={0} style={{ width: 160 }} />
@@ -208,9 +208,9 @@ function PlanForm({ planId }: { planId: string }) {
             name="trial_days"
             label="Бесплатный период, дней"
             rules={[{ required: true }]}
-            extra="Триал начинается с /start в боте, карта не нужна."
+            extra="Бесплатный доступ отключён: полный доступ открывается после оплаты."
           >
-            <InputNumber min={0} max={365} precision={0} style={{ width: 160 }} />
+            <InputNumber disabled min={0} max={0} precision={0} style={{ width: 160 }} />
           </Form.Item>
         </Form>
       </Spin>
